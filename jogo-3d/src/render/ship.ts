@@ -1,7 +1,6 @@
 import {
   BoxGeometry,
   BufferGeometry,
-  CapsuleGeometry,
   Color,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -19,38 +18,31 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Flames, heroMaterial, NOZZLE } from './flames';
 import type { Frame, Part, Tier } from './types';
-import { Spring, unpack, Violet } from './violet';
+import { Spring } from './spring';
 
 const { clamp, damp } = MathUtils;
 
 /** Do modelo (nariz em -X, 1,9 de comprimento) para o jogo (nariz em -Z, metros). */
 const TO_SHIP = new Matrix4().set(0, 0, -2.39, 0, 0, 2.6, 0, 0, 2.2, 0, 0, 0, 0, 0, 0, 1);
-/** Onde a Violet senta, no espaço da nave, e o tamanho dela: maior que a escala real, como na arte original. */
-const SEAT = { y: 0.14, z: -0.9, scale: 0.64 };
 
 export const modelUrl = (name: string, tier: Tier) => `${import.meta.env.BASE_URL}models/${name}${tier > 0 ? '' : '-leve'}.glb`;
 
-/** NOVA-22 com a Violet na cabine. A raiz fica no centro da caixa de colisão. */
+/** NOVA-22. A raiz fica no centro da caixa de colisão. */
 export class Ship implements Part {
   readonly root = new Group();
   /** Inclinação de voo: a raiz é do jogo, que gira a nave na batida. */
   private readonly body = new Group();
-  private readonly violet: Violet;
   private readonly flames: Flames;
   private readonly glow = { value: 0 };
   private readonly pitch = new Spring(8, 0.55);
   private burst = 0;
 
   constructor(private readonly tier: Tier) {
-    this.violet = new Violet(tier);
     this.flames = new Flames(tier);
-    this.violet.root.scale.setScalar(SEAT.scale);
-    this.violet.root.position.set(0, SEAT.y, SEAT.z);
-    this.violet.seatY = SEAT.y;
     const nozzles = new Mesh(nozzleGeometry(), heroMaterial(tier, { key: 'nozzle', vertexColors: true, color: new Color(0.45, 0.45, 0.45), roughness: 0.45, glow: this.glow }));
     nozzles.receiveShadow = true;
     this.body.position.y = -0.1;
-    this.body.add(this.violet.root, nozzles, this.flames);
+    this.body.add(nozzles, this.flames);
     this.root.add(this.body);
   }
 
@@ -67,9 +59,7 @@ export class Ship implements Part {
       scene.updateMatrixWorld();
       return scene.getObjectByProperty('isMesh', true) as Mesh;
     };
-    const [ship, violet] = await Promise.all([get('nave'), get('violet')]);
-    this.violet.setModel(violet);
-    this.body.add(this.hull(ship));
+    this.body.add(this.hull(await get('nave')));
   }
 
   private hull(source: Mesh): Mesh {
@@ -86,32 +76,19 @@ export class Ship implements Part {
     return mesh;
   }
 
-  /** Chama dos motores e reação da Violet. */
+  /** Chama dos motores e um tranco no nariz. */
   press(): void {
     this.burst = 1;
     this.pitch.v += 0.7;
-    this.violet.press();
-  }
-
-  /** Passou por um portal. */
-  cheer(): void {
-    this.violet.cheer();
-  }
-
-  /** Quase bateu: `side` diz de que lado estava a rocha. */
-  scare(side: 'up' | 'down'): void {
-    this.violet.scare(side);
   }
 
   hit(): void {
     this.burst = 0;
-    this.violet.hit();
   }
 
   reset(): void {
     this.burst = 0;
     this.pitch.set(0);
-    this.violet.reset();
   }
 
   update(f: Frame): void {
@@ -123,8 +100,17 @@ export class Ship implements Part {
     this.glow.value = dead ? 0 : 0.15 + this.burst;
     const pitch = this.pitch.to(dead ? 0 : clamp(f.vy * 0.03 + (f.thrust ? 0.05 : 0), -0.2, 0.22), f.dt);
     this.body.rotation.set(clamp(pitch, -0.26, 0.3), 0, Math.sin(f.time * 0.9) * 0.022);
-    this.violet.update(f);
   }
+}
+
+/** Posições em metros a partir de um modelo comprimido, que guarda números inteiros. */
+function unpack(mesh: Mesh): BufferGeometry {
+  const g = mesh.geometry;
+  const p = g.getAttribute('position');
+  const out = new Float32Array(p.count * 3);
+  for (let i = 0; i < out.length; i++) out[i] = p.getComponent((i / 3) | 0, i % 3);
+  g.setAttribute('position', new Float32BufferAttribute(out, 3));
+  return g.applyMatrix4(mesh.matrixWorld);
 }
 
 /** Dois bocais chatos: casca, borda fina e interior escuro. Anéis retangulares ligados um ao outro. */
@@ -170,11 +156,10 @@ function simpleGeometry(): BufferGeometry {
   const slab = (points: Vector2[], depth: number) => new ExtrudeGeometry(new Shape(points), { depth, bevelEnabled: false });
   const wing = slab(outline, 0.02).rotateX(Math.PI / 2).translate(0, -0.105, 0);
   const hull = new BoxGeometry(1.1, 0.08, 0.34).toNonIndexed().translate(0.18, -0.15, 0);
-  const violet = new CapsuleGeometry(0.115, 0.2, 4, 12).toNonIndexed().translate(SEAT.z / 2.2, 0.09, 0);
   const fins = [-1, 1].map((s) =>
     slab([[0.38, -0.1], [0.75, -0.1], [0.66, 0.23], [0.52, 0.23]].map(([a, b]) => new Vector2(a, b)), 0.012)
       .applyMatrix4(new Matrix4().makeShear(0, 0, 0, s * 0.4, 0, 0))
       .translate(0, 0, s * 0.24),
   );
-  return mergeGeometries([wing, hull, violet, ...fins]).applyMatrix4(TO_SHIP);
+  return mergeGeometries([wing, hull, ...fins]).applyMatrix4(TO_SHIP);
 }

@@ -1,5 +1,5 @@
 const KEY = 'violetnova3d.som';
-const EFFECTS = ['impulso', 'batida', 'lua', 'miau1', 'miau2', 'miau3'] as const;
+const EFFECTS = ['impulso', 'batida', 'lua'] as const;
 type Effect = (typeof EFFECTS)[number];
 
 /** A música está em si bemol menor; os sons sintetizados usam a escala pentatônica dela, a partir do fá 5. */
@@ -77,8 +77,6 @@ export class Sound {
   /** A pessoa está segurando, mesmo que o som ainda esteja travado. */
   private holding = false;
   private welcomed = false;
-  private lastMeow = -Infinity;
-  private happy = false;
   private humAt = 0;
 
   constructor() {
@@ -177,7 +175,6 @@ export class Sound {
     glide(g, filter.frequency, up ? 900 : 500, 0.15);
     source.connect(filter).connect(level).connect(place).connect(g.master);
     source.start();
-    if (Math.random() < 0.35) this.meow('miau1', { volume: 0.9, rate: 1.08, delay: 0.15, from: 0.37, length: 0.5 });
   }
 
   hit(): void {
@@ -200,18 +197,12 @@ export class Sound {
     glide(g, g.muffle.frequency, 420, 0.03);
     glide(g, g.crash.gain, 1, 0.35, 1);
     glide(g, g.muffle.frequency, 20000, 0.5, 1);
-
-    if (!this.happy && Math.random() < 0.5) this.meow('miau3', { volume: 0.34, rate: 0.95, delay: 0.3, from: 0.45, length: 0.85 });
-    this.happy = false;
   }
 
   /** Chega junto com a batida; espera o baque passar. */
   record(): void {
     if (this.muted) return;
     for (let i = 0; i < 4; i++) this.bell(note([0, 2, 3, 5][i]), 0.55 + i * 0.1);
-    this.happy = true;
-    this.lastMeow = -Infinity;
-    this.meow('miau2', { volume: 0.32, rate: 1.08, delay: 1, from: 0.2, length: 0.9 });
   }
 
   /** Motor: muda com a velocidade vertical. */
@@ -290,14 +281,6 @@ export class Sound {
     if (this.thrust) glide(g, this.thrust.gain, 0, time);
     if (this.roar) glide(g, this.roar.gain, 0, time);
     this.thrust = undefined;
-  }
-
-  /** A Violet não mia duas vezes seguidas. */
-  private meow(name: Effect, options: PlayOptions): void {
-    const now = this.graph?.ctx.currentTime ?? 0;
-    if (now - this.lastMeow < 4) return;
-    this.lastMeow = now;
-    this.play(name, options);
   }
 
   private bell(frequency: number, delay: number): void {

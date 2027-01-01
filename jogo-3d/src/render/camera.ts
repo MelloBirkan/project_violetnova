@@ -76,7 +76,7 @@ export class CameraRig {
     const s = this.calm ? 0 : this.trauma ** 2;
     const t = f.time * 15;
     const max = degToRad(1.6);
-    // Numa subida longa a câmera ainda está presa no vão que passou: ela ergue os olhos para a Violet não sair por cima.
+    // Numa subida longa a câmera ainda está presa no vão que passou: ela ergue os olhos para a nave não sair por cima.
     const top = Math.atan2(f.ship.y + 1.2 - this.camera.position.y, this.distance) - Math.atan(0.6 * Math.tan(degToRad(this.camera.fov / 2)));
     this.camera.rotation.set(
       lerp(Math.max(degToRad(this.pitch), top), down, this.look) + s * max * wobble(t, 1),

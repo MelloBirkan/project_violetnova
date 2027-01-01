@@ -15,30 +15,14 @@ import {
   type MeshStandardMaterial,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { heroMaterial } from './flames';
-import type { Frame, Tier } from './types';
+import { heroMaterial } from '../src/render/flames';
+import { Spring } from '../src/render/spring';
+import type { Frame, Tier } from '../src/render/types';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
-/** Mola amortecida, estável com qualquer duração de quadro. */
-export class Spring {
-  x = 0;
-  v = 0;
-  /** `speed` em rad/s; `damping` abaixo de 1 passa do ponto e volta. */
-  constructor(private readonly speed: number, private readonly damping: number) {}
-  to(target: number, dt: number): number {
-    const k = this.speed * this.speed * dt;
-    this.v = (this.v + k * (target - this.x)) / (1 + 2 * this.damping * this.speed * dt + k * dt);
-    return (this.x += this.v * dt);
-  }
-  set(x: number): void {
-    this.x = x;
-    this.v = 0;
-  }
-}
-
 /** Posições em metros a partir de um modelo comprimido, que guarda números inteiros. */
-export function unpack(mesh: Mesh): BufferGeometry {
+function unpack(mesh: Mesh): BufferGeometry {
   const g = mesh.geometry;
   const p = g.getAttribute('position');
   const out = new Float32Array(p.count * 3);

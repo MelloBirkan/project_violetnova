@@ -9,11 +9,8 @@ const canvas = document.getElementById('tela') as HTMLCanvasElement;
 const button = document.getElementById('voar') as HTMLButtonElement;
 
 const tier = guessTier();
-// Os modelos começam a baixar já, enquanto o cenário é montado.
-for (const name of ['nave', 'violet']) {
-  const link = Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: modelUrl(name, tier) });
-  document.head.append(link);
-}
+// A nave começa a baixar já, enquanto o cenário é montado.
+document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: modelUrl('nave', tier) }));
 // Um quadro de folga, para os pedidos saírem e o aviso de espera aparecer.
 await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
 

@@ -55,7 +55,7 @@ export const CFG = {
   },
 
   /** Sol atrás e à esquerda: ilumina a rocha de frente e joga a sombra da nave adiante. */
-  sun: { azimuth: 145, elevation: 20, intensity: 11 },
+  sun: { azimuth: 130, elevation: 24, intensity: 20 },
 } as const;
 
 export interface World {

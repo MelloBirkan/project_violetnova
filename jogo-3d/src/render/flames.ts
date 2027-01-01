@@ -105,7 +105,7 @@ export interface HeroOptions extends MeshLambertMaterialParameters {
 }
 
 /**
- * Luz só da nave e da Violet, para a silhueta aparecer até na sombra de uma rocha: preenchimento
+ * Luz só da nave, para a silhueta aparecer até na sombra de uma rocha: preenchimento
  * neutro, rebatimento quente do chão, contorno fino e o clarão azul da chama.
  */
 export function heroMaterial(tier: Tier, { key, roughness, glow = { value: 0 }, fill = 1, patch, ...params }: HeroOptions): MeshStandardMaterial | MeshLambertMaterial {

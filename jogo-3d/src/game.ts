@@ -242,11 +242,9 @@ export class Game {
           this.hud.score(e.score);
           // Guarda já: a pessoa pode fechar a página no meio do voo.
           if (e.score > this.record && !this.options.bot) saveRecord(this.options.world, e.score);
-          this.ship.cheer();
           this.sound.gate(e.score);
           break;
         case 'near':
-          this.ship.scare(e.side);
           this.dust.graze(this.ship.root.position, e.side);
           this.rig.shake(0.3);
           this.sound.near(e.side);
@@ -302,7 +300,7 @@ export class Game {
       v.set(v.x * 0.6, Math.abs(v.y) * 0.3, v.z * 0.6);
       spin.multiplyScalar(0.45);
     }
-    // No chão, a nave assenta sobre a barriga: a Violet fica à vista.
+    // No chão, a nave assenta sobre a barriga.
     if (this.wreck.landed) {
       r.x = MathUtils.damp(r.x, 0.1, 6, dt);
       r.z = MathUtils.damp(r.z, r.z < 0 ? -0.28 : 0.28, 6, dt);
