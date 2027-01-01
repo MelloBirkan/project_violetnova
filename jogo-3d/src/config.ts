@@ -19,7 +19,8 @@ export const CFG = {
   /** Metros por pixel: os 660 pixels entre o chão e o teto do original viram os 14,5 m daqui. */
   pixel: 14.5 / 660,
 
-  world: { ground: 0, ceiling: 14.5, gapY: [4.2, 11] },
+  /** `gapY`: centro dos vãos. Sobra sempre rocha embaixo e em cima, para o vão ter borda. */
+  world: { ground: 0, ceiling: 14.5, gapY: [3.9, 11.8] },
 
   gate: {
     spacing: 70,
@@ -68,7 +69,8 @@ export interface World {
 export const WORLDS: Record<string, World> = {
   /**
    * O original usa força 1 também na Lua. Com a gravidade de lá, um toque de um décimo de segundo
-   * sobe a tela quase inteira: 0,3 é a maior força com que ainda dá para mirar o vão.
+   * sobe a tela quase inteira. Com 0,3 uma pessoa simulada passa dos 10 portais na maioria das vezes;
+   * com 0,5, quase nunca.
    */
   lua: { id: 'lua', factor: 0.16, thrust: 0.3 },
   /** Só para comparação, com ?mundo=terra. Aqui os números são os do original, sem mudança. */

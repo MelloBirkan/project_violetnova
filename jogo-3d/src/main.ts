@@ -30,9 +30,11 @@ const game = new Game(canvas, {
   seed: query.has('semente') ? Number(query.get('semente')) : undefined,
 });
 
-// Um dedo, o mouse ou uma tecla de cada vez: o motor só desliga quando tudo foi solto.
+// O que está apertado agora. O motor só desliga quando tudo foi solto.
 const down = new Set<number | string>();
 const press = (source: number | string) => {
+  // Com o motor desligado, um dedo esquecido na tela não conta: vale o que acabou de apertar.
+  if (!game.sim.holding) down.clear();
   down.add(source);
   if (down.size > 1) return;
   game.unlockSound();
@@ -43,12 +45,16 @@ const release = (source: number | string) => {
 };
 
 button.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+  if (!(e.buttons & 1)) return;
   e.preventDefault();
   button.focus({ preventScroll: true });
   // O dedo ou o mouse pode sair do botão sem soltar: o fim do gesto chega aqui mesmo assim.
   button.setPointerCapture(e.pointerId);
   press(e.pointerId);
+});
+// Com dois botões do mouse apertados, o navegador só avisa do botão esquerdo por aqui.
+button.addEventListener('pointermove', (e) => {
+  if (e.button === 0) (e.buttons & 1 ? press : release)(e.pointerId);
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(type, (e) => release(e.pointerId));
 button.addEventListener('pointerup', () => game.unlockSound());

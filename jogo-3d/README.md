@@ -2,7 +2,7 @@
 
 Protótipo de uma fase (a Lua) do [VioletNova](../README.md) em 3D realista, para jogar no navegador do computador ou do celular. Serve para responder a uma pergunta: isto é bonito e divertido o bastante para refazer o jogo inteiro?
 
-Um comando só, como no jogo original: segure o dedo, o clique ou a barra de espaço para subir e solte para descer. A tecla M liga e desliga o som.
+Um comando só, o modo SEGURAR do jogo original: segure a barra de espaço, o dedo ou o mouse para subir e solte para descer. A tecla M liga e desliga o som.
 
 ## Rodar
 
@@ -41,13 +41,22 @@ A física usa os mesmos números do pygame (`CFG.original` em `src/config.ts`), 
 | Gravidade | 0,25 na Terra e 0,04 na Lua | igual |
 | Apertar | tranco de 3,5, somado à velocidade | igual na Terra, 30% na Lua |
 | Segurar | 0,6 por quadro, sem parar | igual na Terra, 30% na Lua |
-| Folga no vão | 197 px em volta da nave | a mesma, em metros |
+| Folga no vão | 196 px em volta da nave | a mesma, em metros |
 | Tempo entre obstáculos | 3,1 s na Lua, modo Fácil | igual |
+| Tempo para atravessar | 0,5 s dentro do obstáculo | 0,3 s: a rocha é mais fina |
+| Altura dos vãos | sorteada, até encostar no chão ou no teto | sorteada, mas sempre com rocha embaixo e em cima |
 | Dificuldade | não muda durante a fase | igual |
 
-A força do motor na Lua é a única mudança na física. O original usa na Lua a mesma força da Terra, e lá um toque de um décimo de segundo leva a nave quase da base ao topo da tela. Para sentir a diferença, abra `?forca=1`.
+A força do motor na Lua é a única mudança no voo. O original usa na Lua a mesma força da Terra, e lá um toque de um décimo de segundo leva a nave quase da base ao topo da tela. Para sentir a diferença, abra `?forca=1`.
 
-Três regras também são diferentes: uma batida acaba o voo (o original dá 3 vidas no Fácil), encostar no teto não machuca, e nunca aparece um vão alto ou baixo demais para alcançar.
+O que também é diferente:
+
+- Uma batida acaba o voo; o original dá 3 vidas no Fácil.
+- Encostar no teto não machuca.
+- Nunca aparece um vão fora do alcance da nave.
+- O voo não tem fim: no original, a Lua acaba com 3 pontos e um quiz.
+- Não há itens para pegar nem arma.
+- Segurar também vale para o mouse; no original, só a barra de espaço segura.
 
 ## Publicar na Vercel
 

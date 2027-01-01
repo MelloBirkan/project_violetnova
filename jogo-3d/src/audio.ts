@@ -65,13 +65,17 @@ function buildGraph(ctx: AudioContext) {
   return { ctx, master: limiter, music, voiceDuck, muffle, crash, chips, engine, tone, drone };
 }
 
+type Graph = ReturnType<typeof buildGraph>;
+
 export class Sound {
   muted = loadMuted();
-  private graph?: ReturnType<typeof buildGraph>;
+  private graph?: Graph;
   private song?: HTMLAudioElement;
   private readonly effects = new Map<Effect, AudioBuffer>();
   private thrust?: GainNode;
   private roar?: GainNode;
+  /** A pessoa está segurando, mesmo que o som ainda esteja travado. */
+  private holding = false;
   private welcomed = false;
   private lastMeow = -Infinity;
   private happy = false;
@@ -106,7 +110,9 @@ export class Sound {
     if (this.muted) return;
     try {
       this.graph ??= this.open();
-      if (this.graph.ctx.state !== 'running') this.graph.ctx.resume().catch(ignore);
+      const { ctx } = this.graph;
+      // O som só destravou agora, com o motor já ligado: entra no meio do aperto.
+      if (ctx.state !== 'running') ctx.resume().then(() => this.holding && this.press(), ignore);
       if (this.song?.paused) this.song.play().catch(ignore);
     } catch {
       // Aparelho sem áudio.
@@ -120,7 +126,8 @@ export class Sound {
     glide(g, g.crash.gain, 1, 0.1);
     glide(g, g.muffle.frequency, 20000, 0.1);
     if (this.welcomed) return;
-    const voice = this.play('lua', { volume: VOLUME.voice, delay: 0.7 });
+    // A única que pode esperar o som destravar: no celular isso só acontece quando o dedo sai da tela.
+    const voice = this.play('lua', { volume: VOLUME.voice, delay: 0.7 }, g);
     if (!voice) return;
     this.welcomed = true;
     glide(g, g.voiceDuck.gain, 0.4, 0.2, 0.5);
@@ -129,8 +136,9 @@ export class Sound {
 
   /** Ligou o motor: o arranque do original e, por baixo, o mesmo ronco sem fim. */
   press(): void {
-    const g = this.graph;
-    if (!g || this.muted) return;
+    this.holding = true;
+    const g = this.live;
+    if (!g) return;
     this.cutThrust(0.02);
     this.thrust = this.play('impulso', { volume: VOLUME.thrust * between(0.9, 1.05), rate: between(0.97, 1.04), from: 0.085, length: 1.2 });
     const buffer = this.effects.get('impulso');
@@ -146,6 +154,7 @@ export class Sound {
 
   /** Soltou: o som some em meio segundo, como no original. */
   release(): void {
+    this.holding = false;
     this.cutThrust(0.13);
   }
 
@@ -158,8 +167,8 @@ export class Sound {
 
   /** Lascas de rocha: mais agudas quando a rocha está em cima. */
   near(side: 'up' | 'down'): void {
-    const g = this.graph;
-    if (!g || this.muted) return;
+    const g = this.live;
+    if (!g) return;
     const up = side === 'up';
     const source = new AudioBufferSourceNode(g.ctx, { buffer: g.chips, playbackRate: between(0.9, 1.1) * (up ? 1.15 : 0.8) });
     const filter = new BiquadFilterNode(g.ctx, { type: 'bandpass', frequency: up ? 2600 : 1300, Q: 0.7 });
@@ -172,8 +181,9 @@ export class Sound {
   }
 
   hit(): void {
-    const g = this.graph;
-    if (!g || this.muted) return;
+    this.holding = false;
+    const g = this.live;
+    if (!g) return;
     this.cutThrust(0.02);
     this.play('batida', { volume: VOLUME.hit, rate: between(0.92, 1.02), from: 0.04 });
 
@@ -236,7 +246,7 @@ export class Sound {
     this.graph?.ctx.suspend().catch(ignore);
   }
 
-  private open(): ReturnType<typeof buildGraph> {
+  private open(): Graph {
     // No iPhone, 'ambient' respeita a chave de silencioso e não interrompe a música da pessoa.
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'ambient';
@@ -251,10 +261,14 @@ export class Sound {
     return graph;
   }
 
-  private play(name: Effect, o: PlayOptions): GainNode | undefined {
-    const g = this.graph;
+  /** O som, quando dá para ouvir. Tocar com ele travado guardaria tudo para a hora em que destravar. */
+  private get live(): Graph | undefined {
+    return !this.muted && this.graph?.ctx.state === 'running' ? this.graph : undefined;
+  }
+
+  private play(name: Effect, o: PlayOptions, g = this.live): GainNode | undefined {
     const buffer = this.effects.get(name);
-    if (!g || !buffer || this.muted) return;
+    if (!g || !buffer) return;
     const { volume, rate = 1, delay = 0, from = 0, length = buffer.duration - from } = o;
     const t = g.ctx.currentTime + delay;
     const end = t + length / rate;
@@ -287,8 +301,8 @@ export class Sound {
   }
 
   private bell(frequency: number, delay: number): void {
-    const g = this.graph;
-    if (!g || this.muted) return;
+    const g = this.live;
+    if (!g) return;
     const t = g.ctx.currentTime + delay;
     for (const [multiple, volume, decay] of [[1, VOLUME.chime, 0.5], [3, VOLUME.chime * 0.12, 0.16]]) {
       const osc = new OscillatorNode(g.ctx, { frequency: frequency * multiple });

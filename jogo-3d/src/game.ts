@@ -42,8 +42,8 @@ export class Game {
   private paused = false;
   /** O dedo, o botão do mouse ou a tecla está apertado agora. */
   private pressed = false;
-  /** O som do motor está ligado. */
-  private roaring = false;
+  /** Quadros desde que o som do motor ligou; -1 com ele desligado. */
+  private roaring = -1;
   /** Balanço da nave parada, antes da largada. */
   private bob = 0;
   private last = 0;
@@ -217,8 +217,9 @@ export class Game {
     this.rig.update(frame, real);
     this.stage.followSun(ship.root.position.z);
     for (const p of this.parts) p.update(frame);
-    if (this.roaring && !sim.holding) {
-      this.roaring = false;
+    // Um toque mais curto que um quadro ainda precisa ser ouvido: o som dura pelo menos até o quadro seguinte.
+    if (this.roaring >= 0 && !sim.holding && this.roaring++ > 0) {
+      this.roaring = -1;
       this.sound.release();
     }
     this.sound.update(sim.v, sim.phase === 'playing' && !this.paused);
@@ -234,7 +235,7 @@ export class Game {
           break;
         case 'press':
           this.ship.press();
-          this.roaring = true;
+          this.roaring = 0;
           this.sound.press();
           break;
         case 'gate':

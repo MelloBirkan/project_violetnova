@@ -268,7 +268,7 @@ function upper(v: number): Rock {
     const f = front + 1 + r() * 0.5;
     parts.push(wedge(r, { x0: x0 - (s < 0 ? 1.6 : 0), x1: x1 + (s < 0 ? 0 : 1.6), top: -5.4 - r() * 1.5, front: f, slope: [0.25, 0.25], lean: 0.18 }));
   }
-  parts.push(core(8.7));
+  parts.push(core(9.1));
   const [hl, hr] = o.open;
   const [lx, ly, rx, ry] = o.corner;
   const opening = inside([
@@ -299,7 +299,7 @@ function lower(v: number): Rock {
   const [s0, s1] = [0.3 + r() * 0.5, 0.3 + r() * 0.5];
   // Sela: reta onde a nave passa, subindo em direção aos pilares.
   const cut: Field = (x, y) => y - Math.min(1.9, Math.max(0, (-x - a0) * s0, (x - a1) * s1));
-  return finish(seed, o.dip * 0.8, o.layer * 0.85, o.width, union(parts), cut, { min: [-11.5, -8.6, -2.4], max: [11.5, 2.4, 6.2] });
+  return finish(seed, o.dip * 0.8, o.layer * 0.85, o.width, union(parts), cut, { min: [-11.5, -9.6, -2.4], max: [11.5, 2.4, 6.2] });
 }
 
 /** Malha da peça. `cell` é o tamanho do menor pedaço de rocha, em metros. */

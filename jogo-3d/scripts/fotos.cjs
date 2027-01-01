@@ -29,19 +29,21 @@ const sizes = { retrato: [390, 844], paisagem: [1280, 720], celular: [844, 390] 
             const g = window.jogo;
             g.options.bot = from > 0 || to > 0;
             if (from === 0 && to === 0) g.hud.ready(g.record);
-            // Com --bater, o piloto solta o controle 1,5 s antes da última foto.
             for (let s = from; s < to - 1e-6; s += 1 / 60) {
-              if (crash && s > crash - 2 && g.options.bot) {
-                g.options.bot = false;
-                g.release();
-              }
               g.advance(1 / 60);
+            }
+            // Com --bater, o piloto solta o controle e a última foto é 1,5 s depois da batida.
+            if (crash) {
+              g.options.bot = false;
+              g.release();
+              while (g.sim.phase !== 'dead') g.advance(1 / 60);
+              for (let i = 0; i < 90; i++) g.advance(1 / 60);
             }
             g.stage.render();
             const r = g.stage.renderer.info;
             return `${g.sim.phase} pontos=${g.sim.score} y=${g.sim.y.toFixed(1)} chamadas=${r.render.calls} triangulos=${r.render.triangles}`;
           },
-          [now, t, args.includes('--bater') ? times.at(-1) : 0],
+          [now, t, args.includes('--bater') && t === times.at(-1)],
         );
         now = t;
         await page.screenshot({ path: `${out}/${name}-${t}.png` });

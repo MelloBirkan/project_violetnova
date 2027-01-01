@@ -100,7 +100,8 @@ describe('motor', () => {
 });
 
 describe('portais', () => {
-  for (const world of Object.values(WORLDS)) {
+  // A última é a Lua com a força do original, que se abre com ?forca=1.
+  for (const world of [...Object.values(WORLDS), { ...WORLDS.lua, id: 'lua com força 1', thrust: 1 }]) {
     test(`${world.id}: toda mudança de altura é alcançável`, () => {
       const p = physicsFor(world);
       const { up, down } = reach(p);
@@ -114,11 +115,15 @@ describe('portais', () => {
           expect(prev.y - g.y).toBeLessThanOrEqual(down + 1e-6);
           expect(g.y - g.gap / 2).toBeGreaterThan(1.2);
           expect(g.y + g.gap / 2).toBeLessThan(CFG.world.ceiling);
+          expect(g.y).toBeGreaterThanOrEqual(CFG.world.gapY[0]);
+          expect(g.y).toBeLessThanOrEqual(CFG.world.gapY[1]);
           prev = g;
         }
       }
     });
+  }
 
+  for (const world of Object.values(WORLDS)) {
     test(`${world.id}: um piloto automático simples passa de 30 portais quase sempre`, () => {
       let ok = 0;
       for (let seed = 1; seed <= 40; seed++) {
