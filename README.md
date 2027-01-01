@@ -108,6 +108,10 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Versão 3D
+
+A pasta [`jogo-3d`](jogo-3d/README.md) tem um protótipo da fase da Lua em 3D, para jogar no navegador. Ele não depende do resto do repositório.
+
 ## Controles
 
 - **ESPAÇO**: Impulsionar nave espacial

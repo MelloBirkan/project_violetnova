@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>VioletNova</title>
+    <meta name="description" content="Pilote a NOVA-22 com a gata astronauta Violet e atravesse as formações de rocha da Lua, na gravidade de lá. Segure para subir, solte para descer." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/icone.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="VioletNova" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="VioletNova" />
+    <meta property="og:description" content="Um voo rasante sobre a Lua com a gata astronauta Violet. Segure para subir, solte para descer." />
+    <style>
+      html { background: #000; }
+    </style>
+  </head>
+  <body>
+    <canvas id="tela"></canvas>
+    <button id="voar" type="button" aria-label="Voar"></button>
+    <div id="hud">
+      <h1 class="titulo">VioletNova</h1>
+      <p class="dica"></p>
+      <div class="placar">
+        <div class="pontos" aria-hidden="true">0</div>
+        <p class="recorde"></p>
+        <p class="de-novo"></p>
+      </div>
+      <p class="aviso" role="status"></p>
+    </div>
+    <button id="som" type="button" aria-label="Som" aria-pressed="true">
+      <svg viewBox="-1 -1 14 13" aria-hidden="true">
+        <path d="M0 3h2v5H0zM2 2h1v7H2zM3 1h1v9H3zM4 0h1v11H4z" />
+        <path class="ligado" d="M6 4h1v3H6zM8 1h1v1H8zM9 2h1v7H9zM8 9h1v1H8z" />
+        <path class="mudo" d="M7 3h1v1H7zM11 3h1v1h-1zM8 4h1v1H8zM10 4h1v1h-1zM9 5h1v1H9zM8 6h1v1H8zM10 6h1v1h-1zM7 7h1v1H7zM11 7h1v1h-1z" />
+      </svg>
+    </button>
+    <p id="espera" role="status">Preparando a nave</p>
+    <noscript>
+      <style>#espera { display: none; }</style>
+      <p style="color: #fff">O jogo precisa do JavaScript ligado.</p>
+    </noscript>
+    <script>
+      // Fica fora do jogo para avisar até quando o próprio jogo não baixa.
+      (function () {
+        var wait = document.getElementById('espera');
+        addEventListener('error', function (e) {
+          if (e.target.tagName !== 'SCRIPT') return;
+          wait.textContent = 'O jogo não carregou. Toque para tentar de novo.';
+          document.documentElement.classList.add('falhou');
+        }, true);
+        wait.addEventListener('click', function () { location.reload(); });
+      })();
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

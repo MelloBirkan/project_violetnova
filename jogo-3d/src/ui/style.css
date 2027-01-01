@@ -1,0 +1,120 @@
+/* block: o texto espera a fonte em vez de aparecer numa letra e trocar para outra. */
+@font-face {
+  font-family: 'Jersey 15';
+  src: url('@fontsource/jersey-15/files/jersey-15-latin-400-normal.woff2') format('woff2');
+  font-display: block;
+}
+
+/*
+ * Um corpo da fonte tem 27 pixels de desenho: 6 de folga, 15 de maiúscula e 6 abaixo da linha.
+ * --u, --t e --s são o tamanho desse pixel no texto, no título e nos pontos (ver hud.ts).
+ */
+:root {
+  --u: 1px;
+  --t: 3px;
+  --s: 3px;
+  --ink: #05060d;
+  --amber: #ffd371;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --top: calc(env(safe-area-inset-top, 0px) + 16 * var(--u));
+  --sky: clamp(48px, 9.5vh, 96px);
+  --left: calc(env(safe-area-inset-left, 0px) + max(20px, 3vw));
+  --right: calc(env(safe-area-inset-right, 0px) + max(20px, 3vw));
+}
+
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+h1, p { margin: 0; font: inherit; }
+#tela, #voar { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#voar, #som { background: none; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+#voar { touch-action: none; -webkit-touch-callout: none; outline: none; }
+[data-phase='ready'] #voar:focus-visible { outline: 3px solid var(--amber); outline-offset: -6px; }
+html:not(.pronto) :is(#tela, #voar, #hud, #som) { visibility: hidden; }
+
+#hud, #espera {
+  position: fixed;
+  inset: 0;
+  color: #fff;
+  font: 400 calc(27 * var(--u)) / 1 'Jersey 15', monospace;
+  font-synthesis: none;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#hud {
+  --o: calc(2 * var(--u));
+  text-shadow:
+    var(--o) 0 var(--ink), calc(-1 * var(--o)) 0 var(--ink), 0 var(--o) var(--ink), 0 calc(-1 * var(--o)) var(--ink),
+    var(--o) var(--o) var(--ink), calc(-1 * var(--o)) var(--o) var(--ink), var(--o) calc(-1 * var(--o)) var(--ink), calc(-1 * var(--o)) calc(-1 * var(--o)) var(--ink);
+}
+
+.titulo, .dica { position: absolute; left: 20px; right: 20px; text-align: center; opacity: 0; visibility: hidden; transition: opacity 120ms linear, visibility 0s 120ms; }
+.titulo { top: calc(var(--top) + var(--sky) - 6 * var(--t)); font-size: calc(27 * var(--t)); text-transform: uppercase; white-space: nowrap; }
+.dica { top: calc(var(--top) + var(--sky) + 17 * var(--t) + 11 * var(--u)); color: var(--amber); text-wrap: balance; }
+/* Deitado, a Terra e a rocha ocupam o centro do céu: o título fica no lado esquerdo, na margem do placar. */
+@media (min-aspect-ratio: 1/1) {
+  :root { --sky: 14vh; }
+  .titulo, .dica { left: var(--left); right: 57vw; text-align: left; }
+  .titulo { margin-left: calc(var(--u) - var(--t)); }
+}
+
+/* Cada letra tem um pixel de folga à esquerda: a margem negativa alinha tamanhos diferentes pela tinta. */
+.placar { position: absolute; top: var(--top); left: var(--left); white-space: nowrap; }
+.pontos { --n: var(--s); font-size: calc(27 * var(--n)); margin: calc(-6 * var(--n)) 0 calc(-6 * var(--n)) calc(var(--u) - var(--n)); transform-origin: 0 22%; }
+.recorde { margin-top: calc(-6 * var(--u)); }
+.recorde:empty, .pontos, .de-novo { display: none; }
+
+[data-phase='ready'] .titulo, .dica.visivel { opacity: 1; visibility: visible; transition-delay: 0s; }
+[data-phase='ready'] .titulo { animation: enter 240ms var(--ease) both; }
+.dica.visivel { animation: show 160ms 80ms linear both; }
+
+[data-phase='playing'] .pontos { display: block; }
+[data-phase='playing'] .recorde { display: none; }
+
+[data-phase='over'] .pontos { --n: calc(2 * var(--s)); display: block; animation: grow 200ms 120ms var(--ease) both; }
+[data-phase='over'] :is(.recorde, .recorde:empty + .de-novo) { margin-top: calc(8 * var(--u) + 4 * var(--s)); animation: show 120ms 200ms linear both; }
+[data-phase='over'] .recorde:not(:empty) + .de-novo { margin-top: calc(5 * var(--u)); }
+[data-novo][data-phase='over'] .recorde { font-size: calc(54 * var(--u)); margin-top: calc(4 * var(--s) - 2 * var(--u)); }
+[data-phase='over'] .de-novo { display: block; width: max-content; max-width: calc(100vw - 2 * var(--left)); white-space: normal; text-wrap: balance; color: var(--amber); animation: show 120ms 260ms linear both; }
+
+@keyframes enter { from { opacity: 0; transform: translateY(9px); } }
+@keyframes show { from { opacity: 0; } }
+@keyframes grow { from { transform: scale(0.5); } }
+
+/* 44 px para o dedo; o desenho fica alinhado à margem e à linha do recorde. */
+#som {
+  --box: max(44px, 32 * var(--u));
+  position: fixed;
+  top: calc(var(--top) + 7.5 * var(--u) - var(--box) / 2);
+  right: calc(var(--right) - var(--box) / 2 + 12 * var(--u));
+  width: var(--box);
+  height: var(--box);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity 120ms 200ms linear, visibility 0s 200ms;
+}
+[data-phase='playing'] #som { opacity: 0; visibility: hidden; transition: none; }
+#som svg { width: calc(14 * 2 * var(--u)); fill: currentColor; stroke: var(--ink); stroke-width: 2; paint-order: stroke; shape-rendering: crispEdges; }
+#som:active svg { transform: translateY(calc(2 * var(--u))); }
+#som:focus-visible { outline: 3px solid var(--amber); outline-offset: -2px; }
+#som[aria-pressed='true'] .mudo, #som[aria-pressed='false'] .ligado { display: none; }
+
+.aviso { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+#espera {
+  display: grid;
+  place-content: center;
+  padding: 0 24px;
+  color: #a7a9b0;
+  text-align: center;
+  text-wrap: balance;
+}
+.pronto #espera { display: none; }
+.falhou #espera { display: grid; pointer-events: auto; cursor: pointer; color: #fff; line-height: 1.15; }
+.falhou :is(#tela, #voar, #hud, #som) { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-phase='ready'] .titulo, [data-phase='over'] .pontos { animation: show 120ms linear both; }
+}
