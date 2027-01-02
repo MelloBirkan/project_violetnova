@@ -115,7 +115,7 @@ test('os sininhos usam as notas da música de cada mundo', () => {
     terra: [1, 4, 6, 8, 11],
     mercurio: [0, 2, 4, 7, 9],
     venus: [1, 3, 6, 8, 10],
-    marte: [0, 2, 5, 7, 9],
+    marte: [1, 3, 6, 8, 11],
     jupiter: [2, 4, 6, 9, 11],
     saturno: [1, 4, 6, 8, 11],
     lua: [1, 3, 5, 8, 10],

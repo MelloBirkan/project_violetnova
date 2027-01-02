@@ -5,7 +5,7 @@ const KEYS: Record<WorldId, { tonic: number; minor: boolean }> = {
   terra: { tonic: 1, minor: true }, // dó sustenido menor, relativo de mi maior
   mercurio: { tonic: 0, minor: false }, // dó maior
   venus: { tonic: 6, minor: false }, // fá sustenido maior
-  marte: { tonic: 2, minor: true }, // ré menor, relativo de fá maior
+  marte: { tonic: 8, minor: true }, // sol sustenido menor, relativo de si maior
   jupiter: { tonic: 11, minor: true }, // si menor, relativo de ré maior
   saturno: { tonic: 4, minor: false }, // mi maior
   lua: { tonic: 10, minor: true }, // si bemol menor
