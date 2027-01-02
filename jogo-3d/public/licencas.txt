@@ -20,10 +20,11 @@ mellogbirkan:
 
 A música de Marte, Red Horizon, foi gerada no Higgsfield para esta versão. Os outros sons são sintetizados pelo próprio jogo.
 
-===== Rochas, chão e pedras =====
-Feitos a partir de escaneamentos da Poly Haven, todos em domínio público, CC0 1.0 Universal
+===== Rochas, chão, pedras e árvores =====
+Feitos a partir de escaneamentos e modelos da Poly Haven, todos em domínio público, CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/). Cada um fica em https://polyhaven.com/a/<nome>.
 - Terra, as muralhas: large_sandstone_blocks_01 e medieval_blocks_03.
+- Terra, as árvores e os arbustos das colinas: island_tree_01, tree_small_02 e searsia_lucida.
 - Mercúrio: boulder_01, namaqualand_boulder_03, 04, 05 e 06, moon_rock_02 e 06, rock_face_03, rock_boulder_dry,
   rock_boulder_cracked, moon_01 a 04, moon_macro_01 e moon_dusted_05.
 - Vênus: dark_rock, seaside_rock, rock_face_03, dry_riverbed_rock, rock_boulder_cracked, sand_03, dense_sand,

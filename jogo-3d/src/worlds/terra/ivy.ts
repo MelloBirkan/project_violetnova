@@ -10,6 +10,12 @@ const DRAG = 4.5;
 const SUN = `vec3(${SUN_DIR.toArray().map((n) => n.toFixed(5)).join(', ')})`;
 
 /**
+ * GLSL: quanto a muralha já passou da próxima. Dali em diante ela é mais clara e lisa, como atrás de um pó dourado. Sem isso,
+ * pela janela só se veria pedra igual à da frente, e o vão sumiria.
+ */
+export const BEYOND = '0.5 * smoothstep(uNext + 4.0, uNext + 54.0, vViewPosition.z)';
+
+/**
  * Hera, flores e capim. Cada cartão é a foto de um ramo tirada com o sol do jogo, que nunca muda de lugar: a sombra de uma
  * folha na outra já está nela. De longe, um cartão é um pedaço do retrato da muralha inteira, e não tem ramo (`piece`
  * negativo). A cor dos vértices diz o que chega àquele ponto: R = sol, G = sol na peça espelhada, B = luz do céu, A = quanto
@@ -49,14 +55,14 @@ export function ivy(tier: Tier, photo: Texture, uniforms: RockUniforms & { uTime
       // A muralha já faz sombra na hera pela luz assada: o mapa de sombra só traz a de fora.
       .replace('#include <shadowmap_vertex>', `worldPosition.xyz += ${SUN} * ${clearOf('spun.w')};\n#include <shadowmap_vertex>`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uPhoto; varying vec2 vPhoto; varying vec3 vTint; varying float vGone;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uPhoto; uniform float uNext; varying vec2 vPhoto; varying vec3 vTint; varying float vGone;')
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
         diffuseColor = texture2D(uPhoto, vPhoto);
         // O ramo se desfaz folha por folha, das escuras de dentro para as claras de fora.
         diffuseColor.a *= smoothstep(vGone - 0.1, vGone, min(0.9, 2.0 * sqrt(diffuseColor.g)));
-        diffuseColor.rgb *= vTint;
+        diffuseColor.rgb = mix(diffuseColor.rgb * vTint, vec3(0.09, 0.1, 0.055), 0.5 * ${BEYOND});
         // Longe, a média dos pontos comeria as folhas finas: o recorte engorda junto com o tamanho deles.
         vec2 wide = fwidth(vPhoto) * vec2(${width.toFixed(1)}, ${height.toFixed(1)});
         diffuseColor.a *= 1.0 + 0.25 * max(0.0, log2(max(wide.x, wide.y)));`,

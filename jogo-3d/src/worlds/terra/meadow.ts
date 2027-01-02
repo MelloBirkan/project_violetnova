@@ -29,7 +29,7 @@ const BACK = 6;
  * distância. Como de longe cada touceira tapa mais chão, a cobertura fica igual do pé da câmera até a última.
  */
 export const LAYERS: Record<Tier, [number, number, number][]> = {
-  0: [[2.7, 1.6, 84], [2, 1.6, 44], [1.6, 1, 28]],
+  0: [[3.2, 1.6, 84], [2.2, 1.6, 44], [1.6, 1, 28]],
   1: [[2.8, 1, 118], [3, 1, 80], [2.2, 1, 54], [1.6, 1, 38], [1.3, 0.8, 26]],
   2: [[1.5, 1, 128], [1.5, 0.8, 84], [1.1, 0.8, 56], [0.9, 0.8, 38], [0.8, 0.8, 26]],
 };
@@ -173,18 +173,24 @@ void main() {
   float crest = 0.03 * clamp(ground.x, 0.0, 3.0) * smoothstep(30.0, 80.0, ahead);
   grow *= smoothstep(crest, crest + 0.02, dot(normalize(cameraPosition - vec3(spot.x, ground.x, spot.y)), normalize(vec3(-ground.y, 1.0, -ground.z))));
 
+  // Na terra batida da trilha quase nada vinga, e debaixo da muralha nada.
+  float wall = wallAt(spot), lush = lushAt(spot), nook = nookAt(spot, wall);
+  grow *= step(0.0, wall) * (1.0 - 0.85 * trailAt(spot));
+  // Onde o gado não alcança, encostado na pedra, o capim é tão alto quanto nas manchas viçosas.
+  lush = max(lush, nook);
+
   // Que planta nasce aqui. Nas linhas de cima da folha, capim baixo, arbustos e pedras; nas de baixo, moitas, hastes secas e flores.
   float pick = b.x;
-  float red = max(0.008, 2.0 * patchy.y - 1.0), white = max(0.012, 1.0 - 2.0 * patchy.y);
+  float red = 0.01 + max(0.0, 0.6 * patchy.y - 0.3), white = 0.025 + max(0.0, 0.3 - 0.6 * patchy.y);
   vec4 card;
   vec2 size;
   if (pick < red) { card = vec4(8.0 + floor(b.y * 3.999), 2.0, 8.0, 4.0); size = vec2(0.72); }
   else if (pick < red + white) { card = vec4(12.0 + floor(b.y * 3.999), 2.0, 8.0, 4.0); size = vec2(0.62); }
   else if (clump > 0.86) { card = vec4(24.0 + floor(b.y * 5.999), 0.0, 8.0, 8.0); size = vec2(1.9, 0.95); }
-  else if (pick > 0.9985 && abs(spot.x) > 9.0) { card = vec4(30.0 + floor(b.y * 1.999), 0.0, 8.0, 8.0); size = vec2(1.1, 0.55); }
-  else if (clump > 0.34) { card = vec4(floor(b.y * 5.999), 2.0, 8.0, 4.0); size = vec2(0.95, 0.7) * (0.55 + 0.6 * clump); }
+  else if (pick > 0.9965 - 0.07 * nook) { card = vec4(30.0 + floor(b.y * 1.999), 0.0, 8.0, 8.0); size = vec2(1.1, 0.55) * (0.3 + 0.7 * a.y * smoothstep(6.0, 12.0, abs(spot.x))); }
+  else if (clump > 0.34 - 0.2 * lush) { card = vec4(floor(b.y * 5.999), 2.0, 8.0, 4.0); size = vec2(0.95, 0.7) * (0.5 + 0.6 * clump + 0.4 * lush + 0.9 * nook * a.y); }
   else if (pick > 0.97) { card = vec4(6.0 + floor(b.y * 1.999), 2.0, 8.0, 4.0); size = vec2(0.7); }
-  else { card = vec4(floor(b.y * 23.999), 0.0, 8.0, 8.0); size = vec2(0.95, 0.475) * (0.62 + 1.2 * clump); }
+  else { card = vec4(floor(b.y * 23.999), 0.0, 8.0, 8.0); size = vec2(0.95, 0.475) * (0.62 + 1.2 * clump + 0.4 * lush); }
   size *= GROWN * (0.85 + 0.35 * b.z);
   float column = mod(card.x, 8.0), line = floor(card.x / 8.0) + card.y * card.w * 0.25;
   vUv = vec2((column + 0.03 + 0.94 * (position.x + 0.5)) / 8.0, (line + 0.985 - 0.97 * position.y) / card.w);
@@ -211,11 +217,11 @@ void main() {
   #endif
 
   // Um pouco do tom vem da sorte: nem duas vizinhas são iguais. Flor não muda de cor com a mancha de capim.
-  float tone = pick < red + white ? 0.5 : patchy.x + (b.y - 0.5) * 0.35 - 0.3 * smoothstep(0.3, 0.8, clump);
+  float tone = pick < red + white ? 0.5 : patchy.x + 0.15 - 0.3 * lush + (b.y - 0.5) * 0.35 - 0.2 * smoothstep(0.3, 0.8, clump);
   vec3 tint = meadowTint(clamp(tone, 0.0, 1.0)) * (0.85 + 0.3 * a.x);
   tint *= farTint(ahead);
   // Arbusto e pedra passam por cima do capim: o escuro que o mapa guarda no lugar deles é para o chão.
-  float open = (card.x > 23.5 ? 1.0 : openAt(spot, wash)) * slopeLight(ground.yz);
+  float open = (card.x > 23.5 ? 1.0 : openAt(spot, wash)) * slopeLight(ground.yz) * (1.0 - 0.4 * nook);
   vSky = tint * skyPart(open);
   vSun = tint * sunPart(open, spot) * washTint(wash);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);

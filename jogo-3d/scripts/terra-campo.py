@@ -1,20 +1,23 @@
 """
-Assa o campo da Terra com o sol do jogo (CFG.sun): o capim, as flores, os arbustos e a luz que passa entre as touceiras.
-Nada vem de foto nem de modelo de fora: cada folha é uma fita fina desenhada aqui e iluminada no Blender, com a luz que
-atravessa a folha. Assim o chão, o que nasce dele e os pedaços que voam têm a mesma cor e o mesmo sol.
+Assa o campo da Terra com o sol do jogo (CFG.sun): o capim, as flores, as árvores e a luz que passa entre as touceiras.
+Cada folha de capim e cada flor é uma fita fina desenhada aqui e iluminada no Blender, com a luz que atravessa a folha.
+As árvores e os arbustos são modelos livres da Poly Haven (CC0), fotografados debaixo do mesmo sol. Assim o chão, o que
+nasce dele e os pedaços que voam têm a mesma cor e a mesma luz.
 
-  python scripts/terra-campo.py <pasta de trabalho> capim folhas pedacos campo
+  python scripts/terra-campo.py <pasta de trabalho> capim folhas arvores pedacos campo
 
   capim    o ladrilho do chão: 16 x 16 m de capim visto de lado, deitado no plano
   folhas   os cartões em pé: touceiras, moitas, hastes secas, papoulas, margaridas, arbustos e pedras
+  arvores  os grupos de árvores e as sebes das colinas
   pedacos  o que voa na batida: torrões, capim arrancado, folhas de hera, lascas e pó
   campo    o mapa do campo: onde o capim é alto, quanto sol chega entre as touceiras, o tom e as flores
 
 Cada etapa guarda na pasta de trabalho o que assou, em luz linear (.npy), e da outra vez só exporta: apague o arquivo
-para assar de novo. `capim` leva uns dez minutos e `folhas` uns cinco, com 2 núcleos.
-Precisa de numpy, scipy, pillow e bpy (Blender). Se o sol do jogo mudar, é preciso assar tudo de novo.
+para assar de novo. `capim` leva uns dez minutos, `folhas` e `arvores` uns cinco cada, com 2 núcleos.
+Precisa de numpy, scipy, pillow, bpy (Blender) e, na primeira vez, de curl e internet para os modelos (uns 90 MB).
+Se o sol do jogo mudar, é preciso assar tudo de novo.
 """
-import math, re, sys, tempfile
+import json, math, re, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -551,29 +554,6 @@ def skirt(m, rng, wide, near, n=420):
     grass(m, rng, p, rng.uniform(.14, .30, n) * (1 - .5 * (np.abs(p[:, 0]) / .9) ** 2), .6, .12, (.007, .012), .35)
 
 
-def shrub(k, rng, m):
-    """Arbusto de pasto: bolas de folha miúda encostadas, escuro por dentro."""
-    for _ in range(int(rng.integers(8, 13))):
-        x = rng.uniform(-.56, .56)
-        r = rng.uniform(.15, .30) * (1.15 - .55 * abs(x) / .56)
-        c = np.array([x, rng.uniform(-.18, .18), rng.uniform(.10, .52) * (1 - .55 * abs(x) / .56)])
-        new = rng.uniform(.1, .6)
-        ball(m, c, r * .72, [0, 0, 1], (.010, .013, .005))
-        n = int(25000 * r * r)
-        d = rng.normal(0, 1, (n, 3))
-        d /= np.linalg.norm(d, axis=1)[:, None]
-        q = c + d * r * (rng.uniform(.70, 1, n) + .16 * np.sin(d[:, 0] * 7 + k) * np.sin(d[:, 2] * 6 + x * 9))[:, None]
-        up = q[:, 2] > .03
-        q, d = q[up], d[up]
-        n = len(q)
-        u = (rng.random(n) ** 1.6 * (.55 + .6 * new) * (.7 + .5 * q[:, 2]))[:, None].clip(0, 1)
-        tone = np.where(rng.random((n, 1)) < .05, LIME * .8, DEEP * .72 * (1 - u) + MID * .95 * u) * rng.uniform(.7, 1.3, (n, 1))
-        m.add(*ribbons(rng, q, rng.uniform(.026, .050, n), rng.uniform(.014, .024, n), np.arctan2(d[:, 1], d[:, 0]) + rng.normal(0, .9, n), rng.uniform(.5, 1.7, n), rng.uniform(.1, .9, n),
-                       tone, np.zeros(n), 3, None, .3, .28, basemix=0))
-    grass(m, rng, np.c_[rng.uniform(-.5, .5, 26), rng.uniform(-.1, .1, 26)], rng.uniform(.5, .84, 26) * .9, .2, .5, (.006, .010), .25, (.2, .9), segs=8)
-    skirt(m, rng, .86, -.34)
-
-
 def boulder(k, rng, m):
     """Pedra meio enterrada, com musgo por cima."""
     v, f, c = rock(rng, .52, .15, 9, STONE, .62)
@@ -587,7 +567,7 @@ def boulder(k, rng, m):
 
 # A folha de cartões: 8 colunas; quatro linhas baixas (1/8 da altura) e duas altas (1/4). A mesma ordem de src/worlds/terra/meadow.ts.
 # [o que é, tamanho, quantos, semente, primeira coluna, linha]
-SHEET = [(low, LOW, 24, 100, 0, 0), (shrub, SHRUB, 6, 600, 0, 3), (boulder, SHRUB, 2, 640, 6, 3),
+SHEET = [(low, LOW, 24, 100, 0, 0), (boulder, SHRUB, 2, 640, 6, 3),
          (clump, CLUMP, 6, 200, 0, 4), (dry, DRY, 2, 300, 6, 4), (poppies, POPPY, 4, 400, 0, 5), (daisies, DAISY, 4, 500, 4, 5)]
 
 
@@ -621,6 +601,131 @@ def bake_sheet(px=256, samples=28):
             clear(objects)
             print(make.__name__, k, flush=True)
     return sheet
+
+
+# ---------------------------------------------------------------- árvores e arbustos
+
+MODELS = ('island_tree_01', 'tree_small_02', 'searsia_lucida')
+OAK, ASH, BUSH = 'island_tree_01_LOD0', 'tree_small_02_LOD0', [f'searsia_lucida_{k}_LOD0' for k in 'abcde']
+# Cada grupo do atlas: malha, tamanho, lugar (x, y) e giro. Duas copas encaixadas não deixam ver o céu pelo meio.
+bushes = lambda n, x0, x1, size, y=-.9: [(BUSH[i * 7 % 4], size * (1 + .16 * (i * 5 % 4)), x, y + .5 * (i % 3), i * 2.1) for i, x in enumerate(np.linspace(x0, x1, n))]
+TREES = [
+    [(OAK, 1.8, 0, 0, 0), (OAK, 1.65, .5, 1, 2.6)] + bushes(5, -2.2, 2.3, 1.1),
+    [(ASH, 2.0, -.6, 0, .5), (ASH, 1.8, .6, .8, 3.4), (ASH, 1.5, 2.1, .6, 2)] + bushes(7, -2.6, 2.9, 1.5),
+    [(OAK, 1.65, 1, 0, 2.3), (OAK, 1.4, 1.6, 1, 5), (ASH, 1.6, -2.2, .5, 4), (ASH, 1.5, -1.6, 1.2, 1)] + bushes(7, -3.2, 3.2, 1.4),
+    [(OAK, 1.15, .8, 0, 4.4), (OAK, 1.0, -1, .6, 1.2)] + bushes(8, -3, 3, 1.9, -.6),
+]
+# Os dois de baixo ocupam o dobro da largura: uma sebe e um capão.
+WIDE = [
+    bushes(19, -8.8, 8.8, 1.45) + [(OAK, 1.3, 4.6, .8, 4), (OAK, 1.15, 5.2, 1.4, 1), (ASH, 1.2, -4, .8, 1)],
+    [(OAK, 1.8, -5.2, 0, 1), (OAK, 1.6, -4.2, 1, 4), (ASH, 2.0, -1.4, .8, 3), (ASH, 1.8, -.4, 1.4, 5), (OAK, 1.6, 2.4, 0, 3.6), (OAK, 1.5, 3.2, 1, .5), (ASH, 1.7, 5.8, .6, 1), (ASH, 1.5, 6.6, 1, 4)] + bushes(17, -8.2, 8.4, 1.5),
+]
+# Lado de uma árvore do atlas, em metros. O mesmo número de src/worlds/terra/woods.ts.
+TREE = 10.0
+
+
+def fetch(name):
+    """Baixa um modelo da Poly Haven (CC0) na primeira vez."""
+    root = WORK / 'fontes' / name
+    path = root / f'{name}.gltf'
+    get = lambda url: subprocess.run(['curl', '-sSf', url], check=True, capture_output=True).stdout
+    if not path.exists():
+        files = json.loads(get(f'https://api.polyhaven.com/files/{name}'))['gltf']['1k']['gltf']
+        for part, file in files['include'].items():
+            (root / part).parent.mkdir(parents=True, exist_ok=True)
+            (root / part).write_bytes(get(file['url']))
+        path.write_bytes(get(files['url']))
+    return path
+
+
+def through(material, tint):
+    """Acerta o verde da folha e deixa a luz atravessá-la, como no capim."""
+    nt = material.node_tree
+    N, L = lambda kind: nt.nodes.new('ShaderNode' + kind), nt.links.new
+    leaf = nt.nodes['Principled BSDF']
+    color, alpha = (leaf.inputs[k].links[0].from_socket for k in ('Base Color', 'Alpha'))
+    for link in list(leaf.inputs['Alpha'].links):
+        nt.links.remove(link)
+    leaf.inputs['Alpha'].default_value = 1
+    front, back = N('Mix'), N('Mix')
+    for mix, by in [(front, tint), (back, np.array(tint) * [1.7, 1.55, .6])]:
+        mix.data_type, mix.blend_type, mix.inputs[0].default_value, mix.inputs[7].default_value = 'RGBA', 'MULTIPLY', 1, (*by, 1)
+        L(color, mix.inputs[6])
+    light, both, clear, cut = N('BsdfTranslucent'), N('MixShader'), N('BsdfTransparent'), N('MixShader')
+    both.inputs[0].default_value = .4
+    for a, b in [(front.outputs[2], leaf.inputs['Base Color']), (back.outputs[2], light.inputs[0]), (leaf.outputs[0], both.inputs[1]), (light.outputs[0], both.inputs[2]),
+                 (alpha, cut.inputs[0]), (clear.outputs[0], cut.inputs[1]), (both.outputs[0], cut.inputs[2]), (cut.outputs[0], nt.nodes['Material Output'].inputs[0])]:
+        L(a, b)
+
+
+def nursery(sc):
+    """As malhas dos modelos, pelo nome, fora de cena."""
+    import bpy
+    import addon_utils
+    addon_utils.enable('io_scene_gltf2')
+    for name in MODELS:
+        bpy.ops.import_scene.gltf(filepath=str(fetch(name)))
+    found = {o.name: o.data for o in sc.objects if o.type == 'MESH'}
+    for o in [o for o in sc.objects if o.type != 'LIGHT']:
+        bpy.data.objects.remove(o)
+    for m in bpy.data.materials:
+        if m.name.endswith('leaves'):
+            through(m, {'island_tree_01_leaves': (1.15, 1.45, .8), 'tree_small_02_leaves': (1.7, 1.6, 1)}.get(m.name, (1.05, 1.3, .65)))
+    return found
+
+
+def shoot_grove(sc, models, spots, *photo):
+    """Planta um grupo, fotografa e arranca."""
+    import bpy
+    planted = []
+    for name, size, x, y, turn in spots:
+        # O arbusto entra no chão: os talos nus de baixo somem no mato.
+        planted.append(put(sc, models[name], (x, y, -.45 * size if name in BUSH else 0), turn))
+        planted[-1].scale = (size,) * 3
+    image = shoot(sc, *photo, True)
+    for o in planted:
+        bpy.data.objects.remove(o)
+    print('grupo', flush=True)
+    return image
+
+
+def side_camera(sc, dip, width, up):
+    """De longe, quase de frente, com o meio da foto `up` metros acima do chão."""
+    cam = camera(sc, math.degrees(dip), width)
+    cam.location = (0, -40 * math.cos(dip) + math.sin(dip) * up, 40 * math.sin(dip) + math.cos(dip) * up)
+    return cam
+
+
+def bake_trees(px=256, samples=40):
+    """Quatro árvores em cima, a sebe e o capão embaixo."""
+    sc = studio()
+    models = nursery(sc)
+    floor(sc, 60, seen=False)
+    cam = side_camera(sc, math.radians(4), TREE, TREE / 2 - .4)
+    top = [shoot_grove(sc, models, spots, px, px, samples) for spots in TREES]
+    cam.data.ortho_scale = 2 * TREE
+    return np.concatenate([np.concatenate(top, 1), np.concatenate([shoot_grove(sc, models, spots, 2 * px, px, samples) for spots in WIDE], 1)])
+
+
+def bake_shrubs(px=256, samples=60):
+    """Arbustos de pasto, do tamanho do cartão SHRUB, com capim alto encostado no pé."""
+    sc, dip = studio(), math.radians(17)
+    models, mat = nursery(sc), green()
+    floor(sc, 60, seen=False)
+    w, h = SHRUB
+    side_camera(sc, dip, w, h * math.cos(dip) / 2 - .055 * w / .95 * math.cos(dip))
+    row = []
+    for k in range(6):
+        rng = np.random.default_rng(600 + k)
+        m = Mesh()
+        skirt(m, rng, .80, -.34)
+        grass(m, rng, np.c_[rng.uniform(-.6, .6, 14), rng.uniform(-.2, .1, 14)], rng.uniform(.4, .75, 14), .2, .5, (.006, .010), .25, (.2, .9), segs=8)
+        o = put(sc, solid(m.done(), mat))
+        n = 3 + k % 3
+        spots = [(BUSH[int(rng.integers(5))], rng.uniform(.30, .44) * (1 - .3 * abs(x)), x * .62, rng.uniform(-.1, .15), rng.uniform(0, 6)) for x in np.linspace(-1, 1, n) + rng.uniform(-.2, .2, n)]
+        row.append(shoot_grove(sc, models, spots, px, px // 2, samples))
+        clear([o])
+    return np.concatenate(row, 1)
 
 
 def clear(objects):
@@ -685,7 +790,8 @@ def ivy(k, m):
 
 
 def chip(k, m):
-    m.add(*rock(np.random.default_rng(60 + k), .40, .13, 9, STONE, .62))
+    """Lasca da muralha: a pedra dela é velha, bem mais escura que a do campo."""
+    m.add(*rock(np.random.default_rng(60 + k), .40, .13, 9, np.array(STONE) * .45, .62))
 
 
 def blades(k, m):
@@ -862,14 +968,15 @@ def capim():
     a *= MEAN / a.reshape(-1, 3).mean(0)
     a /= 1 + np.maximum(0, a - .55) * .6
     square = (a[:, 0::2] + a[:, 1::2]) / 2
-    save('capim-2', srgb(a), quality=78)
-    save('capim-1', srgb(square), quality=80)
-    save('capim-0', srgb(half(square)), quality=76)
+    save('capim-2', srgb(a), quality=60)
+    save('capim-1', srgb(square), quality=57)
+    save('capim-0', srgb(half(square)), quality=54)
 
 
 def folhas():
-    a = baked('folhas', bake_sheet)
+    a, shrubs = baked('folhas', bake_sheet), baked('arbustos', bake_shrubs)
     px = a.shape[1] // 8
+    a[px * 3 // 2:px * 2, :px * 6] = shrubs
     grassy = a[:px * 3 // 2].reshape(-1, 4).sum(0)
     a[..., :3] *= MEAN * 1.06 / (grassy[:3] / grassy[3])
     # As beiradas do cartão somem, e o pé acaba desigual: nenhuma folha termina em linha reta.
@@ -881,24 +988,37 @@ def folhas():
             a[y:y + h, c * px:c * px + px] *= (np.minimum(ramp(h, h * .03)[:, None], bottom) * np.minimum(ramp(px, px * .05), ramp(px, px * .05)[::-1]))[..., None]
     a[..., :3] /= 1 + np.maximum(0, a[..., :3] - .75) * .5
     # A cor fica multiplicada pelo recorte ainda em luz linear: a média de longe sai certa.
-    for tier, quality, alpha in [(2, 84, 80), (1, 86, 88), (0, 82, 90)]:
+    for tier, quality, alpha in [(2, 66, 60), (1, 72, 70), (0, 66, 70)]:
         save(f'folhas-{tier}', np.dstack([srgb(a[..., :3]), a[..., 3]]), quality=quality, alpha_quality=alpha, exact=True)
+        a = half(a)
+
+
+def arvores():
+    a = baked('arvores', bake_trees)
+    h, w = len(a) // 2, a.shape[1]
+    # O pé se perde no capim, mais alto aqui, mais baixo ali.
+    foot = h * (.04 + .07 * np.interp(np.arange(w), np.linspace(0, w, 90), np.random.default_rng(5).random(90)))
+    a *= np.tile(np.clip((h - 2 - np.arange(h)[:, None] - foot * .4) / foot, 0, 1), (2, 1))[..., None]
+    for tier, quality in [(2, 70), (1, 70), (0, 66)]:
+        save(f'arvores-{tier}', np.dstack([srgb(a[..., :3]), a[..., 3]]), quality=quality, alpha_quality=80, exact=True)
         a = half(a)
 
 
 def pedacos():
     a = baked('pedacos', bake_bits)
-    save('pedacos', np.dstack([srgb(a[..., :3]), a[..., 3]]), quality=84, alpha_quality=88, exact=True)
+    save('pedacos', np.dstack([srgb(a[..., :3]), a[..., 3]]), quality=66, alpha_quality=70, exact=True)
 
 
 def campo():
     high, light = field_map()
-    save('luz-2', light / 2, quality=82)
-    save('luz-1', light / 2, quality=74)
-    save('luz-0', half(light / 2), quality=74)
-    save('campo', np.dstack([half(half(high)), *map(half, patch_map())]), lossless=True)
+    save('luz-2', light / 2, quality=66)
+    save('luz-1', light / 2, quality=40)
+    save('luz-0', half(light / 2), quality=50)
+    # Sem perda, mas em poucos degraus: o filtro da placa de vídeo alisa, e o arquivo pesa a metade.
+    steps = np.array([63, 31, 31])
+    save('campo', (np.dstack([half(half(high)), *map(half, patch_map())]) * steps).round() / steps, lossless=True)
 
 
 OUT.mkdir(parents=True, exist_ok=True)
 for stage in sys.argv[2:]:
-    {'capim': capim, 'folhas': folhas, 'pedacos': pedacos, 'campo': campo}[stage]()
+    {'capim': capim, 'folhas': folhas, 'arvores': arvores, 'pedacos': pedacos, 'campo': campo}[stage]()

@@ -185,7 +185,8 @@ export class Arches implements Part {
       await new Promise((go) => setTimeout(go));
       const rand = rng(this.arches.length + 1);
       const split = (): Pair => {
-        if (faces) return both(bricks(fine, faces, rand), twig && shed(twig, loose!, [250, 700, 1600][tier], rand));
+        // No nível 0 quem se parte é a malha leve: aberta em blocos, a inteira passa do que ele aguenta.
+        if (faces) return both(bricks(tier ? fine : coarse, faces, rand), twig && shed(twig, loose!, [250, 700, 1600][tier], rand));
         const cores = nuclei(fine, rand);
         const luck = cores.map(rand);
         const broken = both(fracture(lean && tier < 2 ? coarse : fine, cores, rand, luck));

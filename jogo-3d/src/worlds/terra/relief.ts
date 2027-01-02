@@ -5,11 +5,12 @@ import type { Relief } from '../kit/land';
 const { smoothstep } = MathUtils;
 /** Metade da faixa quase plana por onde a nave passa: ali a altura dela tem que ser fácil de ler. */
 export const LANE = 12;
+/** Metros até as colinas se repetirem. */
+export const PERIOD = 512;
 
 /** Colinas de pasto: ondas largas que sobem para os lados, feitas só de senos que cabem inteiros no período. */
 export function makeRelief(): Relief {
   const n = 256;
-  const period = 512;
   const h = new Float32Array(n * n);
   // Sorteio escolhido a dedo: um morro de cada lado já na primeira vista do jogo.
   const rand = rng(23);
@@ -26,7 +27,7 @@ export function makeRelief(): Relief {
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const [u, v] = [(i / n) * 2 * Math.PI, (j / n) * 2 * Math.PI];
-      const x = (i / n) * period - period / 2;
+      const x = (i / n) * PERIOD - PERIOD / 2;
       const side = Math.abs(x);
       const fold = sum(folds, u, v);
       // Sobem logo depois da faixa da nave e baixam de novo bem ao longe, onde o campo já está entrando na pintura.
@@ -34,5 +35,5 @@ export function makeRelief(): Relief {
       const near = smoothstep(side, LANE - 2, 40);
       h[j * n + i] = rise * (4.4 + 4.8 * sum(hills, u, v)) + near * (1.5 * fold - 0.2) + 0.1 * fold;
     }
-  return { n, period, h };
+  return { n, period: PERIOD, h };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { physicsFor } from '../src/config';
 import { worldOf } from '../src/data/worlds';
 import type { Tier } from '../src/render/types';
@@ -8,11 +8,12 @@ import { landing } from '../src/worlds/terra/bits';
 import { CLUMPS, PATCHES, TILE } from '../src/worlds/terra/ground';
 import { grid, LAYERS, SNAP, VIEWS } from '../src/worlds/terra/meadow';
 import { LANE, makeRelief } from '../src/worlds/terra/relief';
+import { CLEARING, plantWoods, TREE } from '../src/worlds/terra/woods';
 
 const TIERS: Tier[] = [0, 1, 2];
 const relief = makeRelief();
 
-describe('campo da Terra', () => {
+describe('Terra', () => {
   test('no caminho da nave o chão é quase plano, e dos lados sobem colinas mansas', () => {
     let [lane, top, steep] = [0, 0, 0];
     for (let z = 0; z < relief.period; z += 2)
@@ -57,14 +58,21 @@ describe('campo da Terra', () => {
   test('o script que assa e o jogo usam as mesmas medidas', () => {
     const script = readFileSync(new URL('../scripts/terra-campo.py', import.meta.url), 'utf8');
     const value = (name: string) => Number(script.match(new RegExp(`^${name} = ([\\d.]+)`, 'm'))?.[1]);
-    expect([value('TILE'), value('CLUMPS'), value('PATCHES')]).toEqual([TILE, CLUMPS, PATCHES]);
+    expect(['TILE', 'CLUMPS', 'PATCHES', 'TREE'].map(value)).toEqual([TILE, CLUMPS, PATCHES, TREE]);
   });
 
-  test('o campo cabe no orçamento de download de cada nível', () => {
+  test('nenhuma árvore fica perto do caminho da nave', () => {
+    const trees = plantWoods(relief);
+    expect(trees.length).toBeGreaterThan(60);
+    for (const { x } of trees) expect(Math.abs(x)).toBeGreaterThan(CLEARING);
+  });
+
+  test('o mundo inteiro cabe no orçamento de download de cada nível', () => {
+    const folder = new URL('../public/mundos/terra/', import.meta.url);
     for (const tier of TIERS) {
-      const files = [`capim-${tier}`, `folhas-${tier}`, `luz-${tier}`, 'campo', 'pedacos'];
-      const kb = files.reduce((sum, f) => sum + statSync(new URL(`../public/mundos/terra/${f}.webp`, import.meta.url)).size / 1024, 0);
-      expect(kb).toBeLessThan([450, 1150, 2200][tier]);
+      const files = readdirSync(folder).filter((f) => !/-\d\./.test(f) || f.includes(`-${tier}.`));
+      const mb = files.reduce((sum, f) => sum + statSync(new URL(f, folder)).size / 1e6, 0);
+      expect(mb).toBeLessThan([1.2, 2.5, 5][tier]);
     }
   });
 });

@@ -741,6 +741,11 @@ def dark_core(D, plan, wall):
     foot = plan.arch[0] + 0.3 if plan.arch else plan.lintel + 0.3
     pane(0, plan.half + 0.25, *inside, SILL - 0.3, foot), pane(1, -plan.half - 0.25, *inside, SILL - 0.3, foot)
     pane(3, SILL - 0.25, -plan.half - 0.3, plan.half + 0.3, *inside)
+    # Esses panos ficam atrás de uma junta funda. Quem passa por dentro do vão a vê de través, e na última fiada apareceria o
+    # céu: um colarinho fecha o fundo dela, rente às costas da muralha.
+    back = 0.05 - FACE
+    pane(5, back, plan.half + 0.04, plan.half + 0.5, SILL - 0.3, foot), pane(5, back, -plan.half - 0.5, -plan.half - 0.04, SILL - 0.3, foot)
+    pane(5, back, -plan.half - 0.3, plan.half + 0.3, SILL - 0.5, SILL - 0.04)
     C, seen = backing(D['B'], D['loose']), D['seen'] & ((np.abs(D['B'][:, 0]) > plan.half + 2) | (D['B'][:, 1] > plan.head(0) + 1))[:, None]
     for side in (0, 1, 3):
         axis, u, v = [(0, 2, 1), (1, 0, 2)][side // 2]
@@ -759,8 +764,11 @@ def dark_core(D, plan, wall):
         a = np.linspace(-end, end, 13)
         ring = [np.column_stack([(plan.R + 0.2) * np.sin(a), plan.cy + (plan.R + 0.2) * np.cos(a), np.full(13, z)]) for z in inside]
         P += [np.stack([ring[0][i], ring[0][i + 1], ring[1][i + 1], ring[1][i]]) for i in range(12)]
+        ring = [np.column_stack([r * np.sin(a), plan.cy + r * np.cos(a), np.full(13, back)]) for r in (plan.R + 0.05, plan.R + 0.5)]
+        P += [np.stack([ring[0][i], ring[0][i + 1], ring[1][i + 1], ring[1][i]]) for i in range(12)]
     else:
         pane(2, plan.lintel + 0.25, -plan.half - 0.3, plan.half + 0.3, *inside)
+        pane(5, back, -plan.half - 0.3, plan.half + 0.3, plan.lintel + 0.04, plan.lintel + 0.5)
     P = np.array(P)
     return P.reshape(-1, 3), (np.array([0, 1, 2, 0, 2, 3]) + np.arange(len(P))[:, None] * 4).reshape(-1, 3)
 
@@ -1792,7 +1800,7 @@ def weeds(j, D):
 
 # Por nível: largura da folha de luz e a perda do JPEG; largura dos dois atlas; como é cada lado das pedras caídas e do cascalho;
 # e que parte dos cartões de hera fica.
-SHEETS = {2: (4096, 24), 1: (2048, 16), 0: (1024, 12)}
+SHEETS = {2: (4096, 28), 1: (2048, 19), 0: (1024, 14)}
 ATLAS = {2: 2048, 1: 1024, 0: 512}
 FALLEN = {2: (0.6, MITRE), 1: (MITRE, FLAT), 0: (MITRE, None)}
 SHARE = {2: 1, 1: 0.7, 0: 0.4}
@@ -1838,7 +1846,7 @@ def export(tiers=(2, 1, 0)):
         # O canto do miolo. No nível 0, sem suavização, uma junta é um risco de um ponto só: escura assim, pareceria tinta.
         sheet[: 2 * DARK, : 2 * DARK] = [0.07, 0.07, 0.3] if tier else [0.2, 0.2, 0]
         jpeg(OUT / f'folha-{tier}.jpg', planes(cv2.resize(sheet, (width, width // 2), interpolation=cv2.INTER_AREA)), loss)
-        Image.fromarray(srgb(small(faces))).save(OUT / f'faces-{tier}.webp', quality=72, method=6)
+        Image.fromarray(srgb(small(faces))).save(OUT / f'faces-{tier}.webp', quality=66, method=6)
         picks = [order[: round(SHARE[tier] * len(order))] for order in orders]
         photo = np.dstack([small(color), small(alpha)]).astype(np.float32)
         veils = []
@@ -1851,7 +1859,7 @@ def export(tiers=(2, 1, 0)):
         steps = np.where(np.arange(len(photo)) < side // 2, 7, 3)[:, None]
         cut = (np.maximum(np.round(photo[..., 3] * steps) / steps, 0.04) * 255 + 0.5).astype(np.uint8)
         out, rgb = OUT / f'hera-{tier}.webp', srgb(photo[..., :3]).astype(int)
-        save = lambda c: Image.fromarray(np.dstack([np.clip(c, 0, 255).astype(np.uint8), cut])).save(out, quality=70, method=6, exact=True)
+        save = lambda c: Image.fromarray(np.dstack([np.clip(c, 0, 255).astype(np.uint8), cut])).save(out, quality=65, method=6, exact=True)
         save(rgb)
         # O WebP guarda um ponto de cor para cada quatro de luz, e o rosa das flores, miúdas, se perde no verde em volta: ele
         # vai reforçado com o que se perdeu na primeira vez.
