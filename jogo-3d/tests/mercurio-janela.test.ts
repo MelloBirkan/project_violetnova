@@ -13,12 +13,12 @@ const paleAt = (gates: Gate[], ship: number, z: number) => {
 
 describe('janela clara dos portais de Mercúrio', () => {
   // Do Difícil ao Fácil: metros entre os portais, e metros depois de um em que o seguinte já tem de estar escuro.
-  for (const [spacing, after] of [[36, 4], [50, 9], [85, 21]]) {
+  for (const [spacing, after] of [[36, 7], [50, 15], [85, 34]]) {
     const gates = row(spacing);
 
     test(`com ${spacing} m entre eles, o próximo é escuro e os de trás dele, claros`, () => {
       for (const next of [1, 2, 3, 4]) {
-        // De logo depois do anterior, no primeiro quarto do caminho, até perto de cruzar este.
+        // De depois do anterior, antes do meio do caminho, até perto de cruzar este.
         for (let ship = gates[next - 1].z + after; ship < gates[next].z - 8; ship += 0.5) {
           expect(paleAt(gates, ship, gates[next].z)).toBe(0);
           expect(paleAt(gates, ship, gates[next + 1].z)).toBe(1);
@@ -38,6 +38,13 @@ describe('janela clara dos portais de Mercúrio', () => {
       }
     });
   }
+
+  test('no Fácil, escurecer leva mais de um segundo e um quarto', () => {
+    const gates = row(85);
+    const mid = (limit: number) => Array.from({ length: 800 }, (_, i) => gates[1].z - 20 + i * 0.1).find((ship) => paleAt(gates, ship, gates[2].z) <= limit)!;
+    // A 24 metros por segundo, e sem contar as pontas, que mal se notam.
+    expect((mid(0.02) - mid(0.98)) / 24).toBeGreaterThan(1.25);
+  });
 
   test('sem portal à frente, nada desbota', () => {
     expect(windowOf([], 10).pale).toBe(0);
