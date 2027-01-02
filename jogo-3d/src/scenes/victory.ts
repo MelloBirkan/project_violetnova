@@ -58,10 +58,10 @@ const TALL: Row = {
 const LIGHT = new Vector3(0.9, SUN_DIR.y, -0.12).normalize();
 const LOOK: Look = {
   sun: new Color(8.5, 7.6, 6.4),
-  sky: new Color(0.14, 0.16, 0.26),
-  ground: new Color(0.16, 0.12, 0.1),
+  sky: new Color(0.3, 0.33, 0.46),
+  ground: new Color(0.2, 0.16, 0.14),
   mirror: { zenith: new Color(0.03, 0.035, 0.06), horizon: new Color(0.3, 0.2, 0.12), ground: new Color(0.03, 0.04, 0.08) },
-  fill: new Color(0.16, 0.16, 0.2),
+  fill: new Color(0.32, 0.32, 0.38),
   curved: false,
 };
 

@@ -44,12 +44,13 @@ def frames(path):
     return np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)
 
 
-def encode(path, pictures, crf, extra=()):
-    """H.264 que o iPhone toca sozinho: 4:2:0, sem som, com o índice na frente do arquivo."""
+def encode(path, pictures, crf):
+    """H.264 que o iPhone toca sozinho: 4:2:0, sem som, com o índice na frente do arquivo. Até quatro quadros de referência:
+    com mais que isso, neste tamanho, muito celular não consegue abrir o vídeo na placa."""
     h, w = pictures[0].shape[:2]
     cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}', '-r', '24', '-i', '-', '-an',
            '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryslow',
-           '-crf', str(crf), *extra, '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', path]
+           '-crf', str(crf), '-refs', '4', '-level', '4.1', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', path]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE) as p:
         for picture in pictures:
             p.stdin.write(picture.tobytes())
@@ -149,8 +150,50 @@ def pack(picture, base):
     return (np.vstack(both) * 255 + 0.5).astype('u1')
 
 
+# Quadros em que um clipe se transforma no quadro comum, antes de acabar.
+TAIL = 9
+
+
+def settle(clip, end):
+    """O último quadro de cada clipe quase repete o primeiro: o pelo está um ponto para o lado, e a troca daria um estalo.
+    No fim ela já está parada; ali o clipe vai virando o quadro `end` aos poucos, e a troca não se vê."""
+    clip = clip.copy()
+    for i in range(TAIL):
+        k = smooth(0, TAIL, i + 1)
+        clip[i - TAIL] = clip[i - TAIL] * (1 - k) + end * k + 0.5
+    return clip
+
+
+def between(a, b):
+    """O quadro do meio do caminho entre dois, pelo movimento de cada ponto, e quanto as duas pontas discordam dele."""
+    flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    flow.setFinestScale(1)
+    gray = [cv2.cvtColor(x, cv2.COLOR_RGB2GRAY) for x in (a, b)]
+    y, x = np.mgrid[:a.shape[0], :a.shape[1]].astype('f4')
+    half = []
+    for picture, pair in ((a, gray), (b, gray[::-1])):
+        move = flow.calc(*pair, None) / 2
+        half.append(cv2.remap(picture, x - move[..., 0], y - move[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).astype('f4'))
+    return (half[0] + half[1]) / 2 + 0.5, cv2.blur(np.abs(half[0] - half[1]).mean(2), (25, 25)).max()
+
+
+def fluid(clip):
+    """Em olha.mp4 quase um terço dos quadros repete o anterior, e a cabeça vira aos trancos. Cada repetido vira o meio do
+    caminho entre os vizinhos; no piscar de olhos não há meio do caminho, e ele fica."""
+    clip = clip.copy()
+    step = np.abs(np.diff(clip[:, ::2, ::2].astype('i2'), axis=0)).mean((1, 2, 3))
+    for i in range(2, len(step)):
+        around = min(step[i - 2], step[i])
+        if around > 0.3 and step[i - 1] < around / 4:
+            middle, doubt = between(clip[i - 1], clip[i + 1])
+            if doubt < 80:
+                clip[i] = np.clip(middle, 0, 255)
+    return clip
+
+
 def violet():
     clip = frames(SRC / 'cenas/flutua.mp4')[:-1]  # o último quadro repete o primeiro
+    clip = settle(clip, clip[0])
     with Pool(2) as pool:
         packed = list(pool.imap(partial(pack, base=backdrop(clip)), clip))
     encode(OUT / 'violet.mp4', packed, 21)
@@ -161,9 +204,11 @@ def talk():
     """Os clipes da conversa começam e acabam no mesmo quadro. No que repete, o último sairia duas vezes."""
     for name in ('ouve', 'capacete', 'olha', 'emburra'):
         clip = frames(SRC / f'cenas/{name}.mp4')
-        encode(OUT / f'{name}.mp4', clip[:-1] if name == 'ouve' else clip, 25)
         if name == 'ouve':
-            still(clip[0], 'conversa.webp', 84)
+            common = clip[0]
+            clip = clip[:-1]
+            still(common, 'conversa.webp', 84)
+        encode(OUT / f'{name}.mp4', settle(fluid(clip), common), 24)
 
 
 # Dos mapas só vai a metade que a viagem mostra, com uma folga para o giro: fração da volta. O par está em src/scenes/planet.ts.

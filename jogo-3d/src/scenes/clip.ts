@@ -22,6 +22,8 @@ export class Clip {
     video.preload = 'auto';
     // Quem pediu menos movimento vê o mesmo gesto, mais devagar.
     video.defaultPlaybackRate = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.6 : 1;
+    // O iPhone para os vídeos quando a pessoa sai do navegador, e não os retoma sozinho.
+    document.addEventListener('visibilitychange', () => !document.hidden && this.wanted && this.play(), { signal: this.stop.signal });
   }
 
   /** Baixa todos, um de cada vez. */

@@ -29,20 +29,22 @@ interface Sky {
   readonly dark: readonly [number, number, number];
   /** Começo e fim da passagem da nave: lugar na tela e distância em metros. */
   readonly pass: readonly [readonly [number, number, number], readonly [number, number, number]];
-  /** Quanto ela se inclina, para mostrar as costas: passando por cima da câmera, precisa de mais. */
+  /** Quanto ela se inclina, para mostrar as costas. */
   readonly bank: number;
 }
 const WIDE_SKY: Sky = {
   giant: [0.127, 0.202, 0.225],
   // Entre o texto e a Violet: mais à direita ele encostaria no capacete.
-  dark: [0.6, 0.135, 0.09],
-  pass: [[1.12, 0.06, 50], [-0.12, 0.34, 24]],
+  dark: [0.6, 0.106, 0.075],
+  // Sai pelo alto, antes de chegar ao nome do jogo.
+  pass: [[1.12, 0.28, 50], [0.42, -0.1, 24]],
   bank: 0.62,
 };
 const TALL_SKY: Sky = {
   giant: [0.02, 0.3, 0.19],
-  dark: [0.84, 0.235, 0.052],
-  pass: [[1.3, 0.25, 46], [-0.35, 0.3, 27]],
+  dark: [0.84, 0.205, 0.046],
+  // Por trás da Violet e pela frente do gigante: é a única faixa sem texto em todas as telas.
+  pass: [[1.1, 0.5, 46], [-0.3, 0.35, 29]],
   bank: 0.6,
 };
 
@@ -52,10 +54,10 @@ const BRIGHT = [[0.05, 0.48], [0.747, 0.02], [0.947, 0.375], [0.86, 0.93]];
 /** A luz da cena: um sol quente e forte de um lado, e do outro o pouco que o planeta carmesim devolve. */
 const LOOK: Look = {
   sun: new Color(4.7, 4.3, 4.05),
-  sky: new Color(0.12, 0.15, 0.26),
-  ground: new Color(0.34, 0.08, 0.1),
-  mirror: { zenith: new Color(0.02, 0.025, 0.05), horizon: new Color(0.16, 0.08, 0.11), ground: new Color(0.34, 0.06, 0.08) },
-  fill: new Color(0.1, 0.09, 0.13),
+  sky: new Color(0.34, 0.38, 0.5),
+  ground: new Color(0.3, 0.1, 0.12),
+  mirror: { zenith: new Color(0.02, 0.025, 0.05), horizon: new Color(0.2, 0.13, 0.17), ground: new Color(0.26, 0.07, 0.09) },
+  fill: new Color(0.34, 0.33, 0.38),
   curved: false,
 };
 
@@ -82,7 +84,7 @@ export class Space implements Scene {
   private height = 0;
   private time = 0;
   /** A primeira passagem já começa com a nave à vista. */
-  private pass = PASS * 0.3;
+  private pass = PASS * 0.55;
   private screen?: ScreenId;
   /** A fala da NOVA-22 que está no menu. */
   private nova?: number;

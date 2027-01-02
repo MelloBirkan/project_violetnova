@@ -41,6 +41,7 @@ class Film extends EventTarget {
 const films: Film[] = [];
 const fakes: Record<string, unknown> = {
   document: {
+    addEventListener() {},
     createElement: (tag: string) => {
       if (tag !== 'video') return { append() {}, remove() {} };
       films.push(new Film());
