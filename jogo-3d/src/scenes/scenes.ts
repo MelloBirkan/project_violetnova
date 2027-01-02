@@ -60,6 +60,8 @@ const VEIL = 9;
 /** Segundos que a cortina leva para fechar e para abrir. */
 const CLOSE = 0.18;
 const OPEN = 0.4;
+/** Quanto ela fecha sobre o voo enquanto o menu espera. */
+const DIM = 0.72;
 /** Espera, em milissegundos, até pedir de novo o que a rede não trouxe. */
 const RETRY = 3000;
 
@@ -142,8 +144,11 @@ export class Scenes {
     // Um quadro demorado não pode pular a passagem.
     const step = Math.min(dt, 0.05);
     if (want !== this.shown) {
-      this.close(Math.min(1, this.dark + step / CLOSE));
-      if (this.dark === 1 && (!want || this.slots.get(want)!.ready)) this.swap(want);
+      const ready = !want || this.slots.get(want)!.ready;
+      // Com a rede lenta, o menu espera a cena dele diante do voo parado e escuro, e não do preto.
+      const most = ready || want !== 'space:' || this.shown ? 1 : Math.max(DIM, this.dark);
+      this.close(Math.min(most, this.dark + step / CLOSE));
+      if (this.dark === 1 && ready) this.swap(want);
     } else if (this.dark) this.close(Math.max(0, this.dark - step / OPEN));
     if (!this.shown) return false;
     this.hideFlight();

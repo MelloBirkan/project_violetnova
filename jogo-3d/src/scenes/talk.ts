@@ -54,6 +54,13 @@ export class Talk implements Scene {
       const turn = TURNS.indexOf(this.line);
       if (turn >= 0) this.perform(turn);
       else if (this.cover >= 0) this.interrupt();
+      else {
+        // O gesto pedido pode não ter aparecido ainda: sem isto ele tocaria escondido, e o fim dele puxaria o laço de volta ao começo.
+        const hidden = !this.act.video.paused;
+        this.act.pause();
+        // Parado, ele ainda está saindo na fusão, e quem abre o seguinte é o fim dela.
+        if (hidden) this.queue();
+      }
     }
     if (this.cover < 0) return;
     this.cover += dt;
@@ -105,6 +112,7 @@ export class Talk implements Scene {
     const { listen, act } = this;
     // Sem isto o gesto seguinte começaria a tocar escondido assim que fosse aberto.
     act.pause();
+    if (this.cover < 0) return this.queue();
     listen.rewind();
     listen.play();
     listen.onFrame(() => {
@@ -124,9 +132,11 @@ export class Talk implements Scene {
     classList.remove('corte');
   }
 
-  /** Abre o gesto seguinte, para ele entrar sem espera; se a pessoa passou as falas depressa, ele já está tocando. */
+  /** Abre o gesto da próxima fala da Violet, para ele entrar sem espera; se a pessoa passou as falas depressa, ele já está tocando. */
   private queue(): void {
-    if (!this.act.video.paused || this.next === ACTS.length - 1) return;
-    this.act.open(++this.next);
+    const { act, line } = this;
+    const turn = TURNS.findIndex((t) => t > line);
+    if (turn < 0 || !act.video.paused || (turn === this.next && !act.video.currentTime)) return;
+    act.open((this.next = turn));
   }
 }

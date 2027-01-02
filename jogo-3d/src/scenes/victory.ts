@@ -68,6 +68,8 @@ const LOOK: Look = {
 const FAR = 900;
 /** Segundos da volta da nave. */
 const LAP = 17;
+/** Para quem pediu menos movimento ela fica parada neste instante da volta: acima do capacete, em céu livre. */
+const STILL = 8;
 /** Espera até o primeiro mundo acender, e entre um e outro. */
 const WAIT = 0.7;
 const STEP = 0.32;
@@ -167,7 +169,7 @@ export class Victory implements Scene {
       // Acende um pouco acima do normal e assenta.
       light.copy(full).multiplyScalar(0.07 + 0.93 * MathUtils.smoothstep(lit, 0, 1) + 0.9 * lit * (1 - lit));
     }
-    this.fly(t, aspect, dt);
+    this.fly(kit.calm ? STILL : t, aspect, dt);
   }
 
   leave(): void {

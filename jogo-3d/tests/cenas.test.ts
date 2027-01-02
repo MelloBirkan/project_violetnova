@@ -3,12 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import { DIALOGUE } from '../src/data/dialogue';
 import { WORLDS } from '../src/data/worlds';
 import type { Screen } from '../src/flow/types';
-import { visorAt } from '../src/scenes/cabin';
+import { openAt, planetAt, visorAt } from '../src/scenes/cabin';
 import { ARC } from '../src/scenes/planet';
 import { BODIES } from '../src/scenes/planets';
 import { bodyAt, roomFor, WIDE, type Box } from '../src/scenes/room';
 import { keyOf, neededBy } from '../src/scenes/scenes';
 import { ACTS, TURNS } from '../src/scenes/talk';
+import { arrival } from '../src/scenes/travel';
 
 const FOLDER = `${import.meta.dir}/../public/cenas/`;
 const kilobytes = (...files: string[]) => files.reduce((sum, f) => sum + statSync(FOLDER + f).size, 0) / 1024;
@@ -45,6 +46,32 @@ describe('a tela central da cabine', () => {
       // A fala da chegada mais comprida dá quatro linhas na menor letra da interface, 15 px com entrelinha de 1,34.
       expect(bottom - top).toBeGreaterThan(4 * 15 * 1.34);
     });
+});
+
+describe('o planeta na janela da cabine', () => {
+  for (const [width, height] of [...SCREENS, [844, 330], [3440, 1440]] as const)
+    test(`${width}x${height}: o disco inteiro cabe no vão, nos nove destinos`, () => {
+      const open = openAt(width, height);
+      for (const { id } of WORLDS) {
+        const { size, flat = 1 } = BODIES[id];
+        const { x, y, radius } = planetAt(width, height, size);
+        // O raio de polo a polo é o que conta na altura, e sobra um fio de céu entre ele e o arco, que treme.
+        expect(y - radius * flat).toBeGreaterThan(open.top + 1.5);
+        expect(y + radius * flat).toBeLessThan(open.bottom - 1.5);
+        expect(x - radius).toBeGreaterThan(open.left);
+        expect(x + radius).toBeLessThan(open.right);
+        // E não vira uma bolinha.
+        expect(radius).toBeGreaterThan(0.25 * Math.min(open.bottom - open.top, width));
+      }
+    });
+
+  test('ele só cresce, e nunca passa do tamanho da chegada', () => {
+    for (let t = 0; t < 120; t += 0.5) {
+      expect(arrival(t + 0.5)).toBeGreaterThan(arrival(t));
+      expect(arrival(t)).toBeLessThan(1);
+    }
+    expect(arrival(2)).toBeGreaterThan(0.8);
+  });
 });
 
 describe('a Violet e o texto', () => {

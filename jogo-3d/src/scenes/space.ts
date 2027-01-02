@@ -8,6 +8,7 @@ import { Flyby } from './flyby';
 import { Framing, T, toward, type View } from './framing';
 import { release, type Kit, type Scene } from './kit';
 import { Planet, WHOLE } from './planet';
+import { along, bodyAt, laneFor, textBoxes, type Lane } from './room';
 import { Backdrop, field, Stars, type Star } from './stars';
 import { Violet } from './violet';
 
@@ -27,25 +28,15 @@ const VIEWS: Partial<Record<ScreenId, { readonly wide: View; readonly tall: View
 interface Sky {
   readonly giant: readonly [number, number, number];
   readonly dark: readonly [number, number, number];
-  /** Começo e fim da passagem da nave: lugar na tela e distância em metros. */
-  readonly pass: readonly [readonly [number, number, number], readonly [number, number, number]];
-  /** Quanto ela se inclina, para mostrar as costas. */
-  readonly bank: number;
 }
 const WIDE_SKY: Sky = {
   giant: [0.127, 0.202, 0.225],
   // Entre o texto e a Violet: mais à direita ele encostaria no capacete.
   dark: [0.6, 0.106, 0.075],
-  // Sai pelo alto, antes de chegar ao nome do jogo.
-  pass: [[1.12, 0.28, 50], [0.42, -0.1, 24]],
-  bank: 0.62,
 };
 const TALL_SKY: Sky = {
   giant: [0.02, 0.3, 0.19],
   dark: [0.84, 0.205, 0.046],
-  // Por trás da Violet e pela frente do gigante: é a única faixa sem texto em todas as telas.
-  pass: [[1.1, 0.5, 46], [-0.3, 0.35, 29]],
-  bank: 0.6,
 };
 
 /** Estrelas com brilho em cruz, onde nem a abertura nem o menu têm palavra. */
@@ -63,9 +54,15 @@ const LOOK: Look = {
 
 const UP = new Vector3(0, 1, 0);
 const FAR = 900;
-/** Segundos de uma passagem da nave e de espera até a próxima. */
-const PASS = 34;
-const WAIT = 5;
+/** Segundos de uma passagem da nave, de espera até a próxima e, numa tela que acabou de abrir, até a primeira. */
+const PASS = 20;
+const WAIT = 45;
+const FIRST = 9;
+/** A tela mudou com a nave à vista: em tantos segundos ela acelera para longe e some. */
+const LEAVE = 0.4;
+/** O comprimento dela, em metros, e quanto a asa esquerda abaixa para mostrar as costas. */
+const LONG = 4.2;
+const BANK = 0.6;
 
 const way = new Vector3();
 const at = new Vector3();
@@ -83,8 +80,11 @@ export class Space implements Scene {
   private width = 0;
   private height = 0;
   private time = 0;
-  /** A primeira passagem já começa com a nave à vista. */
-  private pass = PASS * 0.55;
+  /** Por onde a nave passa e há quantos segundos; negativo, quanto falta. Na abertura do jogo ela já começa à vista. */
+  private lane?: Lane;
+  private pass = PASS * 0.3;
+  /** Segundos desde que ela foi mandada embora. */
+  private gone = 0;
   private screen?: ScreenId;
   /** A fala da NOVA-22 que está no menu. */
   private nova?: number;
@@ -145,6 +145,9 @@ export class Space implements Scene {
     if (view && (screen.id !== this.screen || nova?.id !== this.nova)) {
       // Quando a cena acaba de entrar a câmera já está no lugar: não vem de outra tela.
       this.framing.to(this.sky === WIDE_SKY ? view.wide : view.tall, !this.screen);
+      // O texto é outro, e o caminho da nave já não serve.
+      if (this.lane) this.gone ||= Number.MIN_VALUE;
+      else if (this.pass < 0) this.pass = -FIRST;
       this.screen = screen.id;
       this.nova = nova?.id;
     }
@@ -158,6 +161,9 @@ export class Space implements Scene {
   leave(): void {
     this.violet.pause();
     this.ship.leave();
+    this.lane = undefined;
+    this.gone = 0;
+    this.pass = -FIRST;
   }
 
   dispose(): void {
@@ -181,17 +187,32 @@ export class Space implements Scene {
     this.screen = undefined;
   }
 
+  /** A nave cruza o céu de vez em quando, só por onde não há palavra nem a Violet. */
   private fly(dt: number): void {
-    this.pass = (this.pass + dt) % (PASS + WAIT);
-    const k = this.pass / PASS;
-    if (k > 1) return this.ship.hide();
-    const [[x0, y0, d0], [x1, y1, d1]] = this.sky.pass;
-    const aspect = this.width / this.height;
-    toward(x0, y0, aspect, at).multiplyScalar(d0);
-    toward(x1, y1, aspect, way).multiplyScalar(d1).sub(at);
-    at.addScaledVector(way, k);
-    // Uma curva bem aberta, e a asa acompanha.
-    at.y += 1.6 * Math.sin(k * Math.PI);
-    this.ship.fly(at, way, this.sky.bank + 0.12 * Math.sin(k * 9), this.root.quaternion, dt);
+    const { framing, width, height, kit: { calm } } = this;
+    this.pass += dt;
+    if (this.pass > 0 && !this.lane && framing.settled) {
+      this.lane = calm ? undefined : laneFor(textBoxes(), bodyAt(framing.spot, width, height), width, height);
+      // Sem caminho livre, só se procura de novo quando a tela mudar.
+      if (!this.lane) this.pass = -Infinity;
+    }
+    const { lane } = this;
+    if (!lane) return this.ship.hide();
+    if (this.gone) this.gone += dt;
+    if (calm || this.pass > PASS || this.gone > LEAVE) {
+      this.pass = this.gone ? -FIRST : -WAIT;
+      this.lane = undefined;
+      this.gone = 0;
+      return this.ship.hide();
+    }
+    const place = (k: number, out: Vector3) => {
+      const [x, y, size] = along(lane, k);
+      return toward(x, y, width / height, out).multiplyScalar(LONG / (size * 2 * T));
+    };
+    place(0, at);
+    place(1, way).sub(at).applyQuaternion(framing.eye);
+    // Ao ir embora ela encolhe no mesmo lugar do céu: está cada vez mais longe.
+    place(this.pass / PASS, at).multiplyScalar(1 + 12 * (this.gone / LEAVE) ** 2).applyQuaternion(framing.eye).add(framing.from);
+    this.ship.fly(at, way, BANK + 0.12 * Math.sin(this.pass * 0.26), this.root.quaternion, dt);
   }
 }

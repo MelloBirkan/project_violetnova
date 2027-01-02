@@ -18,6 +18,13 @@ const DEPTH = 320;
 /** Na volta ao mesmo mundo a viagem dura um segundo: começa quase no fim. */
 const NEAR = 2.4;
 
+/**
+ * Quanto o planeta já cresceu na janela. Chega junto com a freada e depois cresce cada vez mais devagar, sem nunca
+ * passar de 1: por mais que o mundo demore a carregar, o disco continua inteiro no vão. Para quem pediu menos
+ * movimento ele já está lá, parado: crescer também é movimento.
+ */
+export const arrival = (t: number): number => 1 - 0.76 * Math.exp(-t / BRAKE) - 0.1 * Math.exp(-t / 9);
+
 const turn = new Euler();
 const eye = new Vector3();
 
@@ -33,7 +40,7 @@ export class Travel implements Scene {
   private height = 0;
 
   constructor(private readonly kit: Kit, private readonly to: WorldId) {
-    this.cabin = new Cabin(kit, this.assets, !!BODIES[to].ring);
+    this.cabin = new Cabin(kit, this.assets, BODIES[to].size);
   }
 
   async load(): Promise<void> {
@@ -91,12 +98,11 @@ export class Travel implements Scene {
     const speed = SPEED * slow + 0.5;
     stars!.set(t, kit.calm ? t * 0.5 : SPEED * BRAKE * (1 - slow) + 0.5 * t, kit.calm ? 0 : speed * 0.085);
 
-    const { window } = cabin;
-    // Para quem pediu menos movimento o planeta já está lá, parado: crescer na janela também é movimento.
-    const arrive = kit.calm ? 1 : (1 - 0.86 * Math.exp(-t / 2)) * (1 + 0.006 * t);
+    const { x, y, radius } = cabin.planet;
+    const arrive = kit.calm ? 1 : arrival(t);
     const far = 1000;
-    toward(window.x, window.y, width / height, planet!.place).multiplyScalar(far);
-    planet!.radius = window.radius * (BODIES[this.to].size ?? 1) * arrive * 2 * T * far;
+    toward(x / width, y / height, width / height, planet!.place).multiplyScalar(far);
+    planet!.radius = (radius / height) * arrive * 2 * T * far;
     planet!.turn.setFromEuler(axis(this.to, -5 + 0.7 * t, turn));
     planet!.aim(eye);
 

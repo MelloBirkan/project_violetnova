@@ -3,7 +3,7 @@ import { order, type World, type WorldId, worldOf } from '../data/worlds';
 import type { Option, State } from '../flow/types';
 import { ARCS, bars, fleet, heft, play, ring } from './art';
 import { el, instant, watch } from './dom';
-import { big, type Ctx, mouse, Options, route, type ScreenOf, stage, type View, write } from './parts';
+import { big, calm, type Ctx, mouse, Options, route, type ScreenOf, stage, type View, write } from './parts';
 
 /** Como sair do lugar, conforme o modo de controle e o aparelho: toque ou teclado. */
 const HINTS: Record<Control, readonly (readonly string[])[]> = {
@@ -44,8 +44,8 @@ export const flight = (ctx: Ctx, _screen: unknown, first: State): View<ScreenOf<
     write(points, String(n));
     points.setAttribute('aria-label', goal ? `${n} de ${goal} pontos` : `Pontos: ${n}`);
     if (before === undefined || n <= before) return;
-    // A letra engorda um instante.
-    points.animate({ opacity: [1, 1, 0], offset: [0, 0.3, 1] }, { duration: 220, pseudoElement: '::after' });
+    // O próprio número bate uma vez. É só escala, com a sombra junto: nada é medido nem montado de novo.
+    if (!calm.matches) points.animate({ scale: [1, 1.13, 1], offset: [0, 0.27, 1], easing: 'ease-out' }, 220);
     ctx.say(goal ? `${n} de ${goal}.` : `${n}.`);
   });
   const slots = watch<number>((max) => ships.replaceChildren(...fleet(0, max)));

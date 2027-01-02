@@ -50,6 +50,16 @@ export class Framing {
     this.springs = Object.fromEntries(KEYS.map((k) => [k, new Spring(speed, 1)])) as typeof this.springs;
   }
 
+  /** Onde a Violet está ou vai parar. */
+  get spot(): Spot {
+    return this.view;
+  }
+
+  /** A interface já assentou, e o lugar da Violet é o definitivo. */
+  get settled(): boolean {
+    return this.frame > 20;
+  }
+
   /** Vai para outro enquadramento; no corte, já aparece nele. */
   to(view: View, cut = false): void {
     this.want = this.view = view;

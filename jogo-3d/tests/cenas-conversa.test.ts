@@ -117,3 +117,50 @@ test('passar as falas depressa não troca o gesto', async () => {
   act.dispatchEvent(new Event('transitionend'));
   expect(act.src).toBe(film);
 });
+
+test('a fala do gesto passou antes de ele chegar à tela: ele para, e o laço não dá pulo', async () => {
+  const { listen, act, say } = await open();
+  say(first);
+  const film = act.src;
+  listen.show(4.1);
+  say(first + 1);
+  expect(act.paused).toBe(true);
+  expect(act.src).not.toBe(film);
+  // Um quadro que já vinha a caminho não traz o gesto de volta, e o fim dele não mexe no laço.
+  act.show(0.04);
+  act.finish();
+  say(first + 1);
+  expect(act.classes.has('vivo')).toBe(false);
+  expect(listen.paused).toBe(false);
+  expect(listen.currentTime).toBe(4.1);
+  // A fala seguinte da Violet tem o gesto dela, do começo.
+  say(second);
+  expect(act.paused).toBe(false);
+  expect(act.currentTime).toBe(0);
+  act.show(0.04);
+  say(second);
+  expect(act.classes.has('vivo')).toBe(true);
+});
+
+test('o gesto atrasado que acaba sem ninguém o ver não mexe no laço', async () => {
+  const { listen, act, say } = await open();
+  say(first);
+  listen.show(3);
+  act.finish();
+  say(first);
+  expect(listen.currentTime).toBe(3);
+  expect(act.paused).toBe(true);
+});
+
+test('outra fala no meio da fusão de saída não troca o gesto que ainda se vê', async () => {
+  const { act, say } = await open();
+  say(first);
+  act.show(0.04);
+  const film = act.src;
+  say(first + 1);
+  say(first + 2);
+  expect(act.src).toBe(film);
+  act.dispatchEvent(new Event('transitionend'));
+  expect(act.src).not.toBe(film);
+  expect(act.paused).toBe(true);
+});

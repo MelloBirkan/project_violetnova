@@ -19,8 +19,8 @@ interface Body {
   /** Eixo na tela, em graus: quanto tomba para a esquerda e quanto o norte vem para a frente. */
   readonly roll: number;
   readonly nod: number;
-  /** Raio na chegada, comparado ao de um planeta sem anéis. */
-  readonly size?: number;
+  /** Raio na chegada, comparado ao dos outros: na janela baixa da cabine deitada e na alta, em pé. */
+  readonly size?: readonly [wide: number, tall: number];
   /** Anéis, em raios do planeta: o pedaço que o perfil cobre. O par de Urano está em scripts/cenas.py. */
   readonly ring?: readonly [from: number, to: number];
   /** A luz que ele joga para dentro da cabine. */
@@ -32,10 +32,10 @@ export const BODIES: Record<WorldId, Body> = {
   mercurio: { light: [1.9, 1.8, 1.7], limb: 0.8, roll: 2, nod: 1, glow: [0.95, 0.84, 0.74] },
   venus: { light: [1.2, 1.15, 1.05], limb: 0.9, air: [1, 0.83, 0.56], haze: 0.09, height: 0.012, dusk: 0.05, roll: -3, nod: 0, glow: [1, 0.82, 0.5] },
   marte: { light: [1.75, 1.65, 1.6], flat: 0.994, air: [0.92, 0.66, 0.5], haze: 0.035, height: 0.01, roll: 25, nod: 5, glow: [1, 0.5, 0.28] },
-  jupiter: { light: [1.35, 1.3, 1.25], limb: 0.95, flat: 0.935, air: [0.8, 0.66, 0.52], haze: 0.05, height: 0.004, roll: 3, nod: 3, size: 1.12, glow: [1, 0.78, 0.56] },
-  saturno: { light: [1.6, 1.54, 1.45], limb: 0.95, flat: 0.902, air: [0.86, 0.74, 0.52], haze: 0.05, height: 0.004, dark: [0.006, 0.005, 0.004], roll: 20, nod: 17, size: 0.6, ring: [1.164, 2.34], glow: [1, 0.85, 0.58] },
+  jupiter: { light: [1.35, 1.3, 1.25], limb: 0.95, flat: 0.935, air: [0.8, 0.66, 0.52], haze: 0.05, height: 0.004, roll: 3, nod: 3, size: [1.05, 1.12], glow: [1, 0.78, 0.56] },
+  saturno: { light: [1.6, 1.54, 1.45], limb: 0.95, flat: 0.902, air: [0.86, 0.74, 0.52], haze: 0.05, height: 0.004, dark: [0.006, 0.005, 0.004], roll: 20, nod: 17, size: [1, 0.6], ring: [1.164, 2.34], glow: [1, 0.85, 0.58] },
   lua: { light: [2, 1.95, 1.9], limb: 0.6, roll: 4, nod: 4, glow: [0.8, 0.8, 0.8] },
-  urano: { light: [1.25, 1.25, 1.25], limb: 0.9, flat: 0.977, air: [0.5, 0.86, 0.94], haze: 0.07, height: 0.006, roll: 76, nod: 24, size: 0.72, ring: [1.6, 2.04], glow: [0.5, 0.9, 1] },
+  urano: { light: [1.25, 1.25, 1.25], limb: 0.9, flat: 0.977, air: [0.5, 0.86, 0.94], haze: 0.07, height: 0.006, roll: 76, nod: 24, size: [0.84, 0.72], ring: [1.6, 2.04], glow: [0.5, 0.9, 1] },
   netuno: { light: [1.9, 1.9, 1.9], limb: 0.95, flat: 0.983, air: [0.28, 0.5, 1], haze: 0.08, height: 0.006, roll: 28, nod: 8, glow: [0.26, 0.5, 1] },
 };
 

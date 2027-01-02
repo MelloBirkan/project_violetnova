@@ -1,19 +1,20 @@
 /* Um bloco no alto, as escolhas embaixo e o meio livre para a cena. Se não couberem (texto do sistema grande), a tela rola. */
-.tela { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 24px; padding: var(--topo) var(--dir) var(--pe) var(--esq); overflow: hidden auto; overscroll-behavior: contain; text-shadow: var(--sombra); animation: surge var(--calmo) linear; }
+.tela { position: fixed; inset: 0; display: flex; flex-direction: column; gap: calc(24 * var(--p)); padding: var(--topo) var(--dir) var(--pe) var(--esq); overflow: hidden auto; overscroll-behavior: contain; text-shadow: var(--sombra); animation: surge var(--calmo) linear; }
 /* Fora do voo a cena já é escura, e a Violet sai de trás do texto: basta a sombra curta, que não mancha o céu. Na conversa o fundo é o rosto dela. */
 :is(.abertura, .menu, .nivel, .musica, .creditos, .viagem, .vitoria) { --sombra: var(--sombra-g); }
 .topo, .base { position: relative; flex: none; }
 .base { margin-top: auto; }
-.topo .rota { margin-top: 22px; }
-.topo .rota + p, .titulo + p { margin-top: 10px; text-wrap: balance; }
+.topo .rota { margin-top: calc(22 * var(--p)); }
+.topo .rota + p, .titulo + p { margin-top: calc(10 * var(--p)); text-wrap: balance; }
 
 /* ------------------------------------------------------------ listas */
 .lista { display: grid; justify-items: start; }
-.item { position: relative; display: grid; align-items: center; min-width: 88px; min-height: 44px; font-size: var(--g); line-height: var(--gl); font-weight: 400; }
+/* Com o texto do sistema grande, a letra para antes de a frase mais comprida quebrar: em duas linhas, o segundo traço ficaria longe dela. */
+.item { position: relative; display: grid; align-items: center; min-width: 88px; min-height: calc(44 * var(--p)); font-size: min(var(--g), 7.3vw); line-height: var(--gl); font-weight: 400; }
 /* O dedo acerta também os traços e um pouco da direita. */
 .item::before { content: ''; position: absolute; inset: 0 -40px 0 calc(-1 * var(--entra)); }
 /* O escolhido anda para a direita, e o segundo traço passa até doze pixels da margem: os dois já contam na largura. */
-.bloco { position: relative; margin-right: calc(2 * var(--entra) - 12px); transition: transform var(--rapido) var(--sai); }
+.bloco { position: relative; margin-right: calc(2 * var(--entra) - 12 * var(--p)); transition: transform var(--rapido) var(--sai); }
 .item:is(.aqui, :focus) .bloco { transform: translateX(var(--entra)); }
 /* Se não couber, o valor desce inteiro. A entrelinha é a da letra dele: com a da palavra, a linha fica mais alta que as outras. */
 .valor { display: inline-block; font-size: var(--t); line-height: var(--tl); font-weight: 500; color: var(--meio); }
@@ -21,39 +22,39 @@
 /* A distância mora no espaço de antes, que fica na linha de cima: o valor que desce não entra para a direita. */
 .vao { margin-right: calc(0.25 * var(--t)); }
 /* A caixa passa da palavra dez pixels de cada lado: sobra lugar para o dedo, e o contorno do foco fica rente a ela. */
-.voltar, .pular { display: grid; align-items: center; min-height: 44px; margin: 0 -10px; padding: 0 10px; outline-offset: -4px; }
+.voltar, .pular { display: grid; align-items: center; min-height: calc(44 * var(--p)); margin: 0 -10px; padding: 0 10px; outline-offset: -4px; }
 .base .voltar { margin: 8px -10px -10px; }
 /* À esquerda do som. */
-.pular { position: fixed; right: calc(var(--dir) + var(--icone) + 24px); top: calc(var(--topo) - 11px); }
+.pular { position: fixed; right: calc(var(--dir) + var(--icone) + 24 * var(--p)); top: calc(var(--topo) - 11 * var(--p)); }
 .teclas, .direitos, .mais, dt { color: var(--meio); }
 
 /* O botão é só a dica; o toque vale na tela inteira. */
-.seguir { position: relative; min-height: 44px; font-size: var(--g); line-height: var(--gl); font-weight: 400; }
+.seguir { position: relative; min-height: calc(44 * var(--p)); font-size: min(var(--g), 7.3vw); line-height: var(--gl); font-weight: 400; }
 .seguir::before { content: ''; position: fixed; inset: 0; }
-.seguir .alvo { margin: 0 calc(var(--entra) - 12px) 0 var(--entra); }
+.seguir .alvo { margin: 0 calc(var(--entra) - 12 * var(--p)) 0 var(--entra); }
 
 /* ------------------------------------------------------------ menu, dificuldade, músicas e créditos */
 /* No menu a NOVA-22 só confirma o modo de controle: embaixo da linha da viagem, em duas linhas, ao lado do capacete da Violet. */
 .menu .vozes { top: calc(var(--topo) + 0.95 * var(--titulo) + 62px); max-width: calc(var(--rosto) + 12px + 8.4 * var(--t)); }
-.teclas { margin-top: 20px; text-wrap: balance; }
+.teclas { margin-top: calc(20 * var(--p)); text-wrap: balance; }
 
-.niveis { gap: 12px; }
+.niveis { gap: calc(12 * var(--p)); }
 .niveis .bloco { margin-right: var(--entra); }
-.niveis .alvo { display: inline-flex; align-items: center; gap: 12px; }
+.niveis .alvo { display: inline-flex; align-items: center; gap: calc(12 * var(--p)); }
 .detalhe { display: block; font-size: var(--t); line-height: var(--tl); font-weight: 500; color: var(--meio); text-wrap: pretty; }
 .detalhe em { color: var(--branco); }
 /* Cada frase fica inteira numa linha; a que não couber quebra em duas parecidas. */
 .detalhe > * { display: inline-block; text-wrap: balance; }
 
-.musica { gap: 8px; }
-.faixas .toca { display: none; width: 24px; height: 24px; margin-left: 0.5em; vertical-align: -0.2em; }
+.musica { gap: calc(8 * var(--p)); }
+.faixas .toca { display: none; width: calc(24 * var(--p)); height: calc(24 * var(--p)); margin-left: 0.5em; vertical-align: -0.2em; }
 .faixas [aria-pressed='true'] .toca { display: inline-block; }
-.mais { margin-top: 12px; text-wrap: pretty; }
+.mais { margin-top: calc(12 * var(--p)); text-wrap: pretty; }
 
-.creditos dl { display: grid; gap: 14px; }
+.creditos dl { display: grid; gap: calc(14 * var(--p)); }
 .creditos dd { font-size: var(--g); line-height: var(--gl); font-weight: 400; text-wrap: balance; }
-.creditos dd + dd { margin-top: 6px; }
-.pe { display: flex; flex-wrap: wrap; column-gap: 28px; margin-top: 14px; }
+.creditos dd + dd { margin-top: calc(6 * var(--p)); }
+.pe { display: flex; flex-wrap: wrap; column-gap: calc(28 * var(--p)); margin-top: calc(14 * var(--p)); }
 .direitos { flex: 1 0 100%; }
 
 /* ------------------------------------------------------------ conversa */
@@ -72,7 +73,7 @@ html:not(.teclado) .dialogo .base:not(.primeira) .seguir { position: absolute; }
 .visor {
   --altura: var(--visor-altura, 130px);
   position: fixed; z-index: 1; left: var(--visor-x, 24px); top: var(--visor-y, 52%); width: var(--visor-largura, calc(100% - 48px)); height: var(--altura);
-  display: grid; align-items: center; padding-inline: clamp(7px, 4.5%, 28px);
+  display: grid; align-items: center; padding-inline: clamp(7px, 4.5%, calc(28 * var(--p)));
   /* A letra cresce só até onde o visor deixa: nunca menos de 15 px, nunca mais que 1,3 vez o texto do resto do jogo. */
   font-size: clamp(15px, min(0.0538 * var(--visor-largura, 342px), 0.155 * var(--altura)), 1.3 * var(--t)); line-height: 1.34;
   pointer-events: none; /* o toque que segue em frente passa por ele */
@@ -80,19 +81,19 @@ html:not(.teclado) .dialogo .base:not(.primeira) .seguir { position: absolute; }
 /* O nome do mundo e a fala da chegada moram no mesmo lugar: um só entra depois que o outro saiu. */
 .visor > * { grid-area: 1 / 1; transition: opacity var(--calmo) linear var(--calmo), visibility 0s var(--calmo); }
 .visor.com-legenda .chegada, .visor:not(.com-legenda) .legenda { opacity: 0; visibility: hidden; transition-delay: 0s, var(--calmo); }
-.visor .destino { font-size: min(0.46 * var(--altura), 110px); line-height: 0.86; }
+.visor .destino { font-size: min(0.46 * var(--altura), calc(110 * var(--p))); line-height: 0.86; }
 .visor .rota { max-width: none; margin: calc(0.05 * var(--altura)) 0 calc(0.02 * var(--altura)); }
 .nome { display: flex; column-gap: 0.5em; }
 .perigo { margin-top: 0.28em; line-height: 1; font-weight: 600; color: var(--alerta); }
 .fatos { display: flex; align-items: center; column-gap: 0.8em; white-space: nowrap; }
 /* 44 px de toque sem empurrar a linha. */
-.fatos .voltar { margin: calc((1.34em - 44px) / 2) -10px; pointer-events: auto; }
+.fatos .voltar { margin: calc((1.34em - 44 * var(--p)) / 2) -10px; pointer-events: auto; }
 .legenda { text-wrap: pretty; }
 
 /* ------------------------------------------------------------ vitória: os nove nomes, três por linha, cada um com o seu peso */
 /* A primeira linha divide o alto com o botão de som. */
-.vitoria h2 { margin-right: calc(var(--icone) + 8px); text-wrap: balance; }
-.mundos { margin-top: 12px; white-space: pre; font-size: var(--mundos); line-height: 1.18; letter-spacing: -0.01em; }
+.vitoria h2 { margin-right: calc(var(--icone) + 8 * var(--p)); text-wrap: balance; }
+.mundos { margin-top: calc(12 * var(--p)); white-space: pre; font-size: var(--mundos); line-height: 1.18; letter-spacing: -0.01em; }
 
 /* ------------------------------------------------------------ em pé e com pouca altura: as frases da dificuldade, uma por linha, pedem menos entrelinha */
 @media (orientation: portrait) and (max-height: 680px) {
@@ -119,7 +120,7 @@ html:not(.teclado) .dialogo .base:not(.primeira) .seguir { position: absolute; }
   .menu .vozes { top: calc(var(--topo) - 6px); left: auto; right: calc(var(--dir) + 54px); max-width: calc(100vw - var(--esq) - var(--dir) - 78px - (3.9 + 0.0018 * var(--peso)) * var(--titulo)); }
   .menu .lista { grid-template-rows: repeat(4, auto); grid-auto-flow: column; column-gap: 40px; justify-content: start; }
   /* Cabe a faixa mais comprida, escolhida e tocando, com o traço dela. */
-  .faixas { grid-template-rows: repeat(5, auto); grid-auto-flow: column; grid-template-columns: calc(92px + 228 * var(--u)) minmax(0, 1fr); }
+  .faixas { grid-template-rows: repeat(5, auto); grid-auto-flow: column; grid-template-columns: calc(108px + 230 * var(--u)) minmax(0, 1fr); }
   .faixas .bloco { margin-right: var(--entra); }
   .saida { align-self: end; }
   .saida:has(.mais) { grid-row: span 2; }
@@ -134,6 +135,8 @@ html:not(.teclado) .dialogo .base:not(.primeira) .seguir { position: absolute; }
   /* Cabe tudo numa linha: os direitos vão para o fim dela. */
   .pe { align-items: baseline; margin-top: 0; }
   .direitos { flex: none; order: 1; }
+  /* A boca da Violet fica a meia altura: o escuro acaba antes dela. */
+  .dialogo::before { background: linear-gradient(0deg, rgb(var(--tinta) / 0.9), rgb(var(--tinta) / 0.62) 30%, transparent 47%); }
   .dialogo .base { column-gap: 14px; row-gap: 2px; }
   .dialogo .base .nova { grid-row: 1 / 3; margin-top: 6px; }
   .quem { padding-top: 0; }
@@ -142,7 +145,7 @@ html:not(.teclado) .dialogo .base:not(.primeira) .seguir { position: absolute; }
 @media (orientation: landscape) and (max-height: 380px) {
   .topo .rota { width: 320px; }
   .menu .lista { column-gap: 34px; }
-  .faixas { grid-template-columns: calc(92px + 212 * var(--u)) minmax(0, 1fr); }
+  .faixas { grid-template-columns: calc(108px + 214 * var(--u)) minmax(0, 1fr); }
 }
 /* ------------------------------------------------------------ deitado e com as barras do navegador à mostra: o que ia embaixo do título vai para o lado dele */
 @media (orientation: landscape) and (max-height: 340px) {
@@ -172,13 +175,13 @@ html:not(.teclado) .dialogo .base:not(.primeira) .seguir { position: absolute; }
   .saida .voltar { margin-block: 0; padding-top: calc(0.7 * (var(--g) - var(--t))); }
 }
 @media (min-width: 700px) and (min-height: 600px) {
-  .topo .rota { width: 520px; max-width: none; }
-  .base { max-width: 720px; }
-  .dialogo .base { max-width: 940px; column-gap: 18px; row-gap: 2px; }
-  .dialogo .base .nova { grid-row: 1 / 3; margin-top: 8px; }
+  .topo .rota { width: calc(520 * var(--p)); max-width: none; }
+  .base { max-width: calc(720 * var(--p)); }
+  .dialogo .base { max-width: calc(940 * var(--p)); column-gap: calc(18 * var(--p)); row-gap: calc(2 * var(--p)); }
+  .dialogo .base .nova { grid-row: 1 / 3; margin-top: calc(8 * var(--p)); }
   .quem { padding-top: 0; }
   .dialogo :is(.fala, .seguir) { grid-column: 2; }
 }
 @media (orientation: landscape) and (min-width: 900px) and (min-height: 600px) {
-  .menu .vozes { top: calc(var(--topo) - 8px); left: auto; right: calc(var(--dir) + 64px); max-width: calc(100vw - var(--esq) - var(--dir) - 88px - (3.9 + 0.0018 * var(--peso)) * var(--titulo)); }
+  .menu .vozes { top: calc(var(--topo) - 8 * var(--p)); left: auto; right: calc(var(--dir) + 64 * var(--p)); max-width: calc(100vw - var(--esq) - var(--dir) - 88 * var(--p) - (3.9 + 0.0018 * var(--peso)) * var(--titulo)); }
 }

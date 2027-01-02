@@ -5,9 +5,6 @@ import type { Box } from './room';
 import { UNFILM } from './violet';
 
 type Rect = readonly [left: number, top: number, right: number, bottom: number];
-/** Um planeta na janela: a coluna na arte, e a altura e o raio em frações do vão. */
-type Spot = readonly [x: number, y: number, radius: number];
-
 /** A arte da cabine e onde está cada coisa nela, em pontos da própria arte. */
 interface Art {
   readonly file: string;
@@ -24,11 +21,10 @@ interface Art {
   readonly radar: Rect;
   /** As duas patas da Violet. */
   readonly paws: Rect;
-  /** O vão da janela da frente, da travessa de cima até o painel. */
+  /** O vão da janela da frente na coluna do planeta: de onde o arco acaba até onde o painel começa. */
   readonly open: readonly [top: number, bottom: number];
-  /** Onde o planeta para na chegada. Um mundo com anéis fica mais baixo e menor, para eles caberem. */
-  readonly planet: Spot;
-  readonly ringed: Spot;
+  /** O planeta na chegada: a coluna na arte, no meio do vão, e o raio, em frações da altura do vão. */
+  readonly planet: readonly [x: number, radius: number];
 }
 
 const WIDE: Art = {
@@ -38,9 +34,8 @@ const WIDE: Art = {
   screens: [[2762, 1103, 3075, 1404], [3138, 1112, 3461, 1374], [2785, 1488, 3059, 1753]],
   radar: [2917, 1621, 112, 112],
   paws: [1467, 1830, 2338, 1830],
-  open: [330, 940],
-  planet: [2010, 0.42, 0.76],
-  ringed: [2010, 0.53, 0.84],
+  open: [391, 886],
+  planet: [2010, 0.45],
 };
 const TALL: Art = {
   file: 'cabine-pe', width: 2160, height: 3840, keep: 0.72,
@@ -50,8 +45,7 @@ const TALL: Art = {
   radar: [1206, 3158, 176, 119],
   paws: [608, 3390, 1370, 3390],
   open: [0, 1720],
-  planet: [1085, 0.5, 0.425],
-  ringed: [1085, 0.5, 0.425],
+  planet: [1085, 0.44],
 };
 
 const artOf = (width: number, height: number) => (width > height ? WIDE : TALL);
@@ -70,22 +64,40 @@ function cover(art: Art, width: number, height: number): Fit {
   return { scale, left: (width - art.width * scale) / 2, top: (height - art.height * scale) * art.keep };
 }
 
+function place(art: Art, [l, t, r, b]: Rect, width: number, height: number): Box {
+  const { scale, left, top } = cover(art, width, height);
+  return { left: left + l * scale, top: top + t * scale, right: left + r * scale, bottom: top + b * scale };
+}
+
 /** A tela central do painel, em pontos da tela. */
 export function visorAt(width: number, height: number): Box {
   const art = artOf(width, height);
-  const { scale, left, top } = cover(art, width, height);
-  const [l, t, r, b] = art.visor;
-  return { left: left + l * scale, top: top + t * scale, right: left + r * scale, bottom: top + b * scale };
+  return place(art, art.visor, width, height);
+}
+
+/** O pedaço do vão da janela que aparece: em telas compridas, o alto da arte fica de fora. */
+export function openAt(width: number, height: number, art = artOf(width, height)): Box {
+  const [top, bottom] = art.open;
+  const box = place(art, [0, top, art.width, bottom], width, height);
+  return { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(width, box.right), bottom: box.bottom };
+}
+
+/** Onde o planeta acaba de chegar, em pontos da tela. `size`: o raio dele comparado ao dos outros, deitado e em pé. */
+export function planetAt(width: number, height: number, [wide, tall]: readonly [number, number] = [1, 1], art = artOf(width, height)) {
+  const open = openAt(width, height, art);
+  const { scale, left } = cover(art, width, height);
+  const [x, radius] = art.planet;
+  return { x: left + x * scale, y: (open.top + open.bottom) / 2, radius: radius * (open.bottom - open.top) * (art === WIDE ? wide : tall) };
 }
 
 /** A cabine da NOVA-22 vista pelos olhos da Violet, com as patas dela no painel e o espaço do lado de fora das janelas. */
 export class Cabin extends Mesh<BufferGeometry, ShaderMaterial> {
-  /** Onde o planeta para, em frações da tela, e o raio dele, em frações da altura. */
-  readonly window = { x: 0, y: 0, radius: 0 };
+  /** Onde o planeta para, em pontos da tela. */
+  readonly planet = { x: 0, y: 0, radius: 0 };
   private readonly maps = new Map<Art, Texture | null>();
   private art?: Art;
 
-  constructor(private readonly kit: Kit, private readonly assets: Assets, private readonly ringed: boolean) {
+  constructor(private readonly kit: Kit, private readonly assets: Assets, private readonly size?: readonly [number, number]) {
     super(
       FULL,
       new ShaderMaterial({
@@ -170,10 +182,7 @@ export class Cabin extends Mesh<BufferGeometry, ShaderMaterial> {
     [art.visor, ...art.bars, ...art.screens].forEach((r, i) => set(u.uRects.value[i], r));
     set(u.uRadar.value, art.radar);
     set(u.uPaws.value, art.paws);
-    const [x, y, radius] = this.ringed ? art.ringed : art.planet;
-    const from = Math.max(-top / scale, art.open[0]);
-    const tall = art.open[1] - from;
-    Object.assign(this.window, { x: (left + x * scale) / width, y: (top + (from + y * tall) * scale) / height, radius: (radius * tall * scale) / height });
+    Object.assign(this.planet, planetAt(width, height, this.size, art));
   }
 }
 

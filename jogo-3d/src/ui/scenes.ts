@@ -35,8 +35,8 @@ export const dialogue: Open<'dialogue'> = (ctx) => {
   };
 };
 
-/** Na viagem, até quando o nome do mundo fica no visor, em segundos. */
-const NAME = 2;
+/** Na viagem, até quando o nome do mundo fica no visor, em segundos: o bastante para ler a gravidade, sem roubar o tempo da fala. */
+const NAME = 1.5;
 
 /** O texto mora no visor da cabine, um passo por vez: o nome do mundo e, depois, o que a voz diz. */
 export const travel: Open<'travel'> = (ctx, { to, again }) => {

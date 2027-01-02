@@ -20,11 +20,11 @@ export const NIGHT: Record<WorldId, string> = {
 
 /**
  * Folga entre a caixa da letra grande e a tinta dela, em partes do corpo: é a tinta que encosta na margem. O gancho do
- * J passa para a esquerda, e metade dele fica de fora.
+ * J passa da caixa para a esquerda, e a folga dele é negativa: a medida é a do peso de Júpiter, o único nome com ele.
  */
 export const BEARING: Record<string, number> = {
   0: 0.04, 1: 0.12, 2: 0.03, 3: 0.07, 4: 0.02, 5: 0.045, 6: 0.055, 7: 0.055, 8: 0.075, 9: 0.055,
-  C: 0.045, D: 0.085, J: -0.08, L: 0.086, M: 0.049, N: 0.08, S: 0.038, T: 0.01, U: 0.076, V: 0.006,
+  C: 0.045, D: 0.085, J: -0.17, L: 0.086, M: 0.049, N: 0.08, S: 0.038, T: 0.01, U: 0.076, V: 0.006,
 };
 
 /** A NOVA-22 vista de cima, com o nariz para o alto. Serve de vida no placar e de lugar na linha da viagem. */

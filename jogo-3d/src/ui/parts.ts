@@ -28,6 +28,8 @@ export type Open<K extends ScreenId> = (ctx: Ctx, screen: ScreenOf<K>, state: St
 
 /** Há um mouse: as dicas falam de teclas e cliques, não de toque. */
 export const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+/** Quem pediu menos movimento no sistema. */
+export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export const NEXT_HINT = mouse ? 'Aperte espaço para continuar' : 'Toque para continuar';
 
 /** Letra grande: o que encosta na margem é a tinta, não a caixa. */
@@ -57,7 +59,9 @@ export class List {
   readonly move = watch<number>((cursor, before) => {
     if (before !== undefined) this.mark(before, false);
     this.mark(cursor, true);
-    focusOf(this.items[cursor]).focus();
+    // A tela abre pelo alto, com o título: só rola se o escolhido estiver fora dela. Depois, rola atrás dele.
+    const node = this.items[cursor];
+    focusOf(node).focus({ preventScroll: before === undefined && node.getBoundingClientRect().top < innerHeight - 60 });
   });
 
   /** Cada linha é o conteúdo de um botão, ou uma linha que já vem pronta. */
