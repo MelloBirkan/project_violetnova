@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import sheet from '../public/mundos/saturno/nuvens.json';
 import { CFG } from '../src/config';
+import type { Tier } from '../src/render/types';
 import { rng } from '../src/sim/rng';
 import { unpack } from '../src/worlds/kit/arches';
 import { fracture, nuclei, whole } from '../src/worlds/kit/fracture';
@@ -97,7 +98,7 @@ for (const [tier, limit] of [12_000, 20_000, 60_000].entries())
       const rand = rng(k + 1);
       const cores = nuclei(fine, rand);
       // Abaixo do nível 2 é a malha de longe que se parte; nele, ela só faz a sombra (`lean`, em src/worlds/kit/arches.ts).
-      const [seen, shade] = [tier < 2 ? coarse : fine, coarse].map((g) => fracture(g, cores, rand).index!.count / 3);
+      const [seen, shade] = [tier < 2 ? coarse : fine, coarse].map((g) => fracture(g, cores, rand, tier as Tier).index!.count / 3);
       expect(seen + shade).toBeLessThanOrEqual(limit);
     }
   });

@@ -18,26 +18,29 @@ SCANS = ('Ice003', 'Ice004')
 
 # big: os blocos que fazem a silhueta: centro (x, y, z), meia-medida (x, y, z) e quanto cada um tomba no plano da tela, em graus.
 # win: os cantos do vão, da esquerda embaixo no sentido do relógio. Gelo racha em planos: um vão redondo pareceria um cano.
+# bay: um pedaço que caiu ao lado do vão e se abriu para dentro dele, longe do caminho da nave. É o que dá a cada portal uma janela só dele.
 # small: quantos blocos menores se encaixam em volta de cada grande.
 ARCHES = [
     # Paredão de pé largo, em degraus, que some no alto da tela: o do alvo.
-    dict(seed=4, win=[(-5.7, -2.7), (-6.2, -1.2), (-4.7, 1.6), (-3.1, 2.7), (3.1, 2.7), (4.9, 1.7), (5.9, -0.6), (5.5, -2.7)], small=5, big=[
+    dict(seed=4, win=[(-5.7, -2.7), (-6.2, -1.2), (-4.7, 1.6), (-3.1, 2.7), (3.1, 2.7), (4.9, 1.7), (5.9, -0.6), (5.5, -2.7)],
+         bay=[(-7.2, -1.0), (-6.7, 3.3), (-5.0, 5.3), (-3.6, 4.2), (-2.9, 2.2), (-2.9, -1.0)], small=5, big=[
         (-12.6, -9.5, 1.6, 5.2, 7.6, 4.4, -13), (-10.6, 0.5, 0.6, 4.0, 6.2, 3.5, -11), (-7.4, 9.0, 0.1, 4.2, 5.6, 2.9, -12),
         (-0.6, 11.0, 0.0, 5.6, 7.6, 2.3, 4), (6.6, 8.4, 0.2, 3.9, 6.0, 2.8, 13), (10.0, -0.5, 0.8, 4.0, 6.4, 3.5, 12),
         (13.2, -9.8, 1.8, 5.4, 7.2, 4.6, 14), (-17.6, -12.0, 1.0, 3.0, 4.6, 3.2, -7), (18.0, -12.6, 1.0, 3.0, 4.2, 3.2, 9),
         (-6.2, -8.0, 0.5, 3.4, 5.4, 2.6, -9), (6.4, -8.6, 0.4, 3.6, 5.4, 2.4, 11)]),
     # Vela: duas lâminas enormes à esquerda e, apoiadas nelas, lajes que descem em diagonal até um ombro baixo.
-    dict(seed=12, win=[(-4.4, -2.7), (-5.9, -1.3), (-5.6, 0.9), (-3.4, 2.7), (4.4, 2.7), (6.4, 1.2), (6.0, -1.5), (3.4, -2.7)], small=4, big=[
+    dict(seed=12, win=[(-6.7, -2.7), (-6.5, -1.7), (-3.5, 2.7), (4.1, 2.7), (7.1, -0.3), (6.7, -1.6), (3.5, -2.7)], small=4, big=[
         (-10.4, 5.5, 0.1, 2.9, 15.2, 2.6, -21), (-13.4, 0.5, 0.9, 3.4, 11.5, 2.9, -12), (-17.0, -3.5, -0.3, 2.6, 11.0, 2.4, -21), (-14.4, -10.0, 1.9, 5.6, 7.0, 4.5, -8),
         (-1.2, 9.2, -0.1, 6.0, 5.4, 2.2, -27), (5.2, 8.2, 0.3, 5.2, 4.2, 2.6, 17), (10.2, -1.0, 0.8, 3.5, 7.6, 3.3, 9), (13.8, -10.0, 1.7, 5.0, 6.6, 4.3, 13), (7.4, 4.4, 1.0, 3.0, 3.4, 2.6, -24),
         (-5.6, -8.6, 0.3, 3.6, 5.6, 2.4, 12), (6.6, -8.3, 0.6, 3.4, 5.3, 2.6, 7)]),
     # Dólmen: duas lajes pesadas deitadas sobre dois pés desiguais, com a ponta no ar.
-    dict(seed=27, win=[(-6.1, -2.7), (-6.3, 1.7), (-5.2, 2.7), (3.2, 2.7), (5.4, 2.0), (5.9, -0.4), (4.8, -2.7)], small=4, big=[
+    dict(seed=27, win=[(-6.1, -2.7), (-6.3, 1.7), (-5.2, 2.7), (3.2, 2.7), (5.4, 2.0), (5.9, -0.4), (4.8, -2.7)],
+         bay=[(3.1, -2.3), (3.2, 0.6), (6.6, 1.5), (7.3, -2.2), (6.3, -4.8), (4.2, -4.5)], small=4, big=[
         (-10.7, -4.5, 0.7, 3.3, 10.5, 3.1, -4), (11.2, -5.0, 1.2, 4.5, 10.5, 3.9, 6), (0.2, 5.6, 0.2, 14.2, 2.7, 2.7, 3),
         (3.0, 10.4, -0.1, 12.0, 3.0, 2.2, -4), (-13.4, -11.0, 1.6, 5.2, 5.4, 4.0, -12), (14.6, -11.6, 2.0, 5.8, 5.2, 4.7, 10), (-6.6, 12.8, 0.1, 2.6, 2.2, 1.9, -16),
         (-6.0, -8.4, 0.5, 3.6, 5.3, 2.6, 5), (6.4, -8.2, 0.3, 3.6, 5.6, 2.3, -10)]),
     # Lâminas em leque: um arco mais leve, para vãos do meio para cima.
-    dict(seed=35, win=[(-3.3, -2.7), (-6.0, -1.4), (-6.6, 0.6), (-4.9, 2.2), (-3.4, 2.7), (3.1, 2.7), (6.2, 0.9), (6.4, -0.9), (4.9, -2.7)], small=3, big=[
+    dict(seed=35, win=[(-3.2, -2.7), (-7.3, 0.5), (-6.7, 1.5), (-3.0, 2.7), (3.1, 2.7), (6.9, -0.7), (6.7, -1.7), (4.2, -2.7)], small=3, big=[
         (0.0, 5.6, 0.0, 5.6, 2.9, 2.2, 4), (-7.4, 3.9, 0.2, 3.9, 3.6, 2.5, 34), (7.4, 3.6, 0.3, 3.8, 3.4, 2.5, -31),
         (-7.4, 6.6, -0.3, 2.0, 7.2, 1.7, 9), (-10.4, 4.6, 0.4, 2.4, 9.4, 2.1, 20), (-13.4, 0.4, 0.9, 2.5, 9.6, 2.3, 32), (-15.8, -6.0, 1.2, 2.6, 8.6, 2.6, 41),
         (8.6, 5.4, 0.0, 2.1, 7.0, 1.8, -14), (12.0, 1.4, 0.8, 2.5, 8.8, 2.3, -29), (-11.2, -6.5, 1.0, 3.5, 8.6, 3.3, -6), (11.6, -6.5, 1.1, 3.7, 8.6, 3.5, 8),
@@ -64,6 +67,11 @@ def quarry(v):
         corner = np.array([[1 if (i >> b) & 1 else -1 for b in range(3)] for i in r.permutation(8)[: FACETS - 6]], float)
         m = unit(corner / half * half.min() * r.uniform(0.35, 1.3, (len(corner), 3)))
         cut = (m * corner * half).sum(1) * r.uniform(0.62, 0.86, len(corner))
+        if half[1] > half[0] and at[1] + half[1] > 12:
+            # Contra o céu, o bloco alto termina em bico, partido em diagonal: de topo reto, pareceria serrado.
+            tip = half[0] * (0.32 if half[1] > 3 * half[0] else 1)
+            m[:2] = unit([[2.4 / tip, 1, 0.3], [-1.4 / tip, 1, -0.2]])
+            cut[:2] = half[1] * m[:2, 1] * [0.86, 0.9]
         n, d = np.vstack([n, m]) @ R.T, np.r_[d, cut]
         planes.append(np.c_[n, d + n @ at])
         balls.append([*at, np.linalg.norm(half)])
@@ -86,21 +94,27 @@ def quarry(v):
 
 
 def breach(v):
-    """As faces do vão: normal no plano da tela, distância do meio e quanto cada uma se abre para a câmera, por metro. Só as que batem, a de cima
-    e a de baixo, saem retas."""
-    p, r = np.array(v['win'], float), np.random.default_rng(v['seed'] + 9)
-    e = np.roll(p, -1, 0) - p
-    n = np.c_[-e[:, 1], e[:, 0]] / np.linalg.norm(e, axis=1)[:, None]
-    return np.c_[n, (n * p).sum(1), np.where(np.abs(n[:, 1]) > 0.999, 0, r.uniform(0.1, 0.5, len(p)))]
+    """As faces do vão: normal no plano da tela, distância do meio, quanto cada uma se abre para a câmera, por metro, e se é do `bay`. Só as que
+    batem, a de cima e a de baixo, saem retas."""
+    r, out = np.random.default_rng(v['seed'] + 9), []
+    for i, p in enumerate(np.array(v[name], float) for name in ('win', 'bay') if name in v):
+        e = np.roll(p, -1, 0) - p
+        n = np.c_[-e[:, 1], e[:, 0]] / np.linalg.norm(e, axis=1)[:, None]
+        out.append(np.c_[n, (n * p).sum(1), np.where(np.abs(n[:, 1]) > 0.999, 0, r.uniform(0.1, 0.5, len(p))), np.full(len(p), i)])
+    return np.vstack(out)
 
 
 @jit
 def hole(x, y, z, win):
     """Metros até a parede do vão: negativo no ar."""
-    d = -1e3
+    d, bay = -1e3, -1e3
     for w in win:
-        d = max(d, w[0] * x + w[1] * y - w[2] - w[3] * (z + 2))
-    return d
+        f = w[0] * x + w[1] * y - w[2] - w[3] * (z + 2)
+        if w[4]:
+            bay = max(bay, f)
+        else:
+            d = max(d, f)
+    return d if bay == -1e3 else min(d, bay)
 
 
 @pjit
@@ -382,12 +396,123 @@ def rooted(data):
     return data
 
 
+def rough(data):
+    """A beirada do vão é o que mais se vê contra o céu, e a malha leve a faz de retas compridas: aqui ela se parte em lascas de um palmo."""
+    for k, v in enumerate(ARCHES):
+        mesh, win = [data[f'{2 * k}-{x}'] for x in ('p', 'n', 'uv', 'c', 'q')], breach(v)
+        for _ in range(3):
+            p, n, uv, c, q = mesh
+            e = np.sort(brink(p, q, win), 1)
+            e = e[np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) > 0.42]
+            # A emenda da folha repete a aresta: cada cópia ganha o seu ponto do meio, no mesmo lugar.
+            twins = np.unique(p.round(3), axis=0, return_inverse=True)[1].ravel()
+            key = lambda a: np.sort(twins[a], -1) @ [len(p), 1]
+            sides = np.stack([q, np.roll(q, -1, 1)], -1)
+            cut = np.isin(key(sides), key(e))
+            # Uma aresta por triângulo a cada volta, e só se os dois vizinhos a escolheram: assim a malha não abre.
+            long = np.where(cut, np.linalg.norm(p[sides[..., 0]] - p[sides[..., 1]], axis=2), 0)
+            pick = np.argmax(long, 1)
+            face = np.flatnonzero(cut.any(1))
+            chosen = key(sides[face, pick[face]])
+            name, times = np.unique(chosen, return_counts=True)
+            face = face[np.isin(chosen, name[times == 2])]
+            a, b, far = [q[face, (pick[face] + i) % 3] for i in range(3)]
+            mid = len(p) + np.arange(len(face))
+            q = q.copy()
+            q[face] = np.c_[a, mid, far]
+            mesh = [*(np.concatenate([x, ((x[a].astype(float) + x[b]) / 2).astype(x.dtype)]) for x in (p, n, uv, c)), np.vstack([q, np.c_[mid, b, far]])]
+        p, n, uv, c, q = mesh
+        # A parede inteira acompanha a lasca, da frente às costas: de frente, o que se vê é o ponto mais saliente dela.
+        twins = np.unique(p.round(3), axis=0, return_inverse=True)[1].ravel()
+        edge = np.flatnonzero(((lip(p, win) < 0.45) & (p[:, 2] < 2.5)) | np.isin(twins, twins[brink(p, q, win)]))
+        at, step = p[edge].astype(float), 0.01 * np.eye(3)[:2]
+        wall = lambda d: np.array([hole(*x, win) for x in at + d])
+        out = unit(np.stack([wall(s) - wall(-s) for s in step], -1))
+        chip = fbm(at * [1, 1, 0.1], 0.55, 70 + k, 2)
+        chip = np.tanh((chip - chip.mean()) / chip.std())
+        # Onde a nave bate, a borda que se vê tem de ser a que bate: ali a lasca cabe numa mão. Para os lados, um palmo.
+        high = np.abs(at[:, 1])
+        course = (np.abs(at[:, 0]) < 3) & (np.abs(high - 2.67) < 0.2) & (np.abs(out[:, 1]) > 0.9)
+        shift = np.where(course, 2.655 + 0.095 * chip - high, 0.05 + 0.22 * chip)
+        before, smooth = faces(p, q)[1], p
+        for _ in range(6):
+            p = smooth.copy()
+            p[edge, :2] += (out * shift[:, None]).astype(p.dtype)
+            # Lasca que dobraria a parede sobre ela mesma sai menor.
+            bent = np.unique(twins[q[(faces(p, q)[1] * before).sum(1) < 0.5]])
+            shift = np.where(~course & np.isin(twins[edge], bent), 0.5 * shift, shift)
+        data.update({f'{2 * k}-{x}': a for x, a in zip(('p', 'n', 'uv', 'c', 'q'), (p, n, uv, c, q))})
+    return data
+
+
+def brink(p, q, win):
+    """As arestas da beirada do vão: onde a parede dele dobra, e as que fazem o contorno de quem olha de frente."""
+    twins = np.unique(p.round(3), axis=0, return_inverse=True)[1].ravel()
+    nor = faces(p, q)[1]
+    e = np.stack([q, np.roll(q, -1, 1)], -1).reshape(-1, 2)
+    key = np.sort(twins[e], 1) @ [len(p), 1]
+    o = np.argsort(key, kind='stable')
+    same = np.flatnonzero(key[o][1:] == key[o][:-1])
+    a, b = nor[o[same] // 3], nor[o[same + 1] // 3]
+    far = lip(p, win)[e[o[same]]].max(1)
+    # O que fecha o contorno pode ser um bloco das costas, um pouco para dentro do vão.
+    brim = (((a * b).sum(1) < 0.72) & (far < 0.45)) | (((a[:, 2] > 0.03) != (b[:, 2] > 0.03)) & (far < 1.1))
+    return e[o[np.r_[same[brim], same[brim] + 1]]]
+
+
+def held(data):
+    """A simplificação de formacoes.py, só que as lascas da beirada do vão ficam. O nível leve não tem triângulos para elas."""
+    simplify = formacoes.reduce
+
+    def go(p, q, tris, far, rim=False):
+        k = next((k for k in range(len(ARCHES)) if p is data[f'{2 * k}-p']), None)
+        if k is None or tris <= NEAR[0][0]:
+            return simplify(p, q, tris, far, rim)
+        x, y, z = np.abs(p[:, 0]), np.abs(p[:, 1]), p[:, 2]
+        hold = (x < 2.1) & (np.abs(y - 2.7) < 0.35) & (z < 2)
+        for m in range(-2, 3):
+            hold[np.where(np.abs(p[:, 0] - m) < 0.5, p[:, 1], -99).argmax()] = True
+        hold[brink(p, q, breach(ARCHES[k]))] = True
+        return simplify(p, q, tris, far, rim, hold)
+
+    return go
+
+
+def upright(name, p, n, uv, c, q):
+    """Na quina viva, um ponto só guarda a média da frente com as costas, e a face sairia pintada como se olhasse para trás:
+    ali o canto ganha um ponto dele, com a normal das faces que olham para o mesmo lado."""
+    if not name[-1].isdigit():
+        return name, p, n, uv, c, q
+    _, nor, area = faces(p, q)
+    at = np.unique(p.round(3), axis=0, return_inverse=True)[1].ravel()[q]
+    order = at.ravel().argsort(kind='stable')
+    start = np.searchsorted(at.ravel()[order], np.arange(at.max() + 2))
+    new = {}
+    q = q.copy()
+    for t, k in np.argwhere((n[q] * nor[:, None]).sum(2) < 0.2):
+        star = order[start[at[t, k]]:start[at[t, k] + 1]] // 3
+        star = star[nor[star] @ nor[t] > 0.5]
+        if len(star):
+            m = unit((nor[star] * area[star, None]).sum(0))
+            q[t, k] = new.setdefault((q[t, k], *m.round(1)), (len(p) + len(new), m))[0]
+    i = [v for v, *_ in new]
+    return name, np.concatenate([p, p[i]]), np.concatenate([n, [m for _, m in new.values()]]), np.concatenate([uv, uv[i]]), np.concatenate([c, c[i]]), q
+
+
+def softened(sheet):
+    """A sombra do sol foi assada com um raio por ponto: sem isto, a borda dela desce em degraus quando a nave passa rente."""
+    sheet = sheet.copy()
+    for c in (0, 1):
+        sheet[..., c] = cv2.GaussianBlur(sheet[..., c], (0, 0), 1)
+    return sheet
+
+
 # ---------------------------------------------------------------- samambaias de geada
 
 # A folha das samambaias, na largura de 1024: quatro delas lado a lado e, na última fileira, os cacos em que se desfazem.
 FROND, CHIP = (256, 448), 64
 # Tufos por portal, em cada nível.
-TUFTS = {2: 34, 1: 24, 0: 10}
+TUFTS = {2: 46, 1: 32, 0: 10}
 
 
 def branch(ink, r, x, y, turn, length, wide, room, level=0):
@@ -398,14 +523,14 @@ def branch(ink, r, x, y, turn, length, wide, room, level=0):
     for i in range(n):
         a = turn + bend * (i / n) ** 2
         at.append((at[-1][0] + np.sin(a) * length / n, at[-1][1] - np.cos(a) * length / n))
-    step = (0.15, 0.2, 0.34)[level] if level < 3 else 2
-    for t in np.arange(0.09 if level == 0 else 0.26, 0.95, step):
+    step = (0.085, 0.15, 0.3)[level] if level < 3 else 2
+    for t in np.arange(0.06 if level == 0 else 0.2, 0.97, step):
         i = int(t * n)
-        # Aberta no meio e redonda em cima, como um coral. Entre um ramo e outro sobra ar: é ele que faz o desenho.
-        reach = min(room, length * 0.56) * np.sin(np.pi * min(1, 0.3 + 0.72 * t)) ** 0.55 * (1.1 - 0.45 * t)
+        # Uma pena: larga no pé e em ponta em cima. Entre um ramo e outro sobra ar: é ele que faz o desenho.
+        reach = min(room, length * 0.56) * np.sin(np.pi * min(1, 0.3 + 0.6 * t)) ** 0.7 * (1.1 - 0.8 * t)
         for side in (-1, 1):
             if reach > 2 * wide and r.random() < 0.94:
-                branch(ink, r, *at[i], turn + bend * t * t + side * np.radians(46 + r.normal(0, 7)), reach * r.uniform(0.7, 1.1), max(wide * 0.68, 10), 0.62 * step * length, level + 1)
+                branch(ink, r, *at[i], turn + bend * t * t + side * np.radians(52 + r.normal(0, 5)), reach * r.uniform(0.72, 1.08), max(wide * 0.6, 6), 0.7 * step * length, level + 1)
     for i in range(n):
         t = i / n
         a, b = [tuple(int(v * 64) for v in at[j]) for j in (i, i + 1)]
@@ -420,7 +545,7 @@ def fronds():
     sheet = np.zeros((512 * k, 1024 * k, 2), np.float32)
     for i in range(4):
         cell = np.zeros((h * k, w * k, 2), np.float32)
-        branch(cell, r, w * k / 2, (h - 4) * k, r.normal(0, 0.05), h * k * 0.9, 11 * k, w * k * 0.54)
+        branch(cell, r, w * k / 2, (h - 4) * k, r.normal(0, 0.05), h * k * 0.94, 7 * k, w * k * 0.5)
         sheet[: h * k, i * w * k : (i + 1) * w * k] = cell
     for i in range(16):
         cell = np.zeros((CHIP * k, CHIP * k, 2), np.float32)
@@ -457,7 +582,7 @@ def frost(k, tier, D, light):
     sc, P, U, C, T = scene(p, D['q']), [], [], [], []
     for j, (i, out, root) in enumerate(chosen[: TUFTS[tier]]):
         luck = np.random.default_rng(i)
-        size = 0.75 + 1.5 * luck.random() ** 1.5
+        size = 0.5 + 0.85 * luck.random() ** 1.5
         pink = k == 1 and j == 5
         for c in range((2, 3, 4)[tier]):
             tall = size * luck.uniform(0.7, 1.1)
@@ -499,15 +624,20 @@ def foliage(tier, data):
 
 
 if __name__ == '__main__':
-    # A folha menor cabe em 1,2 GB de memória, e o gelo não perde com isso: a luz que o atravessa é toda macia.
-    formacoes.PAGE = 1536
     world = World('netuno', len(ARCHES), arch, 0, None, albedo, tint, grain, ground=GROUND, rock=ICE, sky=SKY, full=SKY, rays=32,
                   sheets={2: (3072, 6), 1: (2048, 7), 0: (1024, 6)}, more=foliage, lip=0.9, spare=1)
     # A luz de cada portal sai antes da folha: juntas, as duas contas não caberiam.
     for k in range(len(ARCHES)):
         cached(f'densa-{k}', lambda: dense(world, k))
         cached(f'luz-{k}', lambda: through(k))
-    export(world, rooted(cached('assado', lambda: build(world))))
+    data = rough(rooted(dict(cached('assado', lambda: build(world)))))
+    data['sheet'] = softened(data['sheet'])
+    formacoes.reduce, write = held(data), formacoes.glb
+    formacoes.glb = lambda path, meshes: write(path, [upright(*m) for m in meshes])
+    export(world, data)
+    # De perto o ladrilho entra miúdo e com força: com a folga dos outros mundos, os quadrados da compressão apareceriam no gelo.
+    for name, size in {'grao': 768, 'grao-leve': 512}.items():
+        formacoes.jpeg(PUBLIC / 'netuno' / f'{name}.jpg', grain(size), 6)
     light, cover = fronds()
     sheet = (np.clip(np.dstack([light, light, light, np.maximum(cover, 0.01)]), 0, 1) * 255 + 0.5).astype(np.uint8)
     for name, width in {'1': 1024, '0': 384}.items():

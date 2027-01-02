@@ -59,7 +59,7 @@ export const make: MakeWorld = (tier) => {
   const banks = new CloudBanks(weather);
   const mirror = { zenith: new Color(0.012, 0.018, 0.035), horizon: new Color(0.13, 0.3, 0.66), ground: new Color(0.016, 0.03, 0.07) };
   const fire = { value: new Vector3() };
-  const arches = iceArches({ tier, assets, air, gravity: physicsFor(worldOf('netuno')).gravity, ground: (x, z) => sea.height(x, z), mirror, fire });
+  const arches = iceArches({ tier, assets, air, gravity: physicsFor(worldOf('netuno')).gravity, weather, sea, mirror, fire });
   const mist = new Mist(weather, (x, z) => sea.height(x, z));
   const wind = new Wind(tier);
   const spray = new Spray(weather, { puffs: ['tufo-1', 'tufo-2'], tone: [0.86, 0.96] });
@@ -68,8 +68,9 @@ export const make: MakeWorld = (tier) => {
       sun: new Color(2.3, 2.4, 2.55),
       sky: new Color(0.11, 0.2, 0.4),
       ground: new Color(0.04, 0.1, 0.22),
-      mirror,
-      fill: new Color(0.06, 0.085, 0.13),
+      // A nave é fosca e escura, e o mar também: ela se destaca porque a chapa, vista quase de lado, devolve o clarão do horizonte.
+      mirror: { zenith: new Color(0.05, 0.085, 0.16), horizon: new Color(0.75, 1.45, 2.6), ground: new Color(0.02, 0.06, 0.16) },
+      fill: new Color(0.04, 0.07, 0.13),
       curved: false,
     },
     assets,

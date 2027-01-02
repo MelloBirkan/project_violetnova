@@ -189,9 +189,9 @@ export class Arches implements Part {
         if (faces) return both(bricks(tier ? fine : coarse, faces, rand), twig && shed(twig, loose!, [250, 700, 1600][tier], rand));
         const cores = nuclei(fine, rand);
         const luck = cores.map(rand);
-        const broken = both(fracture(lean && tier < 2 ? coarse : fine, cores, rand, luck));
+        const broken = both(fracture(lean && tier < 2 ? coarse : fine, cores, rand, tier, luck));
         // A malha de longe se parte nos mesmos pedaços, e a sombra acompanha o voo deles.
-        if (lean && tier === 2) shade(both(fracture(coarse, cores, rand, luck)), broken);
+        if (lean && tier === 2) shade(both(fracture(coarse, cores, rand, tier, luck)), broken);
         return broken;
       };
       this.arches.push({ near, far, broken: stony ? split() : own ? both(own.broken) : near, top: crown(fine), flip: 0 });

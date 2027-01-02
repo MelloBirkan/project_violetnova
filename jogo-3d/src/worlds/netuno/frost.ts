@@ -44,7 +44,9 @@ export function frost(tier: Tier, photo: Texture, uniforms: RockUniforms, gravit
         vec4 ice = texture2D(uPhoto, vPhoto);
         // Longe, a média dos pontos comeria os ramos finos: o recorte engorda junto com o tamanho deles.
         vec2 wide = fwidth(vPhoto) * vec2(${width.toFixed(1)}, ${(width / 2).toFixed(1)});
-        diffuseColor.a = ice.a * (1.0 + 0.3 * max(0.0, log2(max(wide.x, wide.y)))) * step(vGone, 0.3 + 0.7 * ice.g);`,
+        diffuseColor.a = ice.a * (1.0 + 0.3 * max(0.0, log2(max(wide.x, wide.y)))) * step(vGone, 0.3 + 0.7 * ice.g);
+        // Rente ao mar o tufo rareia até sumir, como o gelo em que nasceu.
+        diffuseColor.a *= smoothstep(0.2, 2.2, cameraPosition.y - (vViewPosition * mat3(viewMatrix)).y);`,
       )
       .replace('#include <color_fragment>', '')
       .replace('#include <lights_fragment_begin>', '')
@@ -55,11 +57,9 @@ export function frost(tier: Tier, photo: Texture, uniforms: RockUniforms, gravit
         /* glsl */ `
         float tip = ice.g * ice.g * ice.g;
         vec3 white = mix(vec3(0.8, 0.9, 1.0), vec3(1.0, 0.5, 0.72), vColor.a);
-        vec3 outgoingLight = white * tip * (vec3(0.95, 1.0, 1.08) * vColor.r + (vec3(0.03, 0.055, 0.1) + uGlow * 0.3) * vColor.b);
-        outgoingLight = mix(outgoingLight, vec3(0.095, 0.19, 0.37), 0.75 * smoothstep(uNext + 4.0, uNext + 46.0, vViewPosition.z));
-        // Rente ao mar o tufo some na névoa, como o gelo em que nasceu.
-        float rise = cameraPosition.y - (vViewPosition * mat3(viewMatrix)).y;
-        outgoingLight = mix(outgoingLight, vec3(0.028, 0.057, 0.105), exp(-max(0.0, rise - 0.4)));`,
+        // No pé do ramo o que se vê é o azul do gelo através dele; só a ponta, onde o cristal é fino, chega a branca.
+        vec3 outgoingLight = white * tip * (vec3(0.7, 0.8, 0.92) * vColor.r + (vec3(0.03, 0.055, 0.1) + uGlow * 0.3) * vColor.b) + vec3(0.012, 0.05, 0.085) * (1.0 - ice.g) * (0.3 + vColor.b);
+        outgoingLight = mix(outgoingLight, vec3(0.095, 0.19, 0.37), 0.75 * smoothstep(uNext + 4.0, uNext + 46.0, vViewPosition.z));`,
       );
     air.apply(shader, 4);
   };
