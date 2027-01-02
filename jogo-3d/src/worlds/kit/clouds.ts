@@ -716,7 +716,7 @@ export class Spray implements Part {
   constructor(private readonly weather: Weather, private readonly options: SprayOptions) {
     const { tier } = weather;
     this.amount = [0.4, 0.7, 1][tier];
-    const count = Math.round(150 * this.amount);
+    const count = Math.round(190 * this.amount);
     this.buffer = new InstancedInterleavedBuffer(new Float32Array(count * PUFF), PUFF).setUsage(DynamicDrawUsage) as InstancedInterleavedBuffer;
     const g = new InstancedBufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute([-1, 1, 0, -1, -1, 0, 1, 1, 0, 1, -1, 0], 3));
@@ -746,13 +746,15 @@ export class Spray implements Part {
   /** Raspão: a beirada da nuvem se desfia ao longo da nave. */
   graze(ship: Vector3, side: 'up' | 'down'): void {
     const s = side === 'up' ? 1 : -1;
-    for (let i = 0; i < 26 * this.amount; i++) {
+    for (let i = 0; i < 44 * this.amount; i++) {
       const x = (Math.random() - 0.5) * 3.4;
       const late = Math.random() * 0.16;
+      // Ralos e de tamanhos bem diferentes, como no rastro: cheios, eles seriam bolas de algodão em volta da nave.
+      const size = 0.3 + 0.6 * Math.random();
       this.put(
         x, ship.y + s * 1.1, ship.z + 1 - 3.5 * Math.random() - this.speed * late, late,
-        x * 1.6, -s * 2.2 * Math.random(), -this.speed * (0.7 + 0.6 * Math.random()),
-        0.6 + 0.7 * Math.random(), 0.35 + 0.6 * Math.random(), 0.8, this.options.tone[1],
+        x * 1.6, -s * 2.2 * Math.random(), -this.speed * (0.5 + 0.8 * Math.random()),
+        0.6 + 0.7 * Math.random(), size, 0.5 - 0.3 * size, this.options.tone[Math.random() < 0.5 ? 0 : 1],
       );
     }
   }
@@ -760,29 +762,43 @@ export class Spray implements Part {
   /** Batida: a nuvem engole a nave e se abre em volta dela. No mar, sobe uma coluna. */
   burst(at: Vector3): void {
     const low = at.y < 1.6;
-    for (let i = 0; i < 64 * this.amount; i++) {
+    const [deep, pale] = this.options.tone;
+    // No mar, uma coroa de novelos grandes já nasce aberta em volta da barriga e segue com a nave: o toque levanta a nuvem no mesmo
+    // quadro. A coluna que sobe depois é a resposta dela.
+    for (let i = 0; low && i < 8 + 10 * this.amount; i++) {
+      const a = ((i + Math.random()) / (8 + 10 * this.amount)) * Math.PI * 2;
+      const power = 3 + 5 * Math.random();
+      this.put(
+        at.x + Math.cos(a) * 2, 0.3 + 0.5 * Math.random(), at.z + 1 + Math.sin(a) * 1.6, -0.26,
+        Math.cos(a) * power, 2.4 + 3.6 * Math.random(), Math.sin(a) * power - this.speed * 0.3,
+        1.5 + 0.9 * Math.random(), 0.9 + 0.8 * Math.random(), 1, pale + (deep - pale) * 0.5 * Math.random(),
+      );
+    }
+    for (let i = 0; i < (low ? 42 : 64) * this.amount; i++) {
       const a = Math.random() * Math.PI * 2;
       const power = 3 + 15 * Math.random() ** 1.6;
       const up = low ? 0.35 + 0.9 * Math.random() : Math.sin(a) * 0.8;
       this.put(
         at.x + Math.cos(a) * 1.2, Math.max(0.3, at.y + Math.sin(a) * 0.9), at.z - 2 + 2 * Math.random(), 0.05 * Math.random(),
         Math.cos(a) * power, power * up, (Math.random() - 0.35) * power * 0.8,
-        1.3 + 1.7 * Math.random(), 0.9 + 1.7 * Math.random(), 0.95, this.options.tone[low && i % 2 ? 0 : 1],
+        1.3 + 1.7 * Math.random(), 0.9 + 1.7 * Math.random(), 0.95, low && i % 2 ? deep : pale,
       );
     }
   }
 
-  /** Voando rente ao mar, a nave abre um sulco: dois leques baixos que ficam para trás. */
+  /** Voando rente ao mar, a nave abre um sulco: dois véus baixos que ficam para trás, mais cheios quanto mais perto ela passa. */
   private skim(ship: Vector3, dt: number): void {
-    const near = Math.min(1, (SKIM - ship.y) / (SKIM - 1));
-    this.owed += 46 * near * this.amount * dt;
+    const near = Math.min(1, (SKIM - ship.y) / (SKIM - 1.2));
+    this.owed += 105 * near * this.amount * dt;
     for (; this.owed >= 1; this.owed--) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const late = Math.random() * dt;
+      // Poucos novelos bem visíveis seriam bolas de algodão ao lado da nave. Muitos, ralos e sobrepostos, são um véu.
+      const size = 0.3 + 0.55 * Math.random();
       this.put(
-        side * (0.3 + 1.2 * Math.random()), 0.1, ship.z - 1 + 3 * Math.random() - this.speed * late, late,
-        side * (2 + 5 * Math.random()), (1.2 + 4 * Math.random() ** 2) * near, -this.speed * (0.9 + 0.4 * Math.random()),
-        0.7 + 0.7 * Math.random(), 0.45 + 0.6 * Math.random(), 0.35 + 0.45 * near, this.options.tone[Math.random() < 0.6 ? 0 : 1],
+        side * (0.2 + 1.1 * Math.random()), 0.05, ship.z - 1 + 3 * Math.random() - this.speed * late, late,
+        side * (1.5 + 4 * Math.random()), (0.8 + 3.4 * Math.random() ** 2) * near, -this.speed * (0.75 + 0.3 * Math.random()),
+        0.6 + 0.6 * Math.random(), size, near * (0.5 - 0.3 * size), this.options.tone[Math.random() < 0.7 ? 0 : 1],
       );
     }
   }
@@ -815,33 +831,36 @@ export class Spray implements Part {
 
 const SPRAY_VERTEX = /* glsl */ `
 attribute vec4 aBorn, aFly, aLook;
-uniform vec4 uPuffs[2]; uniform float uTime;
-varying vec2 vAt; varying vec4 vLook; varying vec2 vSpot;
+uniform vec4 uPuffs[2]; uniform sampler2D uGloom; uniform float uTime;
+varying vec2 vAt; varying vec4 vLook; varying vec3 vSpot;
 void main() {
   float age = uTime - aBorn.w, k = age / aFly.w;
   // O ar freia o jorro depressa; depois disso o novelo só se abre, sobe um pouco e some.
   vec3 p = aBorn.xyz + aFly.xyz * (1.0 - exp(-${DRAG.toFixed(1)} * age)) * ${(1 / DRAG).toFixed(4)} + vec3(0.0, 0.25 * age, 0.0);
   float a = (aLook.z - 0.5) * (1.2 + age);
-  p.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * aLook.x * (0.7 + 1.9 * sqrt(max(k, 0.0)));
+  p.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * (position.xy * mix(vec2(1.7, 0.75), vec2(1.0), smoothstep(0.4, 1.1, aLook.x))) * aLook.x * (0.7 + 1.5 * sqrt(max(k, 0.0)));
   vec4 at = uPuffs[int(aLook.z * 1.999)];
   vAt = mix(at.xy, at.zw, position.xy * vec2(0.5, -0.5) + 0.5);
   float near = cameraPosition.z - p.z;
-  vLook = vec4(aLook.w, aLook.y * smoothstep(0.0, 0.12, k) * smoothstep(1.5, 6.0, near), k, p.y);
-  vSpot = position.xy * 0.12 + aLook.z * 7.0;
-  gl_Position = k < 0.0 || k > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
+  vLook = vec4(aLook.w, aLook.y * smoothstep(0.0, 0.12, k) * smoothstep(4.0, 9.0, near), k, p.y);
+  // Na sombra das nuvens de pé ele escurece junto com o mar de onde saiu.
+  float gloom = textureLod(uGloom, vec2(p.x * ${(1 / (2 * GLOOM.half)).toFixed(6)} + 0.5, -p.z * ${(1 / ROUND).toFixed(7)}), 0.0).r;
+  vSpot = vec3(position.xy * 0.12 + aLook.z * 7.0, 0.85 + 0.15 * gloom);
+  // Colado na câmera, ou já quase todo desfeito, um novelo encheria a tela para não mostrar nada: é o que mais pesa no mergulho.
+  gl_Position = k < 0.0 || k > 0.9 || near < 4.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
 const sprayFragment = (tier: Tier) => /* glsl */ `
 uniform sampler2D uLit, uCover, uDetail;
-varying vec2 vAt; varying vec4 vLook; varying vec2 vSpot;
+varying vec2 vAt; varying vec4 vLook; varying vec3 vSpot;
 ${TONES_GLSL}
 void main() {
   float cover = texture2D(uCover, vAt).r;
-  ${tier > 0 ? 'float fine = texture2D(uDetail, vSpot).r - 0.5;' : 'float fine = 0.0;'}
+  ${tier > 0 ? 'float fine = texture2D(uDetail, vSpot.xy).r - 0.5;' : 'float fine = 0.0;'}
   // Some como fumaça: o mais fino primeiro.
   cover *= smoothstep(vLook.z * 0.8, vLook.z * 0.8 + 0.4, cover + fine * 0.5) * vLook.y * smoothstep(-0.2, 0.9, vLook.w);
   if (cover < 0.004) discard;
-  gl_FragColor = vec4(cloud(vLook.x + 0.15 * fine, clamp(texture2D(uLit, vAt).r * (1.05 + 1.7 * fine), 0.0, 1.0)), cover);
+  gl_FragColor = vec4(cloud(vLook.x + 0.15 * fine, clamp(texture2D(uLit, vAt).r * (1.05 + 1.7 * fine), 0.0, 1.0) * vSpot.z), cover);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

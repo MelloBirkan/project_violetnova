@@ -32,6 +32,8 @@ export const FLOCKS: Flock[] = [
   { ...veils, every: 96, away: [6, 70], width: [60, 120], base: [17, 36], tone: [0.95, 1], light: 1.3, cover: 0.34, near: [20, 60] },
   // Fiapos que passam perto e dão a velocidade.
   { ...veils, every: 30, away: [5.8, 14], width: [9, 18], base: [0.6, 9], tone: [0.97, 0.97], light: 1.4, cover: 0.24, near: [3, 10] },
+  // Novelos baixos que brotam do mar bem ao lado do voo: é neles que se vê, de perto, que o mar é de nuvem.
+  { ...both('banco-1', 'banco-2', 'banco-3'), every: 17, away: [5.8, 32], width: [9, 19], base: [-0.9, 0.1], tone: [0.64, 1], light: 1.04, cover: 0.92, near: [5, 20] },
 ];
 
 export const make: MakeWorld = (tier) => {
@@ -43,14 +45,14 @@ export const make: MakeWorld = (tier) => {
   const sea = new CloudSea(weather, {
     size: [256, 512],
     relief: [-2, 3],
-    detail: [24, 0.6],
+    detail: [30, 0.55],
     swirl: 0.3,
     veil: { height: 1.1, run: [1.6, 0.5], tone: 0.86, cover: [-0.42, -0.55] },
     lean: [0.06, -0.04],
     shade: SEA_SHADE,
   });
   const mirror = { zenith: new Color(0.14, 0.082, 0.035), horizon: new Color(0.9, 0.52, 0.26), ground: new Color(0.42, 0.22, 0.095) };
-  const gates = new AmberGates({ weather, gravity: physicsFor(worldOf('saturno')).gravity, ground: (x, z) => sea.height(x, z), gone, mirror });
+  const gates = new AmberGates({ weather, sea, gravity: physicsFor(worldOf('saturno')).gravity, ground: (x, z) => sea.height(x, z), gone, mirror });
   const spray = new Spray(weather, { puffs: ['tufo-1', 'tufo-2'], tone: [0.55, 1] });
   return {
     look: {

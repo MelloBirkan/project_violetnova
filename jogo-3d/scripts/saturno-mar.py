@@ -110,35 +110,39 @@ def desenho():
     Image.fromarray((np.dstack([giro, limpo]) * 255 + 0.5).astype(np.uint8)).save(PASTA / "mar-giro.webp", lossless=True, method=6)
 
 
-def comprido(onde, vezes):
-    """O vento de `N.mar` com os gomos `vezes` mais compridos de través que ao longo do voo. Um número inteiro, para o ladrilho fechar."""
-    return onde * np.array([vezes, 1], np.float32)
+def solto(onde, lados, quanto):
+    """O vento de `N.mar`, com só `quanto` do arrasto: o gomo inteiro arrastado vira fio, e o mar, pano escovado."""
+    nz, nx = onde.shape[:2]
+    z, x = ((np.arange(n) + 0.5) * l / n - l / 2 for n, l in ((nz, lados[1]), (nx, lados[0])))
+    parado = np.dstack(np.meshgrid(z, x, indexing="ij"))
+    return ((parado + quanto * (onde - parado) + np.array([lados[1] / 2, lados[0] / 2])) / PONTO).astype(np.float32)
 
 
 def mar():
     f = np.load(TRABALHO / "desenho.npz")
     faixa, lente = f["faixa"], f["lente"]
     n = faixa.shape
-    # Ondas baixas e compridas, deitadas de través; em boa parte delas a nuvem sobe em cordões fofos, de barriga escura.
+    # Ondas baixas e compridas, deitadas de través, cobertas de novelos redondos de 4 a 10 m, de barriga escura: é o volume
+    # deles que diz que isto é nuvem. Nos vales entre os rolos ela é mais lisa, para o olho descansar.
     onda = N.ondas(n, LADOS, [(90, 30, 1.0), (44, 16, 0.7)], 22)
-    cordao = degrau(-0.5, 1.5, N.ondas(n, LADOS, [(52, 17, 1.0), (24, 9, 0.8)], 21)) * (0.6 + 0.4 * faixa)
-    altura = NIVEL + 1.7 * onda + 4.8 * borra(cordao, 2) + 1.6 * (borra(faixa, 8) - 0.5) - 3.0 * borra(lente, 6)
-    gomo = 1.4 + 3.8 * borra(cordao, 3) + 0.4 * N.ondas(n, LADOS, [(50, 30, 1.0)], 23)
-    mole = np.clip(0.42 - 0.34 * cordao + 0.2 * N.ondas(n, LADOS, [(50, 24, 1.0)], 24), 0.05, 0.9)
-    vento = (f["novo"] + np.array([LADOS[1] / 2, LADOS[0] / 2])) / PONTO
-    r = N.mar(altura, np.clip(gomo, 0.6, 6.5), mole, comprido(vento, 2), 32, grao=32, sigma=0.5, amostras=4, raio=5)
+    cordao = degrau(-1.1, 1.0, N.ondas(n, LADOS, [(46, 20, 1.0), (22, 12, 0.8)], 21)) * (0.7 + 0.3 * faixa)
+    novelo = N.ondas(n, LADOS, [(11, 8, 1.0), (6.5, 5, 0.6)], 25)
+    altura = NIVEL + 1.7 * onda + 3.6 * borra(cordao, 2) + 1.5 * novelo * borra(cordao, 3) + 1.4 * (borra(faixa, 8) - 0.5) - 2.4 * borra(lente, 6)
+    gomo = 1.6 + 4.6 * borra(cordao, 3) + 0.4 * N.ondas(n, LADOS, [(50, 30, 1.0)], 23)
+    mole = np.clip(0.34 - 0.3 * cordao + 0.14 * N.ondas(n, LADOS, [(50, 24, 1.0)], 24), 0.03, 0.8)
+    r = N.mar(altura, np.clip(gomo, 0.8, 7), mole, solto(f["novo"], LADOS, 0.3), 32, grao=32, sigma=0.5, amostras=4, raio=5)
     np.savez(TRABALHO / "mar.npz", **r)
 
 
 def miudo():
-    """Ladrilho de perto: nuvem macia de 24 m, penteada de través, de um palmo a dois metros."""
+    """Ladrilho de perto: nuvem fofa de 24 m, em gomos redondos de um palmo a dois metros. O jogo o estica até 30 m (`detail`, em src/worlds/saturno/index.ts)."""
     n, l = (512, 512), (24, 24)
-    altura = 14 + 2.4 * N.ondas(n, l, [(12, 5, 1.0), (7, 2.6, 0.7)], 31)
-    gomo = np.clip(6 + 2.0 * N.ondas(n, l, [(12, 6, 1.0)], 32), 2, 10)
-    mole = np.clip(0.3 + 0.3 * N.ondas(n, l, [(9, 4, 1.0)], 33), 0.05, 0.95)
+    altura = 14 + 3.0 * N.ondas(n, l, [(8, 5.5, 1.0), (4.5, 3, 0.7)], 31)
+    gomo = np.clip(9 + 2.5 * N.ondas(n, l, [(12, 7, 1.0)], 32), 4, 14)
+    mole = np.clip(0.2 + 0.2 * N.ondas(n, l, [(9, 5, 1.0)], 33), 0.03, 0.8)
     z, x = np.mgrid[0:n[0], 0:n[1]].astype(np.float32)
-    torto = [5 * N.ondas(n, l, [(10, 6, 1.0)], 34 + e) for e in (0, 1)]
-    r = N.mar(altura, gomo, mole, comprido(np.stack([z + torto[0], x + torto[1]], -1), 2), 40, grao=51.2, sigma=0.35, amostras=12, raio=3)
+    torto = [5 * N.ondas(n, l, [(10, 7, 1.0)], 34 + e) for e in (0, 1)]
+    r = N.mar(altura, gomo, mole, np.stack([z + torto[0], x + torto[1]], -1), 48, grao=51.2, sigma=0.35, amostras=12, raio=3)
     np.savez(TRABALHO / "miudo.npz", **r)
 
 
@@ -161,7 +165,8 @@ def imagens():
     r = np.load(TRABALHO / "miudo.npz")
     luz = N.claridade(r)
     # Só o que varia dentro do ladrilho: o claro e o escuro grandes são do mar. O meio, 0,5, não muda nada.
-    a = 0.5 + 1.2 * (luz / borra(luz, 50) - 1)
+    # Um gomo tapa o de trás com uma beirada viva, que de perto pareceria papel rasgado: um palmo de borrão a desfaz.
+    a = 0.5 + 1.35 * (borra(luz, 2.2) / borra(luz, 50) - 1)
     print("miudo", np.percentile(a, [1, 10, 50, 90, 99]).round(2))
     grava(a, "mar-miudo-1.webp", 84)
     grava(encolhe(a, 2), "mar-miudo-0.webp", 82)

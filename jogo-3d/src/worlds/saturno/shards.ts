@@ -1,10 +1,10 @@
 import {
+  CylinderGeometry,
   DynamicDrawUsage,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
   Mesh,
-  OctahedronGeometry,
   ShaderMaterial,
   type Vector3,
 } from 'three';
@@ -32,11 +32,12 @@ export class Shards {
   private speed = 0;
 
   constructor(tier: Tier, air: Air, gravity: number) {
-    this.amount = [0.35, 0.65, 1][tier];
+    this.amount = [0.28, 0.65, 1][tier];
     const count = Math.round(230 * this.amount);
     this.buffer = new InstancedInterleavedBuffer(new Float32Array(count * STRIDE), STRIDE).setUsage(DynamicDrawUsage) as InstancedInterleavedBuffer;
     const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute('position', new OctahedronGeometry(1).attributes.position);
+    // Um toco de cristal: os lados e dois topos.
+    geometry.setAttribute('position', new CylinderGeometry(0.5, 1, 2, tier ? 5 : 3).toNonIndexed().attributes.position);
     ['aBorn', 'aFly', 'aSize'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(this.buffer, 4, i * 4)));
     geometry.instanceCount = count;
     this.mesh = new Mesh(
@@ -46,32 +47,37 @@ export class Shards {
         vertexShader: /* glsl */ `
         attribute vec4 aBorn, aFly, aSize;
         uniform float uTime;
-        varying vec3 vRay; varying vec2 vHeat;
+        varying vec3 vRay, vBody; varying vec2 vHeat;
         void main() {
           float t = uTime - aBorn.w, k = t / aSize.w;
           vec3 luck = fract(aFly.w * vec3(17.0, 53.0, 91.0));
-          // Torta e comprida: nenhuma lasca é um losango perfeito.
-          vec3 q = position * vec3(aSize.y * (0.6 + 0.8 * luck.x), aSize.x, aSize.y) + vec3(position.y * position.y * aSize.y * (luck.y - 0.5), 0.0, 0.0);
+          // Cada uma com a sua grossura, e os topos partidos em rampa.
+          vec3 q = position * vec3(aSize.y * (0.6 + 0.8 * luck.x), aSize.x, aSize.y);
+          q.y += dot(position.xz, luck.yz - 0.5) * (1.0 + position.y) * aSize.x * 0.9 + position.x * (luck.x - 0.5) * aSize.x;
+          vBody = position * vec3(0.5, 1.0, 0.5) + 7.0 * luck;
           vec3 axis = normalize(luck.zxy - 0.5 + 0.02);
           float turn = (3.0 + 11.0 * luck.y) * t + 6.0 * luck.z, c = cos(turn), s = sin(turn);
           q = q * c + cross(axis, q) * s + axis * dot(axis, q) * (1.0 - c);
           vec3 p = aBorn.xyz + aFly.xyz * t - vec3(0.0, ${(gravity / 2).toFixed(4)} * t * t, 0.0);
-          // Some ao entrar no mar de nuvens.
-          q *= smoothstep(-1.2, 0.2, p.y) * (1.0 - smoothstep(0.8, 1.0, k));
+          // Some ao entrar no mar de nuvens, e antes de passar colada na câmera, onde seria uma placa lisa tapando a tela.
+          q *= smoothstep(-1.2, 0.2, p.y) * (1.0 - smoothstep(0.8, 1.0, k)) * smoothstep(1.5, 8.0, distance(p, cameraPosition));
           vRay = p + q - cameraPosition;
-          vHeat = vec2(aSize.z * exp(-0.8 * t * (0.6 + 0.8 * luck.x)), luck.y);
+          vHeat = vec2(aSize.z * exp(-0.8 * t * (0.6 + 0.8 * luck.x)), position.y * 0.5 + 0.5);
           gl_Position = t < 0.0 || k > 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p + q, 1.0);
         }`,
         fragmentShader: /* glsl */ `
-        varying vec3 vRay; varying vec2 vHeat;
+        varying vec3 vRay, vBody; varying vec2 vHeat;
         ${AIR_GLSL}
         ${AMBER}
         void main() {
           vec3 n = normalize(cross(dFdx(vRay), dFdy(vRay))), eye = normalize(vRay);
           vec3 r = reflect(eye, n), sun = vec3(${SUN_DIR.toArray().map((x) => x.toFixed(5)).join(', ')});
-          // Na quina fina o fogo é mais claro que no corpo.
-          float thin = 1.0 - abs(dot(n, eye));
-          vec3 c = 1.4 * amber(min(1.0, vHeat.x * (0.75 + 0.5 * thin))) + vec3(0.9, 0.55, 0.28) * (0.05 + 0.5 * thin * thin * thin) + vec3(9.0, 6.0, 3.0) * pow(max(dot(r, sun), 0.0), 24.0);
+          // O fogo mora na ponta que se partiu, e de raspão o corpo é mais fino: o resto é âmbar escuro, com as paredes do fundo.
+          // Frio, ele ainda deixa passar o sol, que as paredes do fundo juntam em riscos.
+          float thin = 1.0 - abs(dot(n, eye)), back = walls(vBody + 0.3 * eye);
+          float lit = vHeat.x * (0.3 + 0.4 * vHeat.y + 0.35 * back) + 0.2 * thin + 0.34 * back * back / (1.0 + 2.0 * vHeat.x);
+          // O sol só estala na face que está de jeito, e sai da cor do âmbar: branco, ela seria um papel.
+          vec3 c = amber(min(1.0, lit)) + vec3(0.9, 0.55, 0.28) * 0.35 * thin * thin * thin + vec3(4.5, 2.4, 0.8) * pow(max(dot(r, sun), 0.0), 50.0);
           gl_FragColor = vec4(throughAir(c, vRay, 4.0), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

@@ -4,6 +4,7 @@
 
 Leva uns 15 minutos. As ferramentas, e o que é preciso instalar, estão em formacoes.py.
 """
+import formacoes
 from formacoes import *
 
 # Claridade do mar de nuvens em volta e da rocha.
@@ -18,7 +19,7 @@ MAPS = {'dark_rock': ('disp', 'diff'), 'rock_face_03': ('disp', 'diff', 'nor'), 
 # As lascas de que a parede é feita, e as lascas delas: metros de lado e começo do sorteio.
 LARGE, SMALL = (3.1, 70), (1.0, 90)
 
-# tubes: espinha do maciço, em pontos (x, y, z, raio, achatamento em z).
+# tubes: espinha do maciço, em pontos (x, y, z, raio, achatamento em z). Ela se abre até o fundo: o pé é encosta, e não parede.
 # win: metade da largura à esquerda e à direita, metade da altura e quanto o vão é quadrado.
 # sill: metade da largura do alto da soleira e quanto ela abre para baixo.
 # joints: planos de fratura (nx, ny, nz, distância, degrau entre os blocos, abertura).
@@ -27,31 +28,31 @@ LARGE, SMALL = (3.1, 70), (1.0, 90)
 ARCHES = [
     # Monte de dois picos, o do alvo.
     dict(seed=4, top=11.7, win=(6.1, 5.7, 2.66, 2.45), sill=(8.5, 0.6), size=(2.0, 5.0), column=0,
-         tubes=[[(-17.0, -14, 1.6, 5.2, 1.15), (-14.6, -7, 1.2, 5.4, 1.15), (-11.4, -0.5, 0.6, 5.0, 1.2), (-8.0, 5.4, 0.1, 4.4, 1.35), (-5.0, 10.0, 0, 3.4, 1.5), (-4.3, 13.0, 0, 1.9, 1.35)],
+         tubes=[[(-20.5, -14, 1.6, 6.0, 1.15), (-15.2, -7, 1.2, 5.4, 1.15), (-11.4, -0.5, 0.6, 5.0, 1.2), (-8.0, 5.4, 0.1, 4.4, 1.35), (-5.0, 10.0, 0, 3.4, 1.5), (-4.3, 13.0, 0, 1.9, 1.35)],
                 [(-3.4, 8.4, 0, 4.2, 1.5), (2.4, 8.8, 0, 4.4, 1.5)],
-                [(17.2, -14, 1.8, 5.0, 1.15), (15.4, -7.5, 1.7, 4.6, 1.1), (11.0, -1.2, 0.7, 4.9, 1.2), (8.2, 5.6, 0.1, 4.5, 1.35), (5.2, 11.4, 0, 3.8, 1.45), (4.5, 15.6, 0, 2.1, 1.3)]],
+                [(20.9, -14, 1.8, 5.8, 1.15), (15.8, -7.5, 1.7, 4.6, 1.1), (11.0, -1.2, 0.7, 4.9, 1.2), (8.2, 5.6, 0.1, 4.5, 1.35), (5.2, 11.4, 0, 3.8, 1.45), (4.5, 15.6, 0, 2.1, 1.3)]],
          joints=[(0.8, 0.45, 0.3, -3.6, 0.5, 0.06), (-0.5, 0.85, 0.1, 4.9, -0.45, 0.05), (0.95, -0.2, 0.2, 5.6, 0.45, 0.06), (0.3, 0.95, -0.1, -4.5, 0.5, 0.05)],
          gems=[(3.5, 9.7, 1.54, 0.75, 12, 1), (6.9, 5.2, 1.18, 0.7, 35, 1), (-6.5, 7.4, 0.96, 0.8, 50, 0.95), (-8.9, 1.9, 0.86, 1.0, 20, 0.9), (8.4, -5.0, 1.61, 0.7, 28, 1), (-9.2, -1.7, 1.14, 0.9, 5, 1),
                (-8.0, -7.4, 0.96, 0.8, 40, 0.9), (10.7, 2.3, 0.86, 1.25, 10, 0.8), (1.7, 3.72, 0.79, 0.45, 22, 1), (-1.3, 13.2, 0.6, 0.9, 0, 0.9), (2.4, -7.6, 0.66, 0.6, 15, 0.8), (-3.6, -5.2, 0.74, 0.6, 33, 0.6)]),
     # Agulha de um lado, arco baixo do outro.
     dict(seed=11, top=11.5, win=(5.7, 6.7, 2.63, 2.5), sill=(8.5, 0.6), size=(1.9, 5.0), column=0,
-         tubes=[[(-16.0, -14, 2.0, 6.0, 1.1), (-14.2, -5, 1.4, 6.2, 1.1), (-11.4, 2.5, 0.7, 5.4, 1.15), (-9.0, 9.2, 0.2, 3.9, 1.2), (-7.6, 13.4, 0, 2.3, 1.2), (-6.7, 16.2, 0, 1.0, 1.15)],
-                [(-9, 5, 0.2, 5, 1.3), (-3, 8.2, 0, 4.3, 1.5), (2.8, 7.8, 0, 4.2, 1.5), (7.6, 4.2, 0.1, 3.4, 1.25), (11.6, -3.6, 0.8, 3.9, 1.1), (16.2, -14, 1.5, 5.6, 1.1)]],
+         tubes=[[(-20.0, -14, 2.0, 6.4, 1.1), (-14.6, -5, 1.4, 6.2, 1.1), (-11.4, 2.5, 0.7, 5.4, 1.15), (-9.0, 9.2, 0.2, 3.9, 1.2), (-7.6, 13.4, 0, 2.3, 1.2), (-6.7, 16.2, 0, 1.0, 1.15)],
+                [(-9, 5, 0.2, 5, 1.3), (-3, 8.2, 0, 4.3, 1.5), (2.8, 7.8, 0, 4.2, 1.5), (7.6, 4.2, 0.1, 3.4, 1.25), (11.6, -3.6, 0.8, 3.9, 1.1), (20.2, -14, 1.5, 6.2, 1.1)]],
          joints=[(0.9, 0.1, 0.4, -7.2, 0.7, 0.07), (0.35, 0.9, 0.1, 3.2, -0.4, 0.05), (-0.6, 0.75, 0.2, 7.4, 0.5, 0.05), (0.85, -0.5, 0.1, 8.8, -0.5, 0.06), (0.1, 0.97, 0.2, -6.2, 0.5, 0.05)],
          gems=[(-9.7, 7.6, 1.63, 0.8, 8, 1), (-11.3, 4.4, 1.02, 1.2, 40, 0.95), (-7.3, 5.2, 0.94, 0.8, 25, 1), (-8.9, 12.6, 0.84, 1.1, 15, 0.9), (-12.4, -2.4, 1.26, 0.8, 30, 1), (-8.6, -6.3, 0.96, 0.9, 55, 0.85),
                (4.1, 8.3, 1.03, 0.75, 18, 1), (8.9, 3.0, 0.82, 1.0, 45, 0.9), (10.6, -4.8, 1.08, 0.8, 5, 1), (-1.9, 3.7, 0.74, 0.45, 38, 1), (1.2, -4.6, 0.72, 0.55, 12, 0.8), (1.6, 11.0, 0.6, 0.8, 50, 0.8)]),
     # Colunas de basalto de seis lados, como tubos de um órgão, e um teto pesado.
     dict(seed=27, top=11.8, win=(6.5, 6.0, 2.66, 2.7), sill=(8.5, 0.6), size=(2.4, 4.6), column=1.35,
-         tubes=[[(-16.8, -14, 1.5, 5.2, 1.15), (-14.4, -6, 1.1, 5.2, 1.15), (-11.4, 1.5, 0.5, 4.6, 1.2), (-8.6, 7.6, 0.1, 4.2, 1.35), (-5.6, 12.2, 0, 2.8, 1.4)],
+         tubes=[[(-20.4, -14, 1.5, 6.0, 1.15), (-15.0, -6, 1.1, 5.2, 1.15), (-11.4, 1.5, 0.5, 4.6, 1.2), (-8.6, 7.6, 0.1, 4.2, 1.35), (-5.6, 12.2, 0, 2.8, 1.4)],
                 [(-7.5, 7.6, 0, 4.0, 1.5), (0, 8.8, 0, 4.3, 1.5), (7.2, 6.2, 0, 4.2, 1.5)],
-                [(17.0, -14, 1.5, 5.0, 1.15), (14.6, -7, 1.2, 4.6, 1.15), (11.6, 0, 0.5, 4.5, 1.2), (8.0, 5.8, 0.1, 4.1, 1.35)]],
+                [(20.6, -14, 1.5, 5.8, 1.15), (15.4, -7, 1.2, 4.6, 1.15), (11.6, 0, 0.5, 4.5, 1.2), (8.0, 5.8, 0.1, 4.1, 1.35)]],
          joints=[],
          gems=[(7.4, 6.1, 1.56, 0.75, 30, 1), (9.9, 4.2, 0.96, 1.1, 5, 0.9), (4.6, 5.0, 0.84, 0.7, 44, 1), (-9.0, 9.4, 1.14, 0.9, 16, 1), (-11.2, 1.0, 1.32, 0.85, 36, 1), (-8.4, -2.9, 0.9, 0.9, 10, 0.95),
                (-11.5, -7.5, 1.08, 0.8, 50, 0.9), (10.6, -3.4, 1.02, 1.0, 24, 1), (8.6, -7.2, 0.84, 0.8, 12, 0.85), (-1.6, 3.74, 0.79, 0.45, 8, 1), (-3.0, 10.4, 0.66, 0.7, 30, 0.8), (-2.2, -5.0, 0.72, 0.5, 20, 0.7)]),
     # Arco mais leve, para vãos do meio para cima, com um feixe de cristais na ombreira.
     dict(seed=35, top=7.3, win=(6.8, 6.5, 2.66, 2.4), sill=(8.2, 0.9), size=(1.8, 4.0), column=0,
-         tubes=[[(-16.8, -14, 1.5, 5.0, 1.15), (-14.0, -5.5, 0.9, 4.3, 1.1), (-10.6, 1.2, 0.3, 3.4, 1.15), (-8.6, 5.8, 0, 2.5, 1.2), (-7.9, 9.4, 0, 1.1, 1.15)],
-                [(-10, 1.6, 0.1, 3.0, 1.15), (-5.2, 5.0, 0, 2.7, 1.2), (0.5, 5.5, 0, 2.6, 1.2), (5.8, 4.5, 0, 2.8, 1.2), (10.2, 0.4, 0.2, 3.3, 1.1), (13.6, -6, 0.9, 4.3, 1.1), (16.6, -14, 1.5, 5.2, 1.1)]],
+         tubes=[[(-20.2, -14, 1.5, 6.0, 1.15), (-14.6, -5.5, 0.9, 4.5, 1.1), (-10.6, 1.2, 0.3, 3.4, 1.15), (-8.6, 5.8, 0, 2.5, 1.2), (-7.9, 9.4, 0, 1.1, 1.15)],
+                [(-10, 1.6, 0.1, 3.0, 1.15), (-5.2, 5.0, 0, 2.7, 1.2), (0.5, 5.5, 0, 2.6, 1.2), (5.8, 4.5, 0, 2.8, 1.2), (10.2, 0.4, 0.2, 3.3, 1.1), (14.2, -6, 0.9, 4.5, 1.1), (20.2, -14, 1.5, 6.2, 1.1)]],
          joints=[(0.85, 0.4, 0.3, -5.2, 0.45, 0.06), (-0.6, 0.75, 0.1, 5.2, -0.45, 0.05), (0.9, -0.35, 0.2, 7.6, 0.45, 0.06), (0.2, 0.97, -0.1, -7.5, 0.5, 0.05)],
          gems=[(8.0, 3.2, 1.26, 0.85, 20, 1), (9.9, 1.5, 0.9, 1.2, 46, 0.95), (6.0, 5.6, 0.84, 1.1, 8, 0.9), (-7.6, 4.4, 1.02, 0.85, 33, 1), (-10.6, 0.4, 1.08, 0.9, 12, 1), (-12.1, -5.0, 1.38, 0.8, 26, 1),
                (11.3, -4.6, 1.14, 0.9, 50, 1), (-8.7, -8.4, 0.96, 0.8, 5, 0.85), (0.9, 3.66, 0.72, 0.45, 40, 1), (-2.2, 6.3, 0.6, 0.8, 18, 0.85), (1.2, -5.2, 0.74, 0.6, 30, 0.8), (-3.0, -9.0, 0.84, 0.6, 15, 0.7)]),
@@ -153,7 +154,7 @@ def field(xs, ys, zs, cones, G, inst, win, joints, sill, top, size, seed):
                     u, v, w = I[5] * a + I[6] * b + I[7] * c, I[8] * a + I[9] * b + I[10] * c, I[11] * a + I[12] * b + I[13] * c
                     if max(abs(u), max(abs(v), abs(w))) < 1.1:
                         f = smin(f, smax(sample(G[int(I[0])], u, v, w) * R, f - (0.3 + 0.28 * side) * R, 1.0), 0.35)
-                f = smax(f, max(z - min(8.4, 2.25 + 4 * side + 0.35 * max(0.0, abs(y0) - 4.5)), z0 - 8.9, y0 - 19, abs(x0) - 22), 0.5)
+                f = smax(f, max(z - min(8.4, 2.25 + 4 * side + 0.35 * max(0.0, abs(y0) - 4.5)), z0 - 8.9, y0 - 19, abs(x0) - 28), 0.5)
                 if crack < 0.4:
                     f = smax(f, -max(crack, -(f + 0.9)), 0.08)
                 # Nos lados a beirada do vão é irregular; no caminho da nave é a que bate.
@@ -183,7 +184,7 @@ def sculpt(k):
     cones = np.array([[*a[:4], *b[:4], (a[4] + b[4]) / 2] for t in v['tubes'] for a, b in zip(t, t[1:])], float)
     rest = win, np.array(v['joints'], float).reshape(-1, 6), np.array(v['sill'], float), float(v['top']), float(v['column']), v['seed']
     axes = lambda side, h: (np.arange(-side, side, h), np.arange(-13, 20, h), np.arange(-3.6, 9.6, h))
-    coarse, fine = axes(20, 0.3), axes(23, 0.15)
+    coarse, fine = axes(25, 0.3), axes(28.2, 0.15)
     inst = cover(v['size'], ODDS, r, field(*coarse, cones, G, np.zeros((0, 14)), *rest), *coarse, G)
     # Entre as colunas só cabe uma ou outra rocha solta.
     inst = inst[:: 6 if v['column'] else 1]
@@ -228,10 +229,10 @@ def inside(C, x, y, z):
     R = C[0]
     # Metros acima da rocha em que ele nasce, que não é paralela ao tampo.
     up = (C[1] * x + C[2] * y + C[3] * (z - C[4])) / R
-    fire = 2.3 * np.exp(-3.0 * max(up, -0.3)) + 0.06
+    fire = 2.4 * np.exp(-1.9 * max(up, -0.3)) + 0.24
     for k in range(3):
         a, b, c = x - C[20 + 3 * k], y - C[21 + 3 * k], z - C[22 + 3 * k]
-        fire += 7.5 * np.exp(-(a * a + b * b + c * c) / (0.24 * R) ** 2)
+        fire += 4.6 * np.exp(-(a * a + b * b + c * c) / (0.34 * R) ** 2)
     milk = 0.55 + 1.1 * max(0.0, 0.45 + noise(x / (0.55 * R), y / (0.55 * R), z / (0.9 * R), 7 + int(C[5] * 1000)) + 0.5 * noise(x / (0.2 * R), y / (0.2 * R), z / (0.3 * R), 9 + int(C[5] * 1000)))
     return fire, milk, up
 
@@ -311,7 +312,10 @@ def through(P, D, N, gem, C, basis):
 
 
 def gems(k, p, q):
-    """Os cristais de um portal: colunas de seis lados e tampo chato, com as quinas chanfradas."""
+    """
+    Os cristais de um portal: colunas de seis lados e tampo chato, com as quinas chanfradas. Na cor do vértice, o azul zero diz
+    que é cristal, e o alfa, que é quina: src/worlds/saturno/gates.ts a acende.
+    """
     v, r = ARCHES[k], np.random.default_rng(900 + k)
     rock, tree, N, win = scene(p, q), cKDTree(p), normals(p, q), np.array(v['win'], float)
     P, NN, Q, UV, CH, COL, FAR, FINE, OF = [], [], [], [], [], [], [], [], []
@@ -355,7 +359,7 @@ def gems(k, p, q):
             n = unit(np.cross(pts[1] - pts[0], pts[2] - pts[0])[None])
             tri = [[first, first + i, first + i + 1] for i in range(1, len(pts) - 1)]
             P.append(pts), NN.append(np.repeat(n, len(pts), 0)), Q.extend(tri), UV.append(np.array(uv) * weight), CH.extend([kind] * len(pts))
-            COL.append(np.tile([luck, fire, 0, 0], (len(pts), 1))), FAR.append(np.array(flat)), FINE.extend([fine] * len(tri)), OF.extend([me] * len(tri))
+            COL.append(np.tile([luck, fire, 0, fine], (len(pts), 1))), FAR.append(np.array(flat)), FINE.extend([fine] * len(tri)), OF.extend([me] * len(tri))
 
         luck, lid = r.random(), me * 7 + 6
         # Nos pequenos não se veriam as quinas.
@@ -465,8 +469,94 @@ def grain(size):
     return (np.clip(np.dstack([s * 0.5, t * 0.15]) + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
+# ---------------------------------------------------------------- beirada do vão
+
+# A câmera passa a um metro dela. Arestas mais compridas que isto, em metros, apareceriam como riscos retos contra o céu.
+LIP = 0.34
+
+
+def outline(p, n):
+    """Os pontos do contorno que se vê do vão: perto da janela deste portal e de lado para a câmera."""
+    near = [np.abs(rim(p.astype(float), np.array(v['win'], float))) for v in ARCHES]
+    # A janela certa é a que tem mais pedra encostada na beirada do caminho da nave.
+    lane = np.abs(p[:, 0]) < 2.1
+    best = near[int(np.argmax([(d[lane] < 0.12).sum() for d in near]))]
+    return (best < 1.4) & (np.abs(n[:, 2]) < 0.6) & (p[:, 2] > -2.2) & (p[:, 2] < 3.4)
+
+
+def refine_all(p, q, dense, most):
+    """Como `refine`, de formacoes.py, mas na volta inteira do vão: parte as arestas compridas e encosta os pontos novos na pedra."""
+    tree = cKDTree(dense)
+    for _ in range(4):
+        e, at = np.unique(np.sort(np.vstack([q[:, [0, 1]], q[:, [1, 2]], q[:, [2, 0]]]), 1), axis=0, return_inverse=True)
+        side = outline(p, normals(p, q))
+        cut = np.flatnonzero(side[e].all(1) & (np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) > most))
+        if not len(cut):
+            break
+        new = np.full(len(e), -1)
+        new[cut] = len(p) + np.arange(len(cut))
+        p, m, out = np.vstack([p, dense[tree.query((p[e[cut, 0]] + p[e[cut, 1]]) / 2)[1]]]), new[at.reshape(3, -1)].T, []
+        for t, h in zip(q, m):
+            k = (h >= 0).sum()
+            turn = {1: h.argmax(), 2: h.argmin() + 1}.get(k, 0)
+            (a, b, c), (u, v, w) = np.roll(t, -turn), np.roll(h, -turn)
+            out += [[(a, b, c)], [(a, u, c), (u, b, c)], [(u, b, v), (a, u, v), (a, v, c)], [(a, u, w), (u, b, v), (w, v, c), (u, v, w)]][k]
+        q = np.array(out, np.int32)
+    log('beirada', len(q))
+    return p, q
+
+
+def spread(p, at, gap):
+    """Dos pontos marcados, só os que ficam a `gap` metros um do outro."""
+    out = np.zeros(len(p), bool)
+    for i in np.flatnonzero(at):
+        out[i] = not len(p[out]) or ((p[out] - p[i]) ** 2).sum(1).min() > gap * gap
+    return out
+
+
+def reduce_lip(p, q, tris, far, rim=False, hold=None):
+    """
+    Como `reduce`, de formacoes.py. Com a beirada tão partida, no nível 0 os pontos que ela prende levariam um quarto da conta: ficam
+    só alguns, e também os da frente da rocha logo acima e abaixo do vão, que é onde a nave bate.
+    """
+    if hold is None and not far and tris == NEAR[0][0]:
+        (x, y), z = np.abs(p[:, :2]).T, p[:, 2]
+        hold = spread(p, (x < 2.1) & (abs(y - 2.7) < 0.35) & (abs(z) < 2), 0.5) | spread(p, (x < 2.3) & (abs(y - 3.7) < 0.6) & (z > 1.5), 0.7)
+        for k in range(-2, 3):
+            ridge = np.flatnonzero(abs(p[:, 0] - k) < 0.5)
+            hold[ridge[p[ridge, 1].argmax()]] = True
+    return reduce(p, q, tris, far, rim, hold)
+
+
+def big(p, q, least):
+    """Os triângulos dos cristais de `least` metros para cima, de canto a canto."""
+    weld = np.unique(np.round(p, 3), axis=0, return_inverse=True)[1].ravel()
+    of = links(weld.max() + 1, weld[q])
+    which = np.unique(connected_components(of, False)[1][weld[q[:, 0]]], return_inverse=True)[1]
+    size = [np.linalg.norm(np.ptp(p[q[which == k]].reshape(-1, 3), 0)) for k in range(which.max() + 1)]
+    return np.array(size)[which] > least
+
+
+def deep(data, k, tier, far, mesh):
+    """
+    Junta os cristais, e os pés vão mais um metro para baixo: abertos assim, na beirada de dentro eles acabariam antes do mar. De longe,
+    no nível 0, os cristais miúdos são um ponto na tela e um terço do peso deles: ficam de fora.
+    """
+    if far and not tier:
+        q, fine = data[f'g{k}-q'], data[f'g{k}-fine']
+        keep = np.zeros(len(q), bool)
+        keep[~fine] = big(data[f'g{k}-far'], q[~fine], 1.8)
+        data = dict(data, **{f'g{k}-q': q[keep], f'g{k}-fine': fine[keep]})
+    p, *rest = studded(data, k, tier, far, mesh)
+    return p - [0, 1, 0] * smooth(12.9, 15, -p[:, 1])[:, None], *rest
+
+
+# No lugar das de lá, que servem a portais de outro feitio.
+formacoes.refine, formacoes.reduce, formacoes.studded = refine_all, reduce_lip, deep
+
+
 if __name__ == '__main__':
     download(ROCKS, MAPS)
     # Nos níveis 1 e 2 o recorte do vão, rente à câmera, pede mais. No 0, com menos que isto a próxima avança no caminho da nave.
     NEAR.update({2: (22000, 0), 1: (9500, 0), 0: (3500, 0)})
-    make(World('saturno', len(ARCHES), arch, 0, None, albedo, tint, grain, ground=GROUND, rock=ROCK, sky=SKY, full=SKY, soft=12, far={2: (1650, 0), 1: (1650, 0), 0: (900, 0)}, sheets={2: (3968, 6), 1: (2496, 8), 0: (1024, 6)}, sealed=True, gems=gems))
+    make(World('saturno', len(ARCHES), arch, 0, None, albedo, tint, grain, ground=GROUND, rock=ROCK, sky=SKY, full=SKY, soft=12, far={2: (1650, 0), 1: (1650, 0), 0: (900, 0)}, sheets={2: (3968, 6), 1: (2496, 8), 0: (1024, 6)}, sealed=True, gems=gems, lip=LIP))
