@@ -2,8 +2,6 @@
 
 O [VioletNova](../README.md) inteiro em 3D realista, para jogar no navegador do computador ou do celular. Da Terra a Netuno, cada mundo tem o próprio chão, o próprio céu e a própria gravidade: é ela que muda o jeito de pilotar.
 
-> **Em obra:** Saturno, Urano e Netuno já têm o próprio céu e as próprias regras, mas o chão e os portais ainda são provisórios.
-
 **Segure** a barra de espaço, o dedo ou o mouse para subir e **solte** para descer. Passe pelos vãos até somar os pontos do mundo; a nave segue sozinha para o próximo.
 
 | Tecla | O que faz |

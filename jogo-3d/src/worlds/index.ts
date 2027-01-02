@@ -5,7 +5,7 @@ import { again } from './kit/assets';
 import type { MakeWorld, WorldScene } from './types';
 
 /** Cada mundo é um arquivo à parte, baixado só quando a nave vai para lá. */
-const MODULES: Partial<Record<WorldId, () => Promise<{ make: MakeWorld }>>> = {
+const MODULES: Record<WorldId, () => Promise<{ make: MakeWorld }>> = {
   lua: () => import('./lua'),
   mercurio: () => import('./mercurio'),
   terra: () => import('./terra'),
@@ -14,11 +14,11 @@ const MODULES: Partial<Record<WorldId, () => Promise<{ make: MakeWorld }>>> = {
   jupiter: () => import('./jupiter'),
   saturno: () => import('./saturno'),
   urano: () => import('./urano'),
-  netuno: () => import('./_teste').then((m) => ({ make: m.stub('netuno') })),
+  netuno: () => import('./netuno'),
 };
 
 export async function openWorld(id: WorldId, tier: Tier): Promise<WorldScene> {
-  const { make } = await again(MODULES[id] ?? MODULES.lua!);
+  const { make } = await again(MODULES[id]);
   const world = make(tier);
   await Promise.all(world.parts.map((p) => p.load?.()));
   // Na viagem dois mundos convivem, e as peças do kit escrevem no shader os números de cada um.

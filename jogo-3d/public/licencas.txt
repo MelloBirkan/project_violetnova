@@ -30,6 +30,7 @@ Feitos a partir de escaneamentos da Poly Haven, todos em domínio público, CC0 
   dry_ground_rocks, boulder_01, namaqualand_boulder_02, 03 e 04, rock_07, rock_09 e coast_rocks_05.
 - Marte: rock_boulder_cracked, rock_pitted_mossy, worn_rock_natural_01, cliff_side, rock_face_03, gravelly_sand,
   sandy_gravel_02, red_laterite_soil_stones, sand_03, namaqualand_boulder_03, 04, 05 e 06, rock_07, rock_09 e boulder_01.
+- Saturno: boulder_01, namaqualand_boulder_03 e 04, moon_rock_03 e 06, dark_rock, rock_face_03 e seaside_rock.
 - Lua: boulder_01, namaqualand_boulder_03 e 04, moon_rock_01 a 07, rock_face_03, rock_boulder_dry, moon_macro_01,
   moon_01 a 04 e moon_dusted_05.
 
@@ -40,8 +41,12 @@ Feitos a partir de escaneamentos da Poly Haven, todos em domínio público, CC0 
   Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC.
 - Planetas vistos da cabine e da vitória: mapas do Solar System Scope (https://www.solarsystemscope.com/textures/), licença
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Foram projetados em esferas e iluminados para as cenas.
+  O planeta vermelho da abertura e os anéis dele são as nuvens de Júpiter e os anéis de Saturno dos mesmos mapas,
+  deformados e recoloridos.
 
 ===== Folhas e reflexos =====
+- Gelo de dentro dos cristais de Urano: Ice001 e Ice003. Gelo de Netuno: Ice003 e Ice004. Da ambientCG
+  (https://ambientcg.com), CC0 1.0.
 - Hera da Terra: LeafSet017 e LeafSet029, da ambientCG (https://ambientcg.com), CC0 1.0.
 - Reflexo dos itens e do escudo: klippad_dawn_1, da Poly Haven (https://polyhaven.com/a/klippad_dawn_1), CC0 1.0.
 
