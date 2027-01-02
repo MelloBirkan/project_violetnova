@@ -63,7 +63,7 @@ O que é diferente:
 
 ## Publicar na Vercel
 
-Este jogo mora numa pasta do repositório. Ao importar o repositório na Vercel, escolha `jogo-3d` em **Root Directory**. O resto (Vite, Bun e a pasta `dist`) ela reconhece sozinha. O caminho é esse: pelo comando `vercel`, o plano gratuito recusa pastas acima de 100 MB, e esta passa disso.
+Este jogo mora numa pasta do repositório. Ao importar o repositório na Vercel, escolha `jogo-3d` em **Root Directory**. O resto (Vite, Bun e a pasta `dist`) ela reconhece sozinha. O endereço da imagem que aparece quando alguém manda o link (`public/convite.jpg`) também sai dela, na hora de montar. O caminho é esse: pelo comando `vercel`, o plano gratuito recusa pastas acima de 100 MB, e esta passa disso.
 
 ## Créditos
 
