@@ -110,7 +110,7 @@ python main.py
 
 ## Versão 3D
 
-A pasta [`jogo-3d`](jogo-3d/README.md) tem um protótipo da fase da Lua em 3D, para jogar no navegador. Ele não depende do resto do repositório.
+A pasta [`jogo-3d`](jogo-3d/README.md) tem o jogo inteiro em 3D, com os nove mundos, para jogar no navegador do computador ou do celular. Ela não depende do resto do repositório.
 
 ## Controles
 
