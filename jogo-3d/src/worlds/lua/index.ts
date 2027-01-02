@@ -9,7 +9,7 @@ import type { MakeWorld } from '../types';
 import type { Heightfield } from './heightfield';
 import { moonArches } from './rock';
 import { Sky } from './sky';
-import { Terrain } from './terrain';
+import { SUN, Terrain } from './terrain';
 
 const BLACK = new Color(0, 0, 0);
 
@@ -18,15 +18,15 @@ export const make: MakeWorld = async (tier) => {
   const assets = new Assets('mundos/lua');
   const field = await reliefOf<Heightfield>('lua', tier === 0 ? 512 : 1024);
   const gates = moonArches(tier, assets, field);
-  const dust = new Dust({ tier, gravity: physicsFor(worldOf('lua')).gravity, dust: 0x767677, rock: 0x6c6c6d, paint: moonMaterial });
+  const dust = new Dust({ tier, gravity: physicsFor(worldOf('lua')).gravity, dust: 0x5f5f60, rock: 0x3c3b3a, paint: moonMaterial });
   return {
     look: {
-      sun: new Color(0xfffaf2).multiplyScalar(CFG.sun.intensity),
+      sun: new Color(0xfffaf2).multiplyScalar(CFG.sun.intensity * SUN),
       sky: new Color(0.03, 0.03, 0.032),
       ground: new Color(0.56, 0.53, 0.49),
-      mirror: { zenith: BLACK, horizon: BLACK, ground: new Color(0.2, 0.192, 0.18) },
-      // A luz da Terra, exagerada.
-      fill: new Color(0.085, 0.095, 0.11),
+      // O alto do céu não é preto para a nave: é a luz fria da Terra, que dá volume a ela na sombra de um portal. A rocha não a vê.
+      mirror: { zenith: new Color(0.17, 0.2, 0.26), horizon: BLACK, ground: new Color(0.12, 0.115, 0.108) },
+      fill: new Color(0.17, 0.19, 0.225),
       curved: true,
     },
     assets,

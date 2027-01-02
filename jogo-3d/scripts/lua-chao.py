@@ -16,6 +16,15 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinat
 from terreno import PUBLIC, ROOT, SRC, SUN, crater, even, light, patch, quilt, save, scan, seams, sizes, slopes, smooth, stamps, stone, stones_atlas, warps, waves
 
 
+def moonlight(h, cell, tone, *bounces):
+    """
+    A luz de terreno.py vezes a claridade do chão, com um resto na sombra: para cada (`back`, `reach`), a parede ao sol a até
+    `reach` metros devolve `back` dela. Sem isso cada buraco do tamanho de um passo vira um borrão de tinta.
+    """
+    e = light(h, cell) * tone
+    return e + sum(back * gaussian_filter(np.minimum(e, 1.5), reach / cell, mode='wrap') for back, reach in bounces)
+
+
 def grains():
     """Poeira, torrões e pedrinhas: 8 m de chão."""
     n, side = 4096, 8.0
@@ -36,7 +45,7 @@ def grains():
     tone = np.ones((n, n), 'f4')
     for r in np.sort(sizes(rng, 5200, 0.007, 0.06, 2.2)):
         stone(h, tone, rng, *rng.uniform(0, n, 2), r / cell, cell, scans)
-    e = light(h, cell) * tone
+    e = moonlight(h, cell, tone, (0.1, 0.03))
     # Variação de claridade da própria poeira.
     e = even(e * (1 + 0.04 * waves(rng, n, 40)), 0.05)
     e /= e.mean()
@@ -51,28 +60,37 @@ def craters(n, side, largest):
     rng = np.random.default_rng(1972)
     scans = stamps(rng)
     big = [np.roll(scan(t, n // 2), rng.integers(0, n // 2, 2), (0, 1)) for t in ('moon_02', 'moon_01')]
-    h = 0.045 * quilt(rng, n, [np.tile(t, (2, 2)) for t in big])
+    rough, h = 0.034 * quilt(rng, n, [np.tile(t, (2, 2)) for t in big]), np.zeros((n, n), 'f4')
     warp = warps(rng, n, *(int(side / m) for m in (2.7, 1.3, 0.65, 0.33)))
     fresh, spots = [], []
     for r in np.sort(sizes(rng, int(1500 * area), 0.2, largest, 1.8))[::-1]:
         x, z, age = rng.uniform(0, n), rng.uniform(0, n), rng.uniform()
         new = smooth(0.55, 0.95, age)
-        crater(h, x, z, r / cell, new, 0.2 + 0.65 * age ** 1.5 + 0.15 * new, cell, warp)
+        # Mais funda do que isso, metade dela fica na sombra e se lê como um disco preto, e não como um buraco.
+        crater(h, x, z, r / cell, new, 0.2 + 0.5 * age ** 1.5 + 0.08 * new, cell, warp)
+        # O choque refaz o chão: com as ondas antigas por baixo, a sombra da tigela sairia em farrapos.
+        at, dx, dz = patch(h, x, z, r * 1.5 / cell)
+        d = np.hypot(dx, dz) * cell / r
+        rough[at] *= 1 - (0.5 + 0.1 * new) * (1 - smooth(0.9, 1.45, d))
+        # A parede desmorona em línguas: lisa, a beira da sombra seria uma elipse perfeita.
+        slump = min(warp, key=lambda w: abs(math.log(w[0] * cell / (0.6 * r))))[1][0]
+        h[at] += 0.055 * r * new * slump[at] * smooth(0.15, 0.6, d) * (1 - smooth(0.9, 1.4, d))
         if new > 0.4 and r > 0.3:
             fresh.append((x, z, r))
         spots.append((x * cell, z * cell, r))
+    h += rough
     tone = 1 + 0.07 * waves(rng, n, 5) + 0.05 * waves(rng, n, 17)
     for x, z, r in fresh:
         at, dx, dz = patch(h, x, z, r * 3 / cell)
         d = np.hypot(dx, dz) * cell / r
-        tone[at] += 0.16 * (1 - smooth(0.9, 3, d)) * np.where(d < 0.8, 0.5, 1)
+        tone[at] += 0.16 * (1 - smooth(0.9, 3, d)) * (0.5 + 0.8 * smooth(0.3, 0.85, d))
     for x, z, r in fresh:
-        for s in sizes(rng, int(6 + 18 * r), 0.045, 0.12 + 0.08 * r, 1.9):
-            a, d = rng.uniform(0, 6.3), r * (0.5 + 2.2 * rng.uniform() ** 1.3) / cell
+        for s in sizes(rng, int(3 + 9 * r), 0.06, 0.12 + 0.08 * r, 1.9):
+            a, d = rng.uniform(0, 6.3), r * (0.9 + 2.0 * rng.uniform() ** 1.3) / cell
             stone(h, tone, rng, x + math.cos(a) * d, z + math.sin(a) * d, s / cell, cell, scans)
-    for s in sizes(rng, int(2200 * area), 0.045, 0.22, 2.1):
+    for s in sizes(rng, int(1000 * area), 0.06, 0.24, 1.9):
         stone(h, tone, rng, *rng.uniform(0, n, 2), s / cell, cell, scans)
-    e = light(h, cell) * tone
+    e = moonlight(h, cell, tone, (0.06, 0.1), (0.12, 0.6))
     return e / e.mean(), spots
 
 
@@ -86,7 +104,7 @@ def small():
     # O aparelho fraco lê uma textura só: crateras e grãos já multiplicados.
     e, _ = craters(2048, 32.0, 1.1)
     fine = np.asarray(Image.fromarray(grain.astype('f4')).resize((512, 512), Image.BOX))
-    save('lua/crateras-0', even(e, 0.1) * np.tile(fine, (4, 4)), 1024, 62)
+    save('lua/crateras-0', even(e, 0.1) * np.tile(fine, (4, 4)), 1024, 50)
 
 
 def ground():
@@ -106,10 +124,10 @@ def ground():
     warp = [sum(a * waves(rng, n, k) for k, a in ((22, 1.1), (60, 0.55), (170, 0.22), (420, 0.1))) / cell for _ in range(2)]
     h = map_coordinates(h, [c[:, None] + warp[0], c[None, :] + warp[1]], order=1, mode='grid-wrap').astype('f4')
     h += 0.05 * waves(rng, n, 230) + 0.03 * waves(rng, n, 600)
-    # Parede íngreme é mais áspera: nela a beira da sombra se parte em blocos, em vez de sair borrada.
+    # Parede íngreme é mais áspera: nela a beira da sombra se parte, em vez de sair borrada.
     parts = [np.roll(Image.fromarray(scan(t, n // 2)).resize((n // 16, n // 16), Image.BOX), rng.integers(0, n // 16, 2), (0, 1)) for t in ('moon_01', 'moon_02', 'moon_03', 'moon_04')]
     rough = quilt(rng, n, [np.tile(t / t.std(), (16, 16)) for t in parts], 29)
-    h += (0.012 + 0.06 * smooth(0.12, 0.42, np.hypot(*slopes(gaussian_filter(h, 5, mode='wrap'), cell)))) * rough
+    h += (0.012 + 0.03 * smooth(0.12, 0.42, np.hypot(*slopes(gaussian_filter(h, 5, mode='wrap'), cell)))) * rough
     tone = 1 + 0.1 * waves(rng, n, 5) + 0.07 * waves(rng, n, 13) + 0.05 * waves(rng, n, 37)
     for k in json.loads((tmp / 'crateras.json').read_text()):
         x, z, r, fresh = (k['x'] + side / 2) / cell, (k['z'] + side / 2) / cell, k['r'] / cell, k['fresh']

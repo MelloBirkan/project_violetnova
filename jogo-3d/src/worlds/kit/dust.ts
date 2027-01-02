@@ -74,9 +74,51 @@ float roll = clamp(age - aFly.w, 0.0, hop * ${(2 / gravity).toFixed(4)});
 vec3 middle = flight(fall) + vec3(aFly.x * 0.4, hop - ${(gravity / 2).toFixed(4)} * roll, aFly.z * 0.4) * roll;
 vec3 axis = normalize(vec3(aLook.w - 0.5, fract(aLook.w * 17.0) - 0.5, fract(aLook.w * 53.0) - 0.5));
 float turn = aLook.w * 40.0 + (fall + roll) * (2.0 + 9.0 * fract(aLook.w * 91.0));
-vec3 stone = position * aLook.x * vec3(1.0, 0.45 + 0.55 * aLook.w, 0.6 + 0.4 * fract(aLook.w * 31.0));
+// Cada lasca perde duas fatias e se achata do seu jeito: da mesma malha saem pedras diferentes.
+vec3 lot = fract(aLook.w * vec3(17.0, 53.0, 91.0));
+vec3 cut = normalize(lot - 0.5);
+vec3 stone = position - cut * max(0.0, dot(position, cut) - 0.15 - 0.35 * lot.y);
+cut = normalize(lot.zxy - vec3(0.4, 0.6, 0.5));
+stone -= cut * max(0.0, dot(stone, cut) - 0.3 - 0.3 * lot.z);
+stone *= aLook.x * vec3(1.0, 0.45 + 0.55 * aLook.w, 0.6 + 0.4 * fract(aLook.w * 31.0));
+vStone = stone + lot * 9.0;
 stone = stone * cos(turn) + cross(axis, stone) * sin(turn) + axis * dot(axis, stone) * (1.0 - cos(turn));
 vec3 transformed = age < 0.0 ? vec3(0.0) : middle + stone;
+`;
+
+/**
+ * Pedra recém-partida, sem imagem nenhuma: grumos de 9, 4 e 1,5 cm que mudam a cor e entortam a luz. Medidos na própria lasca,
+ * giram com ela; os que ficariam menores que um ponto da tela somem, para não cintilar.
+ */
+const STONE_PARS = /* glsl */ `
+varying vec3 vStone;
+float lumps(vec3 p) {
+  vec3 i = floor(p), f = p - i;
+  f *= f * (3.0 - 2.0 * f);
+  float n = dot(i, vec3(1.0, 57.0, 113.0));
+  const vec4 K = vec4(0.0, 1.0, 57.0, 58.0);
+  vec4 h = mix(fract(sin(n + K) * 43758.5453), fract(sin(n + 113.0 + K) * 43758.5453), f.z);
+  h.xy = mix(h.xz, h.yw, f.x);
+  return mix(h.x, h.y, f.y);
+}
+float grit(vec3 p, vec3 seen) {
+  return dot(vec3(lumps(p * 11.0), lumps(p.yzx * 25.0), lumps(p.zxy * 66.0)) - 0.5, seen * vec3(0.5, 0.4, 0.3));
+}
+`;
+const STONE_TONE = /* glsl */ `
+vec3 alongX = dFdx(vStone), alongY = dFdy(vStone);
+vec3 seen = 1.0 - smoothstep(0.25, 0.8, length(abs(alongX) + abs(alongY)) * vec3(11.0, 25.0, 66.0));
+float rough = grit(vStone, seen);
+diffuseColor.rgb *= max(0.25, 1.0 + 2.0 * rough);
+`;
+// A inclinação vem de medir de novo no ponto vizinho da tela: a diferença pronta da placa de vídeo sairia em quadradinhos.
+const STONE_BUMP = /* glsl */ `
+{
+  vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), a = cross(dy, normal), b = cross(normal, dx);
+  float area = dot(dx, a);
+  vec2 rise = vec2(grit(vStone + alongX, seen), grit(vStone + alongY, seen)) - rough;
+  normal = normalize(abs(area) * normal + sign(area) * 0.07 * (rise.x * a + rise.y * b));
+}
 `;
 
 /** Fila circular de grãos: o mais antigo dá lugar ao novo. */
@@ -299,7 +341,7 @@ export class Dust implements Part {
       patch: (shader) => {
         Object.assign(shader.uniforms, { uTime: this.uTime, uSpeed: this.uSpeed, uView, uSun });
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', `#include <common>\n${flightGlsl(gravity * weight, drag)}\nuniform float uView; uniform float uSpeed; varying vec2 vLook; varying vec3 vRun;`)
+          .replace('#include <common>', `#include <common>\n${flightGlsl(gravity * weight, drag)}\nuniform float uView; uniform float uSpeed; varying vec2 vLook; varying vec3 vRun;${cloud ? ' varying vec4 vRise;' : ''}`)
           .replace('#include <begin_vertex>', `float age = uTime - aBorn.w;\nvec3 transformed = flight(max(age, 0.0));`)
           .replace(
             '#include <fog_vertex>',
@@ -318,19 +360,24 @@ export class Dust implements Part {
             float stretch = min(1.0 + len / px, 24.0);
             vRun = vec3(run / len, stretch);
             gl_PointSize = min(px * stretch, ${cloud ? 0.6 : 0.25} * uView);
+            ${cloud ? `// A figura da nuvem é um cartão em pé: guarda a que altura do chão cada ponto dele fica.
+            float reach = gl_PointSize * gl_Position.w / (2.0 * uView * projectionMatrix[1][1]);
+            vRise = vec4(transformed.y - ${CFG.world.ground.toFixed(3)}, reach * viewMatrix[1].xy, thread ? 0.0 : 0.6 * reach);` : ''}
             // aLook.w espalha os punhados de pó: ficam transparentes com o tempo${drag ? '' : ', sem crescer'}.
             vLook = vec2(aLook.y * min(1.0, want * want / 2.25 + 0.3) / ((1.0 + aLook.w * age * age) * (thread ? 1.0 : sqrt(stretch))${drag ? ' * sqrt(puff)' : ''}), aLook.z);
             if (age < 0.0 || age > aFly.w || gl_Position.w < 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
           );
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\nvarying vec2 vLook; varying vec3 vRun; uniform vec3 uSun;`)
+          .replace('#include <common>', `#include <common>\nvarying vec2 vLook; varying vec3 vRun;${cloud ? ' varying vec4 vRise;' : ''} uniform vec3 uSun;`)
           .replace(
             '#include <color_fragment>',
             /* glsl */ `
             vec2 gp = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0;
+            ${cloud ? 'float rise = vRise.x + dot(gp, vRise.yz);' : ''}
             gp = vec2(dot(gp, vRun.xy), dot(gp, vec2(-vRun.y, vRun.x)) * vRun.z);
             diffuseColor.rgb *= vLook.y;
             diffuseColor.a = vLook.x * (exp(-2.5 * dot(gp, gp)) - 0.08);
+            ${cloud ? '// Some aos poucos antes de tocar o chão, que senão a corta em linha reta.\nif (vRise.w > 0.0) diffuseColor.a *= smoothstep(0.0, vRise.w, rise);' : ''}
             #ifdef TONE_MAPPING
               // Direto na tela a mistura é feita com a luz já comprimida, e o pó claro aparece menos: cobre mais.
               diffuseColor.a = min(1.0, diffuseColor.a * ${cloud ? '3.2' : '2.6'});
@@ -342,8 +389,9 @@ export class Dust implements Part {
           )
           // Solto no vazio, o grão pega o sol de frente: brilha mais que o chão, que o recebe de raspão, e o pó novo é mais claro.
           .replace('#include <normal_fragment_maps>', `normal = mat3(viewMatrix) * uSun;`)
-          // A luz se espalha por dentro da nuvem: na sombra de uma pedra ela escurece, mas não vira fumaça preta.
-          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${cloud ? '\nreflectedLight.indirectDiffuse *= 2.6;' : ''}`);
+          // A luz se espalha por dentro da nuvem, e sem ar ela vem do chão em volta: na sombra de uma pedra o pó escurece, mas não
+          // vira fuligem.
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse ${cloud ? '*= 2.6' : '+= diffuseColor.rgb * 0.5'};`);
       },
     });
     // O three.js conta os pontos por `position`.
@@ -360,9 +408,18 @@ export class Dust implements Part {
     const { rock, gravity, paint } = this.options;
     const patch = (shader: WebGLProgramParametersWithUniforms) => {
       shader.uniforms.uTime = this.uTime;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${flightGlsl(gravity, 0)}`).replace('#include <begin_vertex>', chipGlsl(gravity));
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vStone;\n${flightGlsl(gravity, 0)}`).replace('#include <begin_vertex>', chipGlsl(gravity));
     };
-    const mesh = new Mesh(geometry, paint({ color: rock, flatShading: true, key: 'lasca', patch }));
+    const dress = (shader: WebGLProgramParametersWithUniforms) => {
+      patch(shader);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${STONE_PARS}`)
+        .replace('#include <color_fragment>', STONE_TONE)
+        .replace('#include <normal_fragment_maps>', STONE_BUMP)
+        // As outras lascas e o chão devolvem um resto de luz: sem ar, o lado da sombra seria um buraco preto.
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * 0.6;');
+    };
+    const mesh = new Mesh(geometry, paint({ color: rock, flatShading: true, key: 'lasca', patch: dress }));
     mesh.customDepthMaterial = new MeshDepthMaterial();
     mesh.customDepthMaterial.onBeforeCompile = patch;
     mesh.customDepthMaterial.customProgramCacheKey = () => `lasca|${gravity}`;
@@ -400,17 +457,31 @@ function attributes<T extends BufferGeometry>(geometry: T, buffer: InterleavedBu
   return geometry;
 }
 
-/** Pedra quebrada: uma bola cortada por planos ao acaso. */
+/** Pedra quebrada: uma bola com fatias e mordidas ao acaso, e cada canto fora do lugar. */
 function chipGeometry(tier: Tier): BufferGeometry {
   const geometry = new IcosahedronGeometry(1, tier > 0 ? 1 : 0);
   const p = geometry.getAttribute('position') as BufferAttribute;
   const rand = rng(11);
-  const cuts = Array.from({ length: 9 }, () => ({ n: new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(), h: 0.42 + 0.34 * rand() }));
-  const v = new Vector3();
+  const side = () => new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5);
+  const cuts = Array.from({ length: 6 }, () => ({ n: side().normalize(), h: 0.35 + 0.4 * rand() }));
+  // A rocha que lasca deixa conchas: sem elas o contorno é sempre o de um dado.
+  const bites = Array.from({ length: 3 }, () => ({ at: side().setLength(1.05 + 0.2 * rand()), r: 0.5 + 0.25 * rand() }));
+  const corners = new Map<string, Vector3>();
   for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    for (const { n, h } of cuts) v.addScaledVector(n, Math.min(0, h - v.dot(n)));
-    p.setXYZ(i, v.x, v.y, v.z);
+    const v = new Vector3().fromBufferAttribute(p, i);
+    // O mesmo canto aparece em várias faces: tem que ir para o mesmo lugar em todas.
+    const key = v.toArray().map((x) => x.toFixed(3)).join();
+    let corner = corners.get(key);
+    if (!corner) {
+      corner = v.addScaledVector(side(), 0.22);
+      for (const { n, h } of cuts) v.addScaledVector(n, Math.min(0, h - v.dot(n)));
+      for (const { at, r } of bites) {
+        const away = v.clone().sub(at);
+        if (away.length() < r) v.copy(at).addScaledVector(away.normalize(), r);
+      }
+      corners.set(key, corner);
+    }
+    p.setXYZ(i, corner.x, corner.y, corner.z);
   }
   return geometry;
 }

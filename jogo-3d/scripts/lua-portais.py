@@ -7,6 +7,8 @@ Foi o primeiro dos scripts de portais e não usa formacoes.py, que nasceu dele.
 Precisa de numpy<2.6 scipy numba scikit-image opencv-python-headless embreex xatlas trimesh pillow
 fast-simplification meshoptimizer, e de npx. Baixa as rochas escaneadas da Poly Haven (CC0) e guarda
 cada etapa na pasta de trabalho: apague um arquivo de lá para refazer aquela etapa. Leva uns 40 minutos em dois núcleos.
+Com `pedras` no fim do comando, só refaz as pedras do pé dos níveis 1 e 0 a partir das do nível 2 já publicado: leva
+segundos e não usa a pasta de trabalho.
 
 Medidas em metros, com a origem no meio do vão; a câmera vem de +z. O chão fica entre 3,9 e 11,8 m
 abaixo da origem, conforme o portal, e o que sobra para baixo é enterrado.
@@ -53,7 +55,7 @@ ROCKS = ['boulder_01', 'namaqualand_boulder_03', 'namaqualand_boulder_04', 'moon
 MAPS = {'rock_face_03': ('disp', 'diff', 'nor'), 'rock_boulder_dry': ('disp', 'diff'), 'moon_macro_01': ('nor',)}
 
 # Triângulos em cada nível (portal, pedras do pé), de perto e de longe, antes de sair o que ninguém vê.
-NEAR = {2: (16500, 4400), 1: (8800, 1900), 0: (3200, 560)}
+NEAR = {2: (16500, 4400), 1: (8800, 1900), 0: (3200, 380)}
 FAR = {2: (1700, 220), 1: (1700, 220), 0: (800, 110)}
 # Largura da folha e perda do JPEG em cada nível.
 SHEETS = {2: (4096, 5.5), 1: (3072, 8.6), 0: (1536, 7.2)}
@@ -791,15 +793,36 @@ _simplify.restype = ctypes.c_size_t
 _simplify.argtypes = [ctypes.c_void_p] * 2 + [ctypes.c_size_t, ctypes.c_void_p] + [ctypes.c_size_t] * 2 + [ctypes.c_void_p, ctypes.c_size_t] * 2 + [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_float, ctypes.c_uint, ctypes.c_void_p]
 
 
-def reduce(p, q, tris, far):
-    """Simplifica só trocando a lista de triângulos: as costuras da folha continuam fechadas. Pedrinha que viraria lasca some (8)."""
-    q, p = np.ascontiguousarray(q, np.uint32).ravel(), np.ascontiguousarray(p, np.float32)
+def reduce(p, q, tris, far, stone):
+    """
+    Simplifica só trocando a lista de triângulos: as costuras da folha continuam fechadas. No portal, lasca que viraria farelo
+    some (8). O monte de pedras se reduz pedra por pedra, cada uma com o seu quinhão: junto, o simplificador apagava as menores
+    inteiras e o monte encolhia à vista na troca de longe para perto.
+    """
+    q, p = np.ascontiguousarray(q, np.uint32), np.ascontiguousarray(p, np.float32)
     # De perto, a beirada do vão no caminho da nave fica como está: a borda visível tem de ser a que bate.
     x, y, z = np.abs(p).T
     lip = np.ascontiguousarray((x < 2.1) & (abs(y - 2.7) < 0.35) & (z < 2) & (not far), np.uint8)
-    out = np.zeros_like(q)
-    k = _simplify(out.ctypes.data, q.ctypes.data, len(q), p.ctypes.data, len(p), 12, None, 0, None, 0, lip.ctypes.data, tris * 3, 0.5, 8, None)
-    return out[:k].reshape(-1, 3).astype(np.int32)
+
+    def fewer(q, tris):
+        q = np.ascontiguousarray(q).ravel()
+        out = np.zeros_like(q)
+        k = _simplify(out.ctypes.data, q.ctypes.data, len(q), p.ctypes.data, len(p), 12, None, 0, None, 0, lip.ctypes.data, tris * 3, 0.5, 0 if stone else 8, None)
+        return out[:k].reshape(-1, 3).astype(np.int32)
+
+    if not stone:
+        return fewer(q, tris)
+    each = pebbles(p, q)
+    share = np.bincount(each) * tris / len(q)
+    return np.vstack([fewer(q[each == k], max(10, round(n))) for k, n in enumerate(share)])
+
+
+def pebbles(p, q):
+    """De que pedra é cada triângulo."""
+    u, at = np.unique(np.round(p, 5), axis=0, return_inverse=True)
+    w = at.ravel()[q]
+    joined = coo_matrix((np.ones(len(w) * 2), (w[:, :2].ravel(), w[:, 1:].ravel())), (len(u), len(u)))
+    return np.unique(connected_components(joined)[1][w[:, 0]], return_inverse=True)[1]
 
 
 # Os cinco lados de projeção: frente, esquerda, direita, cima e baixo; e os eixos (u, v) com o sentido de u.
@@ -1100,7 +1123,7 @@ def build():
         D, stone = cached(f'densa-{k}', lambda: dense(k)), k >= len(ARCHES)
         p, q = thin(D['p'], D['q'], NEAR[2][stone])
         parts.append((k, False, D, (p, *unwrap(p, q, 0.12 if stone else 0.5, LOW[stone]))))
-        p, q = compact(p, reduce(p, q, FAR[2][stone], True))
+        p, q = compact(p, reduce(p, q, FAR[2][stone], True, stone))
         # A distante é um recorte só, visto de frente.
         parts.append((k, True, D, (p, np.arange(len(p)), q, p[:, :2] * 1.1, np.zeros(len(p), int))))
         log('malha', k, [len(x[3][2]) for x in parts[-2:]], 'recortes', parts[-2][3][4].max() + 1)
@@ -1184,32 +1207,103 @@ def glb(path, meshes):
     path.write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(head) + len(blob)) + struct.pack('<II', len(head), 0x4E4F534A) + head + struct.pack('<II', len(blob), 0x4E4942) + blob)
 
 
+def published(tier):
+    """As peças de um nível como estão em public, no formato que `glb` escreve."""
+    raw = (OUT / f'portais-{tier}.glb').read_bytes()
+    size = struct.unpack_from('<I', raw, 12)[0]
+    head, blob = json.loads(raw[20 : 20 + size]), raw[28 + size :]
+
+    def view(i):
+        m = head['bufferViews'][i]['extensions']['EXT_meshopt_compression']
+        data, n, stride = blob[m['byteOffset'] :][: m['byteLength']], m['count'], m['byteStride']
+        if m['mode'] == 'TRIANGLES':
+            return meshoptimizer.decode_index_buffer(n, stride, data).tobytes()
+        out = np.ascontiguousarray(meshoptimizer.decode_vertex_buffer(n, stride, data))
+        if m.get('filter') == 'OCTAHEDRAL':
+            meshoptimizer.decoder.lib.meshopt_decodeFilterOct(out.ctypes.data_as(ctypes.c_void_p), ctypes.c_size_t(n), ctypes.c_size_t(stride))
+        return out.tobytes()
+
+    def read(i):
+        a = head['accessors'][i]
+        kind = np.dtype({5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']])
+        wide, v = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']], head['bufferViews'][a['bufferView']]
+        step = v['extensions']['EXT_meshopt_compression']['byteStride'] if a['type'] != 'SCALAR' else kind.itemsize
+        x = np.ndarray((a['count'], wide), kind, view(a['bufferView']), a.get('byteOffset', 0), (step, kind.itemsize))
+        return x / np.iinfo(kind).max if a.get('normalized') else x.copy()
+
+    out = []
+    for node in head['nodes']:
+        part = head['meshes'][node['mesh']]['primitives'][0]
+        p, n, uv, c = [read(part['attributes'][k]) for k in ('POSITION', 'NORMAL', 'TEXCOORD_0', 'COLOR_0')]
+        p = p * node.get('scale', [1, 1, 1]) + node.get('translation', [0, 0, 0])
+        out.append((node['name'], p.astype(np.float32), unit(n.astype(np.float32)), uv.astype(np.float32), np.round(c * 255).astype(np.uint8), read(part['indices']).reshape(-1, 3).astype(np.int32)))
+    return out
+
+
+def stones_again():
+    levels = {tier: published(tier) for tier in SHEETS}
+    fine = {m[0]: m for m in levels[2]}
+    for tier in (1, 0):
+        for i, (name, *_) in enumerate(levels[tier]):
+            if name.startswith('pedras') and not name.endswith('-longe'):
+                _, p, n, uv, c, q = fine[name]
+                u, q = np.unique(reduce(p, q, NEAR[tier][1], False, True), return_inverse=True)
+                levels[tier][i] = (name, p[u], n[u], uv[u], c[u], q.reshape(-1, 3))
+    same_size(levels)
+    for tier in (1, 0):
+        publish(tier, levels[tier])
+
+
+def same_size(levels):
+    """Nenhum nível, nem a forma de longe, pode ser mais estreito ou mais baixo que os outros: na troca, um pedaço sumiria à vista."""
+    sizes = {}
+    for meshes in levels.values():
+        for name, p, *_, q in meshes:
+            x, y, _ = p[q.ravel()].T
+            sizes.setdefault(name.removesuffix('-longe'), []).append([x.min(), x.max(), y.max()])
+    for name, boxes in sizes.items():
+        gap = np.ptp(np.array(boxes), axis=0)
+        # Nas pedras, as miúdas da ponta do monte faltam de longe.
+        assert gap.max() < (1.0 if 'pedras' in name else 0.6), f'{name} muda de tamanho entre os níveis (esquerda, direita, alto): {gap.round(2)} m'
+
+
+def publish(tier, meshes):
+    raw = WORK / f'portais-{tier}.glb'
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    glb(raw, meshes)
+    subprocess.run(['npx', '--yes', '@gltf-transform/cli@4.5.1', 'meshopt', str(raw), str(OUT / raw.name), '--level', 'high'], check=True, stdout=subprocess.DEVNULL)
+
+
 def export(data):
     OUT.mkdir(parents=True, exist_ok=True)
     jpeg(OUT / 'grao.jpg', grain(1024), 14)
     jpeg(OUT / 'grao-leve.jpg', grain(512), 14)
+    levels = {}
     for tier, (width, loss) in SHEETS.items():
         jpeg(OUT / f'folha-{tier}.jpg', planes(cv2.resize(data['sheet'], (width, width // 2), interpolation=cv2.INTER_AREA)), loss)
-        meshes = []
+        meshes = levels[tier] = []
         for i in range(COUNT * 2):
             k, far = divmod(i, 2)
             stone = k >= len(ARCHES)
             p, n, uv, c, q = [data[f'{i}-{x}'] for x in ('p', 'n', 'uv', 'c', 'q')]
             # O que ninguém vê só sai no fim: reduzir uma malha já furada abriria os furos.
-            q = reduce(p, q, (FAR if far else NEAR)[tier][stone], far)
+            q = reduce(p, q, (FAR if far else NEAR)[tier][stone], far, stone)
             u, q = np.unique(q[seen(p, q, far, LOW[stone])], return_inverse=True)
             p, n, uv, c, q = p[u], n[u], uv[u], c[u], q.reshape(-1, 3)
             # O pé desce mais um pouco, para alcançar o chão também onde o terreno cai para os lados.
             p[:, 1] -= 2.5 * smooth(11.5, 12.9, -p[:, 1])
             name = f'pedras{k - len(ARCHES)}' if stone else f'portal{k}'
             meshes.append((name + '-longe' * far, p, n, uv, c, q))
-        raw = WORK / f'portais-{tier}.glb'
-        glb(raw, meshes)
-        subprocess.run(['npx', '--yes', '@gltf-transform/cli@4.5.1', 'meshopt', str(raw), str(OUT / raw.name), '--level', 'high'], check=True, stdout=subprocess.DEVNULL)
+    same_size(levels)
+    for tier, meshes in levels.items():
+        publish(tier, meshes)
     for f in sorted([*OUT.glob('portais-*'), *OUT.glob('folha-*'), *OUT.glob('grao*')]):
         log(f.name, f.stat().st_size // 1024, 'kB')
 
 
 if __name__ == '__main__':
-    download()
-    export(cached('assado', build))
+    if sys.argv[2:] == ['pedras']:
+        stones_again()
+    else:
+        download()
+        export(cached('assado', build))
