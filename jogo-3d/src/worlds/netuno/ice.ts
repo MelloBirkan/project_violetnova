@@ -3,7 +3,7 @@ import type { Tier } from '../../render/types';
 import { Arches } from '../kit/arches';
 import type { Assets } from '../kit/assets';
 import { TONES_GLSL, veiledGlsl, type CloudSea, type SeaOptions, type Weather } from '../kit/clouds';
-import { RUINS } from '../kit/rock';
+import { ageShader } from '../kit/rock';
 import type { Air } from '../kit/sky';
 import { frost } from './frost';
 
@@ -69,12 +69,7 @@ export const iceArches = ({ tier, assets, air, gravity, weather, sea, mirror, fi
           Object.assign(shader.uniforms, sea.uniforms, weather.uniforms, { uZenith: { value: mirror.zenith }, uHorizon: { value: mirror.horizon }, uSea: { value: mirror.ground }, uFire: fire });
           patch(shader);
           // Há quantos segundos o pedaço se soltou: o miolo se acende e apaga.
-          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAge;').replace(
-            'vPieceSun = breakUp(transformed);',
-            /* glsl */ `vPieceSun = breakUp(transformed);
-            vAge = 0.0;
-            for (int i = 0; i < ${RUINS}; i++) if (uBreak[i].y >= 0.0 && abs(uBreak[i].x - getIndirectIndex(gl_DrawID)) < 0.5) vAge = uBreak[i].y;`,
-          );
+          ageShader(shader);
         },
       }),
     // Dali em diante o ar já virou céu. No nível mais leve, a troca pela malha simples vem antes.

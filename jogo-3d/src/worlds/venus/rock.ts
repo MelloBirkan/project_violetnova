@@ -2,7 +2,7 @@ import { DoubleSide, type IUniform } from 'three';
 import type { Tier } from '../../render/types';
 import { Arches } from '../kit/arches';
 import type { Assets } from '../kit/assets';
-import { RUINS } from '../kit/rock';
+import { ageShader } from '../kit/rock';
 import type { Air } from '../kit/sky';
 import { FIRE } from './fire';
 
@@ -44,19 +44,14 @@ export const basaltArches = ({ tier, assets, air, gravity, ground, gone, time }:
           shader.uniforms.uTime = time;
           patch(shader);
           // Há quantos segundos o pedaço se soltou: o miolo em brasa esfria.
-          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAge;').replace(
-            'vPieceSun = breakUp(transformed);',
-            /* glsl */ `vPieceSun = breakUp(transformed);
-            vAge = 0.0;
-            for (int i = 0; i < ${RUINS}; i++) if (uBreak[i].y >= 0.0 && abs(uBreak[i].x - getIndirectIndex(gl_DrawID)) < 0.5) vAge = uBreak[i].y;`,
-          )
-            // Entulho e pó se juntam no pé em montes desiguais: a linha em que a rocha encontra o chão avança e recua.
-            .replace(
-              'vRockP = transformed;',
-              /* glsl */ `float heap = 0.5 + 0.5 * sin(1.2 * position.x + 2.4 * sin(0.57 * position.x + 2.0) + 0.9 * position.z);
+          ageShader(shader);
+          // Entulho e pó se juntam no pé em montes desiguais: a linha em que a rocha encontra o chão avança e recua.
+          shader.vertexShader = shader.vertexShader.replace(
+            'vRockP = transformed;',
+            /* glsl */ `float heap = 0.5 + 0.5 * sin(1.2 * position.x + 2.4 * sin(0.57 * position.x + 2.0) + 0.9 * position.z);
             transformed += vec3(normal.x, 0.0, normal.z) * exp(-max(above, 0.0) * 1.7) * 1.3 * heap * heap * arch * step(0.0, vSheet.y);
             vRockP = transformed;`,
-            );
+          );
         },
       }),
     skin: {

@@ -7,6 +7,16 @@ export const SIDE = 5;
 /** Formações desfeitas que podem estar à vista ao mesmo tempo. */
 export const RUINS = 4;
 
+/** Faz o shader de um portal saber há quantos segundos o pedaço se soltou: `vAge`, que a pele declara como `varying float`. Depois do `patch`. */
+export function ageShader(shader: WebGLProgramParametersWithUniforms): void {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAge;').replace(
+    'vPieceSun = breakUp(transformed);',
+    /* glsl */ `vPieceSun = breakUp(transformed);
+    vAge = 0.0;
+    for (int i = 0; i < ${RUINS}; i++) if (uBreak[i].y >= 0.0 && abs(uBreak[i].x - getIndirectIndex(gl_DrawID)) < 0.5) vAge = uBreak[i].y;`,
+  );
+}
+
 /** Desfaz a troca de canais que os scripts fazem para três planos sem parentesco sobreviverem ao JPEG (`planes`, em scripts/formacoes.py). */
 export const PLANES = 'mat3(0.60035, -0.59761, 1.41667, 1.17862, -1.17323, -1.18628, 0.2289, 1.77083, -0.23038)';
 export const OFFSET = 'vec3(-0.50394, 0.5, 0.5)';
