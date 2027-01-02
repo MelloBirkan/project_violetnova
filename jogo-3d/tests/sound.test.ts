@@ -85,9 +85,10 @@ async function pass(seconds: number): Promise<void> {
 }
 
 /** Diz se uma promessa já resolveu. */
-function watch(promise: Promise<void>): { done: boolean } {
-  const state = { done: false };
-  void promise.then(() => (state.done = true));
+/** `whole`: a fala tocou até o fim. */
+function watch(promise: Promise<boolean>): { done: boolean; whole?: boolean } {
+  const state: ReturnType<typeof watch> = { done: false };
+  void promise.then((whole) => Object.assign(state, { done: true, whole }));
   return state;
 }
 
@@ -151,7 +152,7 @@ describe('falas', () => {
     expect(line.done).toBe(false);
     tape.onended!();
     await pass(0);
-    expect(line.done).toBe(true);
+    expect(line).toEqual({ done: true, whole: true });
     expect(speaker.busy).toBe(false);
   });
 
@@ -160,11 +161,11 @@ describe('falas', () => {
     const missing = watch(speaker.play('nova-1'));
     tape.onerror!();
     await pass(0);
-    expect(missing.done).toBe(true);
+    expect(missing).toEqual({ done: true, whole: false });
     tape.refuses = true;
     const refused = watch(speaker.play('nova-2'));
     await pass(0);
-    expect(refused.done).toBe(true);
+    expect(refused).toEqual({ done: true, whole: false });
   });
 
   test('emperrada, resolve em menos de 4 s; com a página escondida, espera a volta', async () => {
@@ -173,7 +174,7 @@ describe('falas', () => {
     await pass(2.5);
     expect(stuck.done).toBe(false);
     await pass(1.5);
-    expect(stuck.done).toBe(true);
+    expect(stuck).toEqual({ done: true, whole: false });
     expect(tape.paused).toBe(true);
     const waiting = watch(speaker.play('nova-2'));
     page.hidden = true;

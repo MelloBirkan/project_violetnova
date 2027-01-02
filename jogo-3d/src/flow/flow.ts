@@ -132,9 +132,9 @@ export class Flow {
     if (screen.id === 'travel') screen.ready = this.has(screen.to);
   }
 
-  /** A voz pedida acabou. Se ela nem chegou a tocar o aviso vem na hora, e a viagem dura o tempo de ler. */
+  /** A voz pedida tocou até o fim, e a viagem já pode acabar. Se ela falhou ou foi calada, fica o tempo de ler. */
   spoken(): void {
-    if (this.state.screen.id !== 'travel' || this.clock < TIME.skip) return;
+    if (this.state.screen.id !== 'travel') return;
     this.until = Math.min(this.until, Math.max(TIME.travel, this.clock));
   }
 

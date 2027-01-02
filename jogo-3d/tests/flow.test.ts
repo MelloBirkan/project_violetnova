@@ -262,8 +262,6 @@ class Game {
           this.voice = this.now + voice;
           break;
         case 'hush':
-          // A voz calada também avisa que acabou, às vezes já com a seguinte no ar.
-          if (this.voice !== null) this.flow.spoken();
           this.voice = null;
           break;
         case 'save':
@@ -614,8 +612,6 @@ describe('viagem', () => {
   });
 
   test('sem voz, dura o tempo de ler o texto de chegada', () => {
-    // O som desligado avisa na hora; um aviso que se perde não prende ninguém.
-    expect(trip({ voice: 0 })).toBeCloseTo(9, 1);
     expect(trip({ voice: Infinity })).toBeCloseTo(9, 1);
   });
 
@@ -1137,7 +1133,8 @@ describe('qualquer coisa em qualquer ordem', () => {
   test('sem ninguém mexer, a saída e a viagem acabam sozinhas no voo', () => {
     for (let seed = 1; seed <= 12; seed++) {
       save({ last: WORLDS[seed % 8].id, furthest: 'netuno' });
-      const voice = [0, 6, Infinity][seed % 3];
+      // Sem voz, ninguém avisa que ela acabou.
+      const voice = [6, Infinity][seed % 2];
       const game = new Game({ random: rng(seed), voice });
       game.play().toGoal().on('leaving');
       expect(game.waitFor('flight')).toBeCloseTo(4 + (voice === 6 ? 6 : 9), 0);

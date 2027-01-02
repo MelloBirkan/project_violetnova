@@ -1,0 +1,32 @@
+{
+  "hash": "775fab41",
+  "configHash": "8c00a5e1",
+  "lockfileHash": "4f05a4c6",
+  "browserHash": "f281a95d",
+  "optimized": {
+    "three": {
+      "src": "../../../../../../../../../../home/user/violetnova-3d/node_modules/three/build/three.module.js",
+      "file": "three.js",
+      "fileHash": "4ea2572f",
+      "needsInterop": false
+    },
+    "three/addons/libs/meshopt_decoder.module.js": {
+      "src": "../../../../../../../../../../home/user/violetnova-3d/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js",
+      "file": "three_addons_libs_meshopt___decoder__module__js.js",
+      "fileHash": "049d4064",
+      "needsInterop": false
+    },
+    "three/addons/loaders/GLTFLoader.js": {
+      "src": "../../../../../../../../../../home/user/violetnova-3d/node_modules/three/examples/jsm/loaders/GLTFLoader.js",
+      "file": "three_addons_loaders_GLTFLoader__js.js",
+      "fileHash": "f6dba925",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "three.module-Ct_6pw3n": {
+      "file": "three.module-Ct_6pw3n.js",
+      "isDynamicEntry": false
+    }
+  }
+}

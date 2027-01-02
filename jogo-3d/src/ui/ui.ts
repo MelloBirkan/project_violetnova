@@ -105,17 +105,23 @@ export class Ui implements Ctx {
   }
 }
 
-/** Troca a tela por uma frase quando o jogo não consegue abrir. */
-function showFailure(error: unknown): void {
+/** Troca a tela por uma frase e o botão de tentar de novo. */
+function showFailure(error: unknown, text: string): void {
   const webgl = /webgl/i.test(String(error));
   find('#espera p').textContent = webgl
     ? 'Este aparelho não conseguiu abrir o jogo em 3D. Tente em outro navegador.'
-    : 'O jogo não carregou.';
+    : text;
   page.classList.add('falhou');
   find('#espera button').focus();
 }
 
+/** O jogo parou no meio. */
+export function crash(error: unknown): void {
+  page.classList.remove('pronto');
+  showFailure(error, 'O jogo parou.');
+}
+
 // Vale só até o jogo ficar pronto: depois disso, um erro não pode esconder a partida.
-const fail = (error: unknown) => page.classList.contains('pronto') || showFailure(error);
+const fail = (error: unknown) => /pronto|falhou/.test(page.className) || showFailure(error, 'O jogo não carregou.');
 window.addEventListener('error', (e) => fail(e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => fail(e.reason));

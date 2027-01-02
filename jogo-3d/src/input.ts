@@ -4,6 +4,8 @@ export interface Throttle {
   release(): void;
   /** O motor está empurrando agora. */
   readonly holding: boolean;
+  /** A nave já partiu e não está em pausa. */
+  readonly flying: boolean;
 }
 
 /** Segurar é voar: o botão que cobre a tela inteira e as teclas do motor. O resto do teclado é da interface. */
@@ -52,7 +54,8 @@ export function listen(button: HTMLButtonElement, throttle: Throttle): void {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !/^(Space|Enter|NumpadEnter|ArrowUp)$/.test(e.code)) return;
     e.preventDefault();
-    if (!e.repeat) press(e.code);
+    // Uma tecla apertada na pausa e ainda embaixo quando o voo volta só aparece aqui pela repetição.
+    if (!e.repeat || (throttle.flying && !down.has(e.code))) press(e.code);
   });
   window.addEventListener('keyup', (e) => release(e.code));
   window.addEventListener('blur', drop);

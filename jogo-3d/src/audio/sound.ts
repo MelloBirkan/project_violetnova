@@ -146,23 +146,24 @@ export class Sound extends Effects {
 
   /**
    * Toca uma fala e resolve quando ela acaba, ou logo se não der para tocar. Calada ou trocada por outra,
-   * também resolve: quem chamou confere se ainda é a vez dela.
+   * também resolve: quem chamou confere se ainda é a vez dela. Devolve se ela tocou até o fim.
    */
-  async voice(id: VoiceId): Promise<void> {
+  async voice(id: VoiceId): Promise<boolean> {
     this.hush();
     const { turn } = this;
     // Logo depois do gesto o som ainda está destravando, e a fala anterior leva um instante para sumir.
     const waiting = () => turn === this.turn && !this.muted && !(this.live && this.tape.paused);
     for (let i = 0; i < 10 && waiting(); i++) await new Promise((next) => setTimeout(next, 50));
     const g = this.live;
-    if (!g || turn !== this.turn) return;
+    if (!g || turn !== this.turn) return false;
 
     glide(g, g.voice.gain, VOLUME.voice, 0.001);
     const said = this.speaker.play(id === 'miau' ? `miau-${this.meow}` : id);
     this.mix(0.12);
     this.foresee(id);
-    await said;
+    const whole = await said;
     if (turn === this.turn) this.mix(0.4);
+    return whole;
   }
 
   /** Cala a fala atual. */

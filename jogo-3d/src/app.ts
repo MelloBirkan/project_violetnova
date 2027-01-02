@@ -17,7 +17,7 @@ import type { Tier } from './render/types';
 import { Scenes } from './scenes/scenes';
 import { Aim } from './ui/aim';
 import { mouse } from './ui/parts';
-import { Ui } from './ui/ui';
+import { crash, Ui } from './ui/ui';
 import { Worlds } from './worlds/worlds';
 
 export interface AppOptions {
@@ -34,6 +34,8 @@ export interface AppOptions {
 
 /** Sem rede, tenta trazer o mundo de novo depois destes segundos. */
 const RETRY = 3;
+/** Depois de tantos quadros seguidos com erro, o jogo não volta mais sozinho. */
+const BROKEN = 30;
 /** O painel antes da primeira partida. */
 const IDLE: Run = { score: 0, goal: 0, lives: 0, maxLives: 0, shield: 0, weapon: 0, waiting: false };
 
@@ -50,11 +52,15 @@ export class App implements Throttle {
   private readonly scenes: Scenes;
   private readonly worlds: Worlds;
   private last = 0;
-  /** O quadro da pausa já está na tela. */
+  /** A nave parou na pausa. Quem sai por ela deixa o voo parado, mesmo que a cena do menu demore a chegar. */
+  private stopped = false;
+  /** O quadro do voo parado já está na tela. */
   private still = false;
   /** Mudam a cada pedido: uma resposta que chega atrasada não vale. */
   private voices = 0;
   private trips = 0;
+  /** Quadros seguidos que falharam. */
+  private broken = 0;
 
   constructor(canvas: HTMLCanvasElement, private readonly options: AppOptions) {
     const { tier, save, autoQuality } = options;
@@ -74,7 +80,11 @@ export class App implements Throttle {
     this.ui.muted = sound.muted;
     sound.onSongEnd = () => this.flow.played();
 
-    stage.onResize = (aspect) => rig.frame(aspect);
+    stage.onResize = (aspect) => {
+      rig.frame(aspect);
+      // Na pausa, a câmera ainda tem que ir para o lugar que a tela nova pede.
+      this.still = false;
+    };
     stage.resize();
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const calm = () => (rig.calm = motion.matches);
@@ -82,7 +92,7 @@ export class App implements Throttle {
     calm();
 
     // Quem sai no meio do voo, ou vira o celular, encontra a pausa quando volta.
-    const leave = () => this.sim?.phase === 'playing' && this.inFlight && this.flow.send({ type: 'back' });
+    const leave = () => this.flying && this.flow.send({ type: 'back' });
     window.addEventListener('blur', leave);
     document.addEventListener('visibilitychange', () => document.hidden && leave());
     matchMedia('(orientation: portrait)').addEventListener('change', leave);
@@ -107,8 +117,23 @@ export class App implements Throttle {
       const real = Math.min(now / 1000 - this.last, 1);
       this.last = now / 1000;
       if (this.inFlight) this.quality.sample(real);
-      this.step(Math.min(real, CFG.maxFrame));
+      try {
+        this.step(Math.min(real, CFG.maxFrame));
+        this.broken = 0;
+      } catch (error) {
+        console.error(error);
+        if (++this.broken === BROKEN) this.stop(error);
+      }
     });
+  }
+
+  /** O jogo não consegue mais desenhar: melhor oferecer outra tentativa do que uma tela morta. O progresso está guardado. */
+  private stop(error: unknown): void {
+    this.stage.renderer.setAnimationLoop(null);
+    this.flight?.hum(false);
+    this.sound.hush();
+    this.sound.song(null, false);
+    crash(error);
   }
 
   /** Um quadro inteiro. Os testes chamam direto, com o tempo controlado. */
@@ -119,7 +144,8 @@ export class App implements Throttle {
     // Lido só agora: o pedido atendido acima pode ter trocado de voo.
     const { flight, flow: { state } } = this;
     const covered = scenes.update(state, real);
-    const still = !covered && state.screen.id === 'flight' && !!state.screen.paused;
+    if (state.screen.id === 'flight') this.stopped = !!state.screen.paused;
+    const still = !covered && this.stopped;
     if (!covered && !(still && this.still)) flight!.advance(still ? 0 : real);
     // Na pausa, um quadro basta: o resto seria só gastar bateria. Atrás do vídeo da conversa, nenhum.
     if (!(still && this.still) && !scenes.flat) stage.render();
@@ -144,6 +170,10 @@ export class App implements Throttle {
 
   get holding(): boolean {
     return !!this.sim?.holding;
+  }
+
+  get flying(): boolean {
+    return this.inFlight && this.sim!.phase === 'playing';
   }
 
   press(): void {
@@ -201,10 +231,10 @@ export class App implements Throttle {
       case 'voice': {
         const turn = ++this.voices;
         this.ui.speaking = event.voice !== 'miau';
-        void sound.voice(event.voice).then(() => {
+        void sound.voice(event.voice).then((whole) => {
           if (turn !== this.voices) return;
           this.ui.speaking = false;
-          flow.spoken();
+          if (whole) flow.spoken();
         });
         break;
       }
@@ -230,7 +260,9 @@ export class App implements Throttle {
     while (trip === this.trips) {
       try {
         await this.worlds.prepare(world);
-        return this.flow.loaded(world);
+        // Pedido de novo depois de abandonado, este mundo vem outra vez, e quem avisa é o pedido novo.
+        if (trip === this.trips) this.flow.loaded(world);
+        return;
       } catch {
         await new Promise((next) => setTimeout(next, RETRY * 1000));
       }
