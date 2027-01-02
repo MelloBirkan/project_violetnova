@@ -1,8 +1,18 @@
 # VioletNova 3D
 
-Protótipo de uma fase (a Lua) do [VioletNova](../README.md) em 3D realista, para jogar no navegador do computador ou do celular. Serve para responder a uma pergunta: isto é bonito e divertido o bastante para refazer o jogo inteiro?
+O [VioletNova](../README.md) inteiro em 3D realista, para jogar no navegador do computador ou do celular. Da Terra a Netuno, cada mundo tem o próprio chão, o próprio céu e a própria gravidade: é ela que muda o jeito de pilotar.
 
-Um comando só, o modo SEGURAR do jogo original: segure a barra de espaço, o dedo ou o mouse para subir e solte para descer. A tecla M liga e desliga o som.
+> **Em obra:** Saturno, Urano e Netuno já têm o próprio céu e as próprias regras, mas o chão e os portais ainda são provisórios.
+
+**Segure** a barra de espaço, o dedo ou o mouse para subir e **solte** para descer. Passe pelos vãos até somar os pontos do mundo; a nave segue sozinha para o próximo.
+
+| Tecla | O que faz |
+| --- | --- |
+| Espaço, seta para cima, clique ou toque | Liga o motor |
+| W | Atira, com a arma ativa |
+| C | Troca o modo de controle: segurar, ou um impulso por toque |
+| Esc | Pausa |
+| M | Liga e desliga o som |
 
 ## Rodar
 
@@ -15,48 +25,44 @@ bun run build    # gera dist/, um site estático
 
 ## Onde mexer
 
-- `src/config.ts`: todos os números que mudam a sensação do jogo (gravidade, força do motor, vãos, velocidade, câmera, sol).
-- `src/sim/`: a física e os portais, sem nada de desenho. É o que os testes cobrem.
-- `src/render/`: chão, rochas, céu, nave, poeira e câmera.
-- `src/ui/` e `src/audio.ts`: placar e som.
-- `scripts/fotos.cjs`: fotos do jogo em momentos exatos, para comparar versões.
-- `scripts/modelos.sh`: como os modelos 3D foram comprimidos.
+- `src/config.ts`: os números que mudam a sensação do jogo (motor, vãos, velocidade, câmera, sol).
+- `src/data/`: mundos, níveis, falas da NOVA-22, conversa de abertura, curiosidades, músicas e créditos. As fontes da ciência estão em [docs/ciencia.md](docs/ciencia.md).
+- `src/sim/`: a física, os portais, os itens e a arma, sem nada de desenho.
+- `src/flow/`: que tela vem depois de qual, o progresso guardado e quando a NOVA-22 fala.
+- `src/worlds/<mundo>/`: o que é de cada mundo. `src/worlds/kit/` tem as peças que eles dividem.
+- `src/render/`: nave, câmera, itens, tiros, luz e imagem final.
+- `src/scenes/`: as cenas com a Violet, que só aparece fora do voo.
+- `src/ui/`: placar e telas.
+- `src/audio/`: música, vozes e efeitos. Os volumes estão em `volume.ts`.
+- `src/app.ts` e `src/flight.ts`: onde tudo isso se encontra.
+- `scripts/`: o que gera os arquivos de `public/`. Cada um explica no começo do que precisa.
 
 ## Endereços úteis
 
 | Endereço | O que faz |
 | --- | --- |
-| `?mundo=terra` | Mesma fase com a gravidade da Terra |
+| `?mundo=marte` | Abre direto no voo daquele mundo |
+| `?nivel=medio` | Escolhe o nível: `facil`, `medio` ou `dificil` |
+| `?controle=toque` | Um impulso por toque, em vez de segurar |
+| `?livre` | Voo sem fim, com recorde próprio |
 | `?q=0`, `?q=1`, `?q=2` | Força o gráfico leve, médio ou completo |
 | `?piloto` | O jogo joga sozinho |
-| `?forca=1` | Motor com a força do original (o recorde fica separado) |
 | `?semente=7` | Repete sempre o mesmo percurso |
+
+Nenhum deles mexe no progresso guardado.
 
 ## O que vem do jogo original
 
-A física usa os mesmos números do pygame (`CFG.original` em `src/config.ts`), convertidos de pixels para metros:
+Os nove mundos na mesma ordem, com a mesma gravidade e os mesmos pontos; os três níveis, com as vidas e as chances de cada item; os tempos entre um obstáculo e outro; a arma, o escudo depois da batida e os dois modos de controle. A física usa os números do pygame (`CFG.original` em `src/config.ts`), convertidos de pixels para metros.
 
-| | Original | Aqui |
-| --- | --- | --- |
-| Gravidade | 0,25 na Terra e 0,04 na Lua | igual |
-| Apertar | tranco de 3,5, somado à velocidade | igual na Terra, 30% na Lua |
-| Segurar | 0,6 por quadro, sem parar | igual na Terra, 30% na Lua |
-| Folga no vão | 196 px em volta da nave | a mesma, em metros |
-| Tempo entre obstáculos | 3,1 s na Lua, modo Fácil | igual |
-| Tempo para atravessar | 0,5 s dentro do obstáculo | 0,3 s: a rocha é mais fina |
-| Altura dos vãos | sorteada, até encostar no chão ou no teto | sorteada, mas sempre com rocha embaixo e em cima |
-| Dificuldade | não muda durante a fase | igual |
+O que é diferente:
 
-A força do motor na Lua é a única mudança no voo. O original usa na Lua a mesma força da Terra, e lá um toque de um décimo de segundo leva a nave quase da base ao topo da tela. Para sentir a diferença, abra `?forca=1`.
-
-O que também é diferente:
-
-- Uma batida acaba o voo; o original dá 3 vidas no Fácil.
-- Encostar no teto não machuca.
-- Nunca aparece um vão fora do alcance da nave.
-- O voo não tem fim: no original, a Lua acaba com 3 pontos e um quiz.
-- Não há itens para pegar nem arma.
-- Segurar também vale para o mouse; no original, só a barra de espaço segura.
+- **Não há quiz.** Com os pontos do mundo completos, a nave viaja direto para o seguinte. As explicações das perguntas viraram curiosidades, que o módulo de dados azul faz a NOVA-22 contar.
+- **A força do motor mudou em quatro mundos.** Em Mercúrio, em Marte e na Lua ela é menor, porque um toque curto levava a nave quase de uma borda à outra. Em Júpiter também: com a força original, segurar um instante a mais já jogava a nave na rocha.
+- **Os vãos são sempre possíveis.** No original, alguns nasciam encostados no chão ou no teto.
+- **Encostar no teto não tira vida.**
+- **A rocha em que a nave bate, com vida de sobra, se desfaz.**
+- **A música de Marte é outra.** A original era uma versão de uma música de outra pessoa.
 
 ## Publicar na Vercel
 
@@ -64,8 +70,10 @@ Este jogo mora numa pasta do repositório. Ao importar o repositório na Vercel,
 
 ## Créditos
 
-- Violet, a NOVA-22 e a arte original são da Daniela. Os modelos 3D foram gerados no Higgsfield a partir dessa arte.
-- A música, a voz, os miados, o impulso e a batida vêm do jogo original; os sinos, o motor e as lascas são feitos em código.
-- Fonte: [Jersey 15](https://fonts.google.com/specimen/Jersey+15), licença OFL. [three.js](https://threejs.org), licença MIT. Os textos estão em `public/licencas.txt`.
+- Violet, NOVA-22 e a arte original: Daniela Brazolin Flauto. Programação do jogo original: Marcello Gonzatto Birkan.
+- As cenas com a Violet e os céus dos mundos foram gerados no Higgsfield, a partir dessa arte. A nave é construída por `scripts/nave.py`; as fotos de estúdio usadas na pintura dela também vieram de lá, assim como a música de Marte.
+- As outras músicas, as vozes, os miados, o impulso, a batida e a explosão vêm do jogo original. O resto do som é feito em código.
+- Rochas e chão: partes escaneadas do [Poly Haven](https://polyhaven.com) (CC0) e relevo da Lua da NASA. A Terra vista da Lua é uma foto da NASA.
+- A lista completa, com as licenças, está em `public/licencas.txt`.
 
 © 2025 Nebula Dream Interactive. Todos os direitos reservados.
