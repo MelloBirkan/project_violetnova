@@ -7,7 +7,7 @@ import type { MakeWorld, WorldScene } from './types';
 /** Cada mundo é um arquivo à parte, baixado só quando a nave vai para lá. */
 const MODULES: Partial<Record<WorldId, () => Promise<{ make: MakeWorld }>>> = {
   lua: () => import('./lua'),
-  mercurio: () => import('./_teste').then((m) => ({ make: m.stub('mercurio') })),
+  mercurio: () => import('./mercurio'),
   terra: () => import('./terra'),
   venus: () => import('./_teste').then((m) => ({ make: m.stub('venus') })),
   marte: () => import('./_teste').then((m) => ({ make: m.stub('marte') })),
