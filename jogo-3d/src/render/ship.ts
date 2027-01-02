@@ -382,9 +382,6 @@ const GLOW = /* glsl */ `
   float ahead = vShip.z - uFlash.w;
   float front = ahead > 0.0 ? exp(-ahead * ahead * 60.0) : exp(ahead * 2.4);
   float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
-  // Contraluz: num mundo escuro, o horizonte atrás da nave, ou o chão ao sol onde o céu é preto, escorre pelas quinas e a
-  // solta do fundo, até na sombra de um portal. Onde o dia é claro quem a recorta é o próprio metal.
-  totalEmissiveRadiance += calm(max(uHorizon, uGround * 0.7)) * pow3(edge * edge) * vKind.r * 1.2 * night();
   totalEmissiveRadiance += uFlash.rgb * front * (0.25 + 1.6 * edge * edge + 4.0 * diffuseColor.g) * smoothstep(3.6, 2.0, uFlash.w);
 
   // Arma ligada: luz carmesim nas frestas das portas do compartimento, na barriga, e nas tampas do dorso, que é o que a câmera
@@ -402,6 +399,16 @@ const GLOW = /* glsl */ `
 `;
 
 const AROUND = /* glsl */ `
+{
+  // Contraluz: num mundo escuro, o horizonte atrás da nave, ou o chão ao sol onde o céu é preto, escorre pelas quinas e a
+  // solta do fundo. Onde o dia é claro quem a recorta é o próprio metal.
+  // Na sombra de um portal o fio é mais forte, mas só no que se vê acima do horizonte: ali o fundo é céu. Contra o chão ao sol
+  // é o escuro da nave que a mostra, e o fio a apagaria.
+  float edge = pow2(1.0 - saturate(dot(normal, geometryViewDir)));
+  float dark = 1.0 - saturate(directLight.color.g / max(directionalLights[0].color.g, 1e-4));
+  float sky = 1.0 - smoothstep(0.0, 0.16, transformNormalByInverseViewMatrix(geometryViewDir, viewMatrix).y);
+  totalEmissiveRadiance += calm(max(uHorizon, uGround * 0.7)) * vKind.r * night() * (1.2 * pow3(edge) + 5.0 * dark * sky * pow4(edge));
+}
 // Os dois últimos termos não existem de verdade: sem um a nave some na sombra de um portal, sem o outro some no mar de Netuno.
 irradiance = calm(irradiance + PI * (around(normal, 1.1) * 1.1 + uFill + uHorizon * 0.45 * night())) * vKind.r;
 radiance = calm(radiance + around(reflect(-geometryViewDir, normal), material.roughness)) * saturate(vKind.r * 1.4 - 0.2);
