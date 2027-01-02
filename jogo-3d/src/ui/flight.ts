@@ -108,7 +108,7 @@ export const flight = (ctx: Ctx, _screen: unknown, first: State): View<ScreenOf<
       weapon(to ? 0 : Math.min(ARCS, Math.ceil(run.weapon)));
       tip(run.waiting ? save.control : null);
       if (menu) {
-        if (!pause) root.append((pause = paused(ctx, menu.options)).root);
+        if (!pause) root.append((pause = paused(ctx, menu.options, world, worldOf(save.furthest))).root);
         pause.options.update(menu.options, menu.cursor);
       }
       stop(!!menu);
@@ -117,14 +117,22 @@ export const flight = (ctx: Ctx, _screen: unknown, first: State): View<ScreenOf<
   };
 };
 
-/** A pausa entra por cima do voo, com o placar ainda à vista. */
-function paused(ctx: Ctx, list: readonly Option[]) {
+/** A pausa entra por cima do voo, com o placar ainda à vista. Embaixo dele, onde a nave está e até onde a pessoa já foi. */
+function paused(ctx: Ctx, list: readonly Option[], world: World, furthest: World) {
   const options = new Options(list, ctx);
   // Na hora em que o dedo encosta: o polegar do motor ainda pode estar na tela.
   const back = instant('canto volta', () => ctx.send({ type: 'back' }), play());
   back.setAttribute('aria-label', 'Voltar ao voo');
-  const root = el('div', 'tela pausada', el('div', 'base', options.root), back);
+  const line = route(order(world.id));
+  const place = el('header', 'topo lugar', el('h2', '', world.name), line, el('p', '', `Mundo mais distante: ${furthest.name}`));
+  const root = el('div', 'tela pausada', place, el('div', 'base', options.root), back);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Pausa');
+  // Com a letra grande numa tela baixa, as escolhas vêm primeiro: sai a linha da viagem e, se ainda faltar altura, o lugar.
+  const spare = [line, place];
+  new ResizeObserver(() => {
+    for (const part of spare) part.hidden = false;
+    for (const part of spare) part.hidden = root.scrollHeight > root.clientHeight + 1;
+  }).observe(root);
   return { root, options };
 }

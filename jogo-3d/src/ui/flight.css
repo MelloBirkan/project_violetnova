@@ -59,6 +59,10 @@
 [data-screen='pause'] .painel > :not(.placar) { visibility: hidden; }
 [data-screen='pause'] .ultima .vida:first-child .casco { animation: none; }
 .pausada { pointer-events: auto; animation: none; }
+/* O placar é do voo, atrás: aqui fica o lugar dele. */
+.lugar { margin-top: calc(0.7 * var(--n) + 22 * var(--p)); }
+.lugar h2 { font-size: var(--g); line-height: var(--gl); font-weight: 400; }
+.lugar .rota { margin-top: calc(8 * var(--p)); }
 /* "Nova missão desde a Terra" é a escolha mais comprida do jogo. */
 .fim .item { font-size: min(var(--g), 6.4vw); }
 /* Os volumes: o nome e uma linha de arrastar. Só o nome anda quando é o escolhido: a linha fugiria do dedo. */
@@ -123,11 +127,15 @@
   .pausada li:last-child { grid-area: 3 / 1; }
   /* O segundo traço não encosta nos volumes. */
   .pausada :not(.volume) > .bloco { margin-right: calc(2 * var(--entra)); }
-  .vozes { top: calc(var(--topo) - 6px); left: calc(var(--esq) + 141px + 100 * var(--u)); right: calc(var(--dir) + 44px); }
+  :is(.vozes, .lugar) { top: calc(var(--topo) - 6px); left: calc(var(--esq) + 141px + 100 * var(--u)); right: calc(var(--dir) + 44px); }
+  /* Não há altura para mais: o lugar vai para o lado do placar, sem a linha da viagem. */
+  .lugar { position: absolute; margin: 0; right: calc(var(--dir) + 2 * var(--icone) + 40px); }
+  .lugar .rota { display: none; }
+  .lugar p { margin: 0; }
   .completo { margin-left: 12px; }
 }
 @media (orientation: landscape) and (max-height: 380px) {
-  .vozes { left: calc(var(--esq) + 136px + 84 * var(--u)); }
+  :is(.vozes, .lugar) { left: calc(var(--esq) + 136px + 84 * var(--u)); }
 }
 @media (min-width: 700px) and (min-height: 600px) {
   .completo .rota { width: calc(520 * var(--p)); max-width: 100%; }
