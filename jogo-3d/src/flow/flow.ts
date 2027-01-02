@@ -108,12 +108,15 @@ export class Flow {
       case 'shield':
         if (!event.on) this.nova.say(TALK.shield);
         return;
-      case 'item':
+      case 'item': {
+        const last = this.lives === 1;
         this.lives = event.lives;
         if (event.item.kind === 'dados') this.nova.give(this.state.world);
         else if (event.item.kind === 'arma') this.nova.say(TALK.weapon(this.touch()));
-        else this.nova.say(event.full ? TALK.full : TALK.life);
+        // Com mais uma vida, o aviso de última vida que ainda estiver no balão já não vale.
+        else this.nova[last ? 'now' : 'say'](event.full ? TALK.full : TALK.life);
         return;
+      }
       case 'weapon':
         if (!event.on) this.nova.say(TALK.unarmed);
         return;

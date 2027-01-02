@@ -696,6 +696,14 @@ describe('voo', () => {
     expect(game.run.lives).toBe(1);
   });
 
+  test('uma vida ganha durante o aviso de última vida o desmente na hora', () => {
+    save({});
+    const game = new Game();
+    game.play().wait(12).hit().wait(8).hit().wait(0.5);
+    expect(game.state.nova!.text).toContain('Última vida');
+    expect(game.take('vida').state.nova!.text).toBe(TALK.life.text);
+  });
+
   test('no toque, a fala da arma não cita tecla', () => {
     save({});
     const game = new Game({ touch: true });

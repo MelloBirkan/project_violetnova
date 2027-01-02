@@ -26,7 +26,8 @@ export class Cues {
     }
     this.screen = screen;
 
-    const typed = screen.id === 'dialogue' ? screen.typed : (nova?.typed ?? 0);
+    // Só se ouve digitar o que se vê: o balão da NOVA-22 existe no voo e no menu.
+    const typed = screen.id === 'dialogue' ? screen.typed : screen.id === 'flight' || screen.id === 'menu' ? (nova?.typed ?? 0) : 0;
     if (typed > this.typed) sound.type();
     this.typed = typed;
 
