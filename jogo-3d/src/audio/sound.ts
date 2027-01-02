@@ -17,6 +17,8 @@ const LOW = 0.8;
 const RISE = 2;
 /** Com uma fala no ar, a música desce a isto. */
 const UNDER = 0.18;
+/** Quem pula a viagem leva a voz das boas-vindas para o voo: ela cede a frente, e a música desce menos. */
+const ASIDE = { voice: 0.5, music: 0.5 };
 /** Falas da NOVA-22 e miados gravados. */
 const LINES = 10;
 const MEOWS = 3;
@@ -26,8 +28,6 @@ const SAMPLE = 'nova-9';
 /** Todo o som do jogo. Os efeitos que tocam e acabam sozinhos estão em Effects; aqui fica o que dura. */
 export class Sound extends Effects {
   muted = loadMuted();
-  /** A faixa chegou ao fim: o Player de Música pode pedir a seguinte. Sem pedido nenhum, a mesma recomeça. */
-  onSongEnd?: () => void;
   private graph?: Graph;
   /** A música passa por um elemento de áudio, que decodifica aos poucos: inteira, ocuparia 90 MB. */
   private readonly deck = new Audio();
@@ -51,6 +51,8 @@ export class Sound extends Effects {
   /** O sininho pedido enquanto o som ainda destravava. */
   private owed = false;
 
+  /** A fala que toca veio da viagem e já divide a vez com o voo. */
+  private aside = false;
   /** Muda a cada fala pedida ou calada. */
   private turn = 0;
   /** O próximo miado. */
@@ -67,10 +69,8 @@ export class Sound extends Effects {
     // Só entra quando a faixa começa mesmo a tocar: a rede pode demorar.
     this.deck.onplaying = () => this.mix(0.5);
     this.deck.onerror = () => (this.loaded = null);
-    this.deck.onended = () => {
-      this.onSongEnd?.();
-      setTimeout(() => this.cue(), 100);
-    };
+    // No fim, a mesma faixa recomeça.
+    this.deck.onended = () => setTimeout(() => this.cue(), 100);
     document.addEventListener('visibilitychange', () => {
       // Parar e retomar o contexto também conserta o iPhone, que às vezes volta mudo.
       if (document.hidden) this.pause();
@@ -147,7 +147,10 @@ export class Sound extends Effects {
     this.mix(0.35);
   }
 
-  /** A pessoa mudou um volume na pausa. Ela ouve na hora: a música já toca, e os outros dois dão uma amostra. */
+  /**
+   * A pessoa mudou um volume na pausa. Ela ouve na hora: a música já toca, e os outros dois dão uma amostra. A das
+   * vozes toma o lugar das boas-vindas que vieram para o voo, que tocam mais baixo e enganariam.
+   */
   adjust(volumes: Volumes, channel: Channel): void {
     this.volumes = volumes;
     this.level(0.03);
@@ -155,7 +158,7 @@ export class Sound extends Effects {
     if (channel === 'efeitos') {
       if (this.live) this.tick();
       else this.owed = true;
-    } else if (channel === 'vozes' && volumes.vozes && !this.speaker.busy && !this.sampleless) void this.sampleVoice();
+    } else if (channel === 'vozes' && volumes.vozes && (!this.speaker.busy || this.aside) && !this.sampleless) void this.sampleVoice();
   }
 
   private async sampleVoice(): Promise<void> {
@@ -203,6 +206,7 @@ export class Sound extends Effects {
   /** Cala a fala atual. */
   hush(): void {
     this.turn++;
+    this.aside = false;
     this.speaker.stop();
     this.mix(0.4);
     if (!this.graph || this.tape.paused) return;
@@ -213,9 +217,11 @@ export class Sound extends Effects {
   /** Um voo novo começou. */
   start(): void {
     this.loud = false;
+    this.aside = this.speaker.busy;
     this.duck(1);
     const g = this.graph;
     if (!g) return;
+    if (this.aside) glide(g, g.voice.gain, VOLUME.voice * ASIDE.voice, 0.3);
     // Recomeçar rápido não pode deixar a música abafada pela batida anterior.
     glide(g, g.crash.gain, 1, 0.1);
     glide(g, g.muffle.frequency, 20000, 0.1);
@@ -352,7 +358,7 @@ export class Sound extends Effects {
     const g = this.graph;
     if (!g) return;
     const playing = this.track && this.track === this.loaded && !this.deck.paused;
-    const level = VOLUME.music * (this.loud ? 1 : LOW) * this.ducked * (this.talking ? UNDER : 1);
+    const level = VOLUME.music * (this.loud ? 1 : LOW) * this.ducked * (this.talking ? (this.aside ? ASIDE.music : UNDER) : 1);
     glide(g, g.music.gain, playing ? level : 0, time);
   }
 

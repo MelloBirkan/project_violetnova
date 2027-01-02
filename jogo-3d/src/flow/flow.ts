@@ -93,7 +93,10 @@ export class Flow {
       case 'control': return this.switchControl();
       case 'sound': this.events.push({ type: 'sound' }); return;
     }
-    if (this.clock < this.guard) return;
+    // A volta curta ao mundo em que a pessoa perdeu dura o mesmo que a espera: nela, desistir vale desde o começo.
+    const { screen } = this.state;
+    const giveUp = action.type === 'back' && screen.id === 'travel' && screen.again;
+    if (this.clock < this.guard && !giveUp) return;
     switch (action.type) {
       case 'confirm': return this.confirm();
       case 'back': return this.back();
@@ -143,15 +146,6 @@ export class Flow {
   spoken(): void {
     if (this.state.screen.id !== 'travel') return;
     this.until = Math.min(this.until, Math.max(TIME.travel, this.clock));
-  }
-
-  /** A faixa tocou até o fim. No Player de Música vem a seguinte, e depois da última a primeira. */
-  played(): void {
-    const { screen } = this.state;
-    if (screen.id !== 'music' || !screen.playing) return;
-    const { unlocked } = screen;
-    this.playing = null;
-    this.song((screen.playing = unlocked[(unlocked.indexOf(screen.playing) + 1) % unlocked.length]));
   }
 
   /** O tempo passou. Na pausa ele não passa. */
@@ -227,7 +221,7 @@ export class Flow {
         return;
       case 'leaving': return this.travel(screen.to);
       case 'travel':
-        this.events.push({ type: 'hush' });
+        // A voz não se cala: termina a frase por cima do começo do voo.
         if (screen.ready) return this.launch(screen);
         // O pedido fica: a partida começa assim que o mundo chegar.
         this.until = 0;
@@ -253,12 +247,9 @@ export class Flow {
         return;
       case 'leaving': return this.confirm();
       case 'travel':
-        if (screen.ready) return this.confirm();
-        // O mundo não chega. Do menu, a pessoa pode tentar de novo.
-        if (this.clock < TIME.travel) return;
-        this.wanted = null;
-        this.events.push({ type: 'hush' });
-        return this.menu();
+        // Se o mundo ainda não chegou, o menu pede de novo.
+        if (!screen.ready) this.wanted = null;
+        return this.leave();
       case 'over':
       case 'victory': return this.menu();
     }
@@ -280,8 +271,14 @@ export class Flow {
         if (screen.id === 'flight') screen.paused = null;
         return;
       case 'control': return this.switchControl();
-      case 'menu': return this.menu();
+      case 'menu': return this.leave();
     }
+  }
+
+  /** Da viagem ou do voo para o menu. A voz das boas-vindas ainda pode estar no ar. */
+  private leave(): void {
+    this.events.push({ type: 'hush' });
+    this.menu();
   }
 
   private get level() {
@@ -459,6 +456,7 @@ export class Flow {
     const { save, world } = this.state;
     const retry = this.level.saves;
     this.nova.scene(TALK.over);
+    this.events.push({ type: 'hush' });
     this.song(null);
     this.show({ id: 'over', score: this.score, best: save.best[world] ?? 0, isNew: this.score > this.record, retry }, TIME.guard.over);
     if (!retry) this.want('terra');

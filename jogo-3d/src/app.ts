@@ -84,7 +84,6 @@ export class App implements Throttle {
     this.flow = new Flow(save, Math.random, () => !mouse, () => sound.muted);
     this.ui = new Ui((action) => this.ask(action));
     this.ui.muted = sound.muted;
-    sound.onSongEnd = () => this.flow.played();
 
     stage.onResize = (aspect) => {
       rig.frame(aspect);
@@ -166,6 +165,8 @@ export class App implements Throttle {
     if (this.covered && !covered) this.quality.enter();
     this.covered = covered;
     if (state.screen.id === 'flight') this.stopped = !!state.screen.paused;
+    // Quem desiste da viagem antes de a cabine carregar ainda tem o voo atrás do menu: ele para.
+    else if (state.screen.id === 'menu') this.stopped = true;
     const still = !covered && this.stopped;
     if (!covered && !(still && this.still)) flight!.advance(still ? 0 : real);
     // Na pausa, um quadro basta: o resto seria só gastar bateria. Atrás do vídeo da conversa, nenhum.

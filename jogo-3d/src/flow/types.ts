@@ -115,7 +115,7 @@ export type FlowEvent =
   | { type: 'launch'; world: WorldId; lives: number }
   | { type: 'song'; world: WorldId | null }
   | { type: 'voice'; voice: VoiceId }
-  /** Cale a voz que estiver tocando: a pessoa seguiu em frente. */
+  /** Cale a voz que estiver tocando: o que ela dizia ficou para trás. */
   | { type: 'hush' }
   | { type: 'control'; control: Control }
   | { type: 'sound' }

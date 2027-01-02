@@ -233,7 +233,7 @@ describe('o som inteiro', () => {
     deck: Tape;
     tape: Tape;
     samples: Map<string, unknown>;
-    graph: { ctx: Context; music: Node; out: Node; levels: Record<Channel, Node> };
+    graph: { ctx: Context; music: Node; voice: Node; out: Node; levels: Record<Channel, Node> };
   }
   const open = () => {
     const sound = new Sound(FLAT);
@@ -299,21 +299,15 @@ describe('o som inteiro', () => {
     expect(inside.deck.paused).toBe(false);
   });
 
-  test('no fim da faixa vem a que o Player pedir; sem pedido, a mesma', async () => {
+  test('no fim da faixa, a mesma recomeça', async () => {
     const { sound, inside } = open();
-    const end = async () => {
-      inside.deck.paused = true;
-      inside.deck.onended!();
-      await pass(0.2);
-    };
     sound.unlock();
     sound.song('terra', true);
     await pass(0.1);
-    await end();
+    inside.deck.paused = true;
+    inside.deck.onended!();
+    await pass(0.2);
     expect([inside.deck.src.split('/').pop(), inside.deck.paused]).toEqual(['cosmic-dreams.mp3', false]);
-    sound.onSongEnd = () => sound.song('mercurio', true);
-    await end();
-    expect([inside.deck.src.split('/').pop(), inside.deck.paused]).toEqual(['adorable-walk.mp3', false]);
   });
 
   test('a fala abaixa a música e resolve ao ser calada, trocada ou emudecida', async () => {
@@ -342,6 +336,45 @@ describe('o som inteiro', () => {
     sound.toggle();
     await pass(0.1);
     expect([inside.graph.ctx.state, inside.deck.paused, level(inside)]).toEqual(['running', false, 1]);
+  });
+
+  test('quem pula a viagem leva a voz para o voo: ela baixa, a música desce menos, e as duas se acertam no fim', async () => {
+    const { sound, inside } = open();
+    const voice = () => inside.graph.voice.gain.value / VOLUME.voice;
+    sound.unlock();
+    sound.song('lua', true);
+    await pass(0.1);
+    const line = watch(sound.voice('bem-vindo-lua'));
+    await pass(0.1);
+    expect(voice()).toBeCloseTo(1);
+    sound.start();
+    sound.swell();
+    await pass(0.1);
+    expect([line.done, inside.tape.paused]).toEqual([false, false]);
+    expect([voice(), level(inside)]).toEqual([0.5, 0.5]);
+    inside.tape.onended!();
+    await pass(0.1);
+    expect([line.whole, level(inside)]).toEqual([true, 1]);
+    // A fala seguinte volta à frente.
+    void sound.voice('nova-1');
+    await pass(0.1);
+    expect([voice(), level(inside)]).toEqual([1, expect.closeTo(0.18)]);
+  });
+
+  test('com as boas-vindas ainda no voo, mexer no volume das vozes toca a amostra, no volume de verdade', async () => {
+    const { sound, inside } = open();
+    sound.unlock();
+    void sound.voice('bem-vindo-lua');
+    await pass(0.1);
+    sound.start();
+    sound.adjust({ ...FLAT, vozes: 0.6 }, 'vozes');
+    await pass(0.1);
+    expect([inside.tape.src.split('/').pop(), inside.graph.voice.gain.value]).toEqual(['nova-9.mp3', VOLUME.voice]);
+    // Os passos seguintes não a recomeçam.
+    inside.tape.currentTime = 1;
+    sound.adjust({ ...FLAT, vozes: 0.5 }, 'vozes');
+    await pass(0.1);
+    expect(inside.tape.currentTime).toBe(1);
   });
 
   test('cada volume da pausa muda só o que é dele, e vale desde o começo', async () => {

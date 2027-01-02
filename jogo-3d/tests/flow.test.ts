@@ -206,14 +206,6 @@ class Game {
     return this;
   }
 
-  /** A faixa do player toca até o fim. */
-  trackEnds(): this {
-    this.song = null;
-    this.flow.played();
-    this.settle();
-    return this;
-  }
-
   /** O que foi pedido desde a última vez. */
   news(): FlowEvent[] {
     return this.log.splice(0);
@@ -380,7 +372,8 @@ describe('a viagem completa', () => {
           const news = game.news();
           // As vidas seguem com a pessoa de um mundo para o outro.
           expect(launches(news)).toEqual([[world.id, lives]]);
-          expect(news.some((e) => e.type === 'hush')).toBe(!patient);
+          // Nem quem pula a viagem cala a voz das boas-vindas.
+          expect(news.some((e) => e.type === 'hush')).toBe(false);
           expect(game.song).toBe(world.id);
           expect(game.state.nova!.text).toBe(TALK.gravity(world).text);
           expect(game.state.save.furthest).toBe(world.id);
@@ -626,7 +619,7 @@ describe('viagem', () => {
     expect(game.on('travel').ready).toBe(false);
   });
 
-  test('a pessoa pode seguir depois de 1 segundo, se o mundo já está pronto', () => {
+  test('a pessoa pode seguir depois de 1 segundo, se o mundo já está pronto, e a voz termina no voo', () => {
     save({});
     const game = new Game();
     game.send('confirm').wait(1).pick('play');
@@ -634,7 +627,7 @@ describe('viagem', () => {
     game.wait(0.2);
     game.news();
     game.send('confirm').on('flight');
-    expect(game.news().map((e) => e.type)).toEqual(['hush', 'launch']);
+    expect(game.news().map((e) => e.type)).toEqual(['launch']);
 
     const slow = new Game({ load: 5 });
     slow.send('confirm').pick('play').wait(2).send('confirm');
@@ -644,11 +637,37 @@ describe('viagem', () => {
     slow.wait(0.3).on('flight');
   });
 
+  test('voltar leva ao menu e cala a voz; no Fácil, a missão continua do mundo para onde a nave ia', () => {
+    save({ last: 'marte', furthest: 'marte' });
+    const game = new Game();
+    game.play().toGoal().waitFor('travel');
+    game.wait(1.1).news();
+    game.send('back').on('menu');
+    expect(game.news()).toEqual([{ type: 'hush' }, { type: 'song', world: 'jupiter' }]);
+    expect([game.options[0].label, game.song]).toEqual(['Continuar em Júpiter', 'jupiter']);
+    game.play().on('flight');
+    expect(game.run.world).toBe('jupiter');
+    // Da pausa também, e na última batida.
+    game.news();
+    game.send('back').pick('menu').on('menu');
+    expect(game.news().map((e) => e.type)).toEqual(['hush']);
+    game.play().die();
+    expect(game.news().map((e) => e.type)).toContain('hush');
+  });
+
+  test('na volta curta depois do fim de jogo, desistir vale desde o começo; seguir, não', () => {
+    save({});
+    const game = new Game();
+    game.play().die();
+    game.wait(2).send('confirm', 'confirm');
+    expect(game.on('travel').again).toBe(true);
+    game.send('back').on('menu');
+  });
+
   test('se o mundo não chega, dá para voltar ao menu e pedir de novo', () => {
     save({});
     const game = new Game({ load: Infinity });
-    game.send('confirm').pick('play').wait(2).send('back').on('travel');
-    game.wait(30).on('travel');
+    game.send('confirm').pick('play').wait(30).on('travel');
     game.news();
     game.send('back').on('menu');
     expect(game.news()).toEqual([{ type: 'hush' }, { type: 'preload', world: 'terra' }]);
@@ -1034,30 +1053,12 @@ describe('player de música', () => {
     expect(game.song).toBeNull();
   });
 
-  test('no fim da faixa vem a seguinte, e a única toca de novo', () => {
-    const game = player('mercurio');
-    expect(game.trackEnds().on('music').playing).toBeNull();
-    game.send('confirm');
-    for (const world of ['mercurio', 'terra', 'mercurio'] as const) {
-      expect(game.trackEnds().on('music').playing).toBe(world);
-      expect(game.song).toBe(world);
-    }
-
-    const alone = player('terra');
-    alone.send('confirm').news();
-    expect(alone.trackEnds().news()).toEqual([{ type: 'song', world: 'terra' }]);
-  });
-
   test('ao sair, fica a faixa que tocava; em silêncio, volta a música do menu', () => {
     const game = player('venus');
     game.send({ type: 'choose', index: 2 }, 'back').on('menu');
     expect(game.song).toBe('venus');
     game.pick('music').send('back').on('menu');
     expect(game.song).toBe('terra');
-    // Fora do player, o fim de uma faixa não muda nada.
-    game.news();
-    game.flow.played();
-    expect(game.wait(1).news()).toEqual([]);
   });
 });
 
@@ -1165,7 +1166,6 @@ describe('qualquer coisa em qualquer ordem', () => {
           else game.send(action(random));
         } else if (dice < 0.96) game.wait(random() ** 3 * 2);
         else if (dice < 0.985) game.sim(event(random));
-        else if (dice < 0.99) game.state.screen.id === 'music' ? game.trackEnds() : game.flow.played();
         else if (dice < 0.995) game.flow.spoken();
         else if (random() < 0.3) game.reload();
         else game.flow.tick(random() * 100);
