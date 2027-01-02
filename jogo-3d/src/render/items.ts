@@ -1,4 +1,4 @@
-import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, Object3D, Vector3, type BufferGeometry, type ShaderMaterial } from 'three';
+import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, Object3D, Vector3, type BufferGeometry, type ShaderMaterial } from 'three';
 import type { Item } from '../sim/types';
 import { Assets } from '../worlds/kit/assets';
 import type { Look } from '../worlds/types';
@@ -8,17 +8,18 @@ import { carve, crystal, heart } from './gems';
 import { glassMaterial } from './glass';
 import { mirror, setMirror } from './mirror';
 import { Shards } from './shards';
-import type { Ship } from './ship';
+import { SWEEP, type Ship } from './ship';
 import { starGeometry, starMaterial } from './star';
 import type { Frame, Part, Tier } from './types';
 
 const { smoothstep } = MathUtils;
 type Kind = Item['kind'];
+const KINDS: readonly Kind[] = ['vida', 'arma', 'dados'];
 
 /** Peças do mesmo tipo à vista ao mesmo tempo: a simulação põe uma a cada 40 m ou mais, e elas nascem a 200 m. */
 const CROWD = 6;
-/** Segundos em que a peça pega é puxada até a nave e vira luz, e em que o anel dela se abre. */
-const [PULL, RING] = [0.17, 0.36];
+/** Segundos em que a peça pega é puxada até a nave e vira luz, e em que as do caminho somem depois da meta. */
+const [PULL, LEAVE] = [0.17, 0.4];
 /** Para onde ela vai: a espinha da nave, logo atrás da cabine. */
 const SPINE = new Vector3(0, 0, -0.3);
 
@@ -32,6 +33,8 @@ export class Items implements Part {
   /** Peças a caminho da nave, com o lugar delas contado do centro dela. Duas bastam: as peças ficam longe umas das outras. */
   private readonly pulled = [0, 1].map(() => ({ kind: 'dados' as Kind, id: 0, from: new Vector3(), age: 9 }));
   private readonly pose = new Object3D();
+  /** Segundos que as peças do caminho ainda têm: só contam depois da meta. */
+  private left = Infinity;
   /**
    * Até o primeiro quadro do voo, em que tudo é desenhado uma vez, sem tamanho: a placa de vídeo se prepara ali, atrás da
    * cortina. Sem isso a primeira peça travaria a tela.
@@ -42,11 +45,11 @@ export class Items implements Part {
     this.shards = new Shards([14, 24, 36][tier]);
     const [green, blue] = [heart(), crystal()];
     this.pieces = {
-      vida: pieces(carve(green), glassMaterial(tier, { gem: green, drink: new Color(7, 1.1, 5.5), core: new Color(0.008, 0.05, 0.008), wire: new Color(0.15, 0.4, 0.15), asks: false })),
+      vida: pieces(carve(green), glassMaterial(tier, { gem: green, drink: new Color(5.5, 0.85, 2.9), milk: new Color(0.003, 0.03, 0.01), asks: false })),
       arma: pieces(starGeometry(tier), starMaterial()),
-      dados: pieces(carve(blue), glassMaterial(tier, { gem: blue, drink: new Color(7, 0.7, 0.25), core: new Color(0.001, 0.028, 0.055), wire: new Color(0.35, 0.65, 0.8), asks: true })),
+      dados: pieces(carve(blue), glassMaterial(tier, { gem: blue, drink: new Color(4.6, 0.9, 0.2), milk: new Color(0.002, 0.03, 0.06), asks: true })),
     };
-    this.root.add(...Object.values(this.pieces), this.auras, this.shards);
+    this.root.add(...KINDS.map((kind) => this.pieces[kind]), this.auras, this.shards);
   }
 
   async load(): Promise<void> {
@@ -69,39 +72,52 @@ export class Items implements Part {
     this.ship.sweep(TINT[kind]);
   }
 
+  /** A nave passou da meta e não pega mais nada: as peças do caminho encolhem e somem, e nenhuma outra aparece até o recomeço. */
+  leave(): void {
+    this.left = LEAVE;
+  }
+
   reset(): void {
+    this.left = Infinity;
     for (const p of this.pulled) p.age = 9;
     this.shards.wipe();
   }
 
   update(f: Frame): void {
-    for (const mesh of Object.values(this.pieces)) mesh.count = 0;
-    this.auras.begin();
+    const { pose, auras } = this;
+    for (const kind of KINDS) this.pieces[kind].count = 0;
+    auras.begin();
     if (this.fresh)
-      for (const kind of Object.keys(this.pieces) as Kind[]) {
+      for (const kind of KINDS) {
         this.draw(kind, 0, 0, 0, 0);
-        this.auras.put(kind, 0, 0, 0, 0, 1, 0);
+        auras.put(kind, pose.matrix, 0, 0);
       }
+    this.left = Math.max(0, this.left - f.dt);
     for (const item of f.items) if (!item.taken) this.place(item, f);
     for (const p of this.pulled) {
       p.age += f.dt;
       if (p.age < PULL) {
         const t = p.age / PULL;
         const k = t * (0.6 + 0.4 * t);
-        this.pose.position.lerpVectors(p.from, SPINE, k).add(f.ship);
+        pose.position.lerpVectors(p.from, SPINE, k).add(f.ship);
         this.draw(p.kind, p.id, f.time, 1 - 0.8 * k * k, k);
       }
-      if (p.age < RING) {
-        const t = p.age / RING;
-        this.auras.put(p.kind, f.ship.x, f.ship.y, f.ship.z, 1, (1 - t) * (1 - t) * Math.min(1, t * 8), 1 + 4 * t * (2 - t));
+      if (p.age < SWEEP) {
+        // Junto com o clarão que corre pela fuselagem, um anel passa por ela do bico à cauda.
+        const t = p.age / SWEEP;
+        pose.position.set(0, 0, 4.4 * t - 2.4).add(f.ship);
+        pose.rotation.set(0, 0, 0);
+        pose.scale.setScalar(1);
+        pose.updateMatrix();
+        auras.put(p.kind, pose.matrix, Math.min(1, t * 8, (1 - t) * 3), 0.45 + 0.75 * t);
       }
     }
-    for (const mesh of Object.values(this.pieces)) {
+    for (const kind of KINDS) {
+      const mesh = this.pieces[kind];
       mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.geometry.attributes.aGlow.needsUpdate = true;
+      mesh.instanceMatrix.needsUpdate = mesh.geometry.attributes.aGlow.needsUpdate = true;
     }
-    this.auras.end();
+    auras.end();
     this.shards.update(f.time, f.ship);
     this.shards.visible ||= this.fresh;
     this.fresh = false;
@@ -111,13 +127,14 @@ export class Items implements Part {
     const ahead = f.ship.z + z;
     const far = f.camera.position.z + z;
     // De longe a peça é desenhada maior, para a forma não virar um ponto; chega ao tamanho certo bem antes da nave.
-    // A que ficou para trás encolhe antes de bater na lente.
-    const size = Math.max(1, ahead / 14) ** 0.45 * smoothstep(200 - ahead, 0, 24) * smoothstep(far, 2.5, 6.5);
+    // A que passou sem ser pega some ao lado da nave, antes de crescer na frente da câmera e tapar o próximo vão.
+    const size = Math.sqrt(Math.max(1, ahead / 14)) * smoothstep(200 - ahead, 0, 24) * smoothstep(ahead, -4, 0) * smoothstep(this.left, 0, LEAVE);
     if (size < 0.01) return;
     this.pose.position.set(0, y + 0.12 * Math.sin((f.time + id * 2.3) * 1.7) - bendDrop(far), -z);
     this.draw(kind, id, f.time, size, 0);
-    // A auréola some de perto, quando a peça já fala por si.
-    this.auras.put(kind, 0, this.pose.position.y, -z - 0.45 * size, size, smoothstep(far, 22, 60), 0);
+    // A contraluz some de perto, quando a peça já fala por si.
+    const halo = smoothstep(far, 15, 34);
+    if (halo) this.auras.put(kind, this.pose.matrix, halo, 0);
   }
 
   /** Uma peça no lugar em que `pose` está; `glow` é quanto dela já virou luz. */
@@ -126,9 +143,8 @@ export class Items implements Part {
     if (mesh.count === CROWD) return;
     const { pose } = this;
     const t = time + id * 2.3;
-    // O coração e a estrela demoram de frente e passam depressa de lado: a silhueta quase nunca some.
-    const turn = t * 1.25;
-    pose.rotation.set(0.07 * Math.sin(t * 1.1), (kind === 'dados' ? t * 0.8 : turn - 0.36 * Math.sin(2 * turn)) + 5 * glow * glow, 0.06 * Math.sin(t * 1.4));
+    // As pedras balançam de frente, para o contorno nunca sumir; a estrela roda em volta do próprio miolo.
+    pose.rotation.set(0.09 * Math.sin(t * 0.9), (kind === 'dados' ? 0.55 : 0.7) * Math.sin(t * 1.3) + 5 * glow * glow, kind === 'arma' ? t * 0.9 : 0.06 * Math.sin(t * 1.4));
     pose.scale.setScalar(size);
     pose.updateMatrix();
     (mesh.geometry.attributes.aGlow as InstancedBufferAttribute).setX(mesh.count, glow);
@@ -141,6 +157,5 @@ function pieces(geometry: BufferGeometry, material: ShaderMaterial): InstancedMe
   geometry.setAttribute('aGlow', new InstancedBufferAttribute(new Float32Array(CROWD), 1).setUsage(DynamicDrawUsage));
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.frustumCulled = false;
-  for (let i = 0; i < CROWD; i++) mesh.setMatrixAt(i, new Matrix4());
   return mesh;
 }

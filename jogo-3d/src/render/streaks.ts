@@ -1,16 +1,5 @@
-import {
-  CustomBlending,
-  DynamicDrawUsage,
-  InstancedBufferGeometry,
-  InstancedInterleavedBuffer,
-  InterleavedBufferAttribute,
-  Mesh,
-  OneFactor,
-  OneMinusSrcAlphaFactor,
-  PlaneGeometry,
-  ShaderMaterial,
-  Vector2,
-} from 'three';
+import { DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
+import { GLOW, GLOW_OUT } from './glow';
 
 /**
  * Risco de luz: dardo de plasma, faísca, clarão ou lâmpada. Números de cada um: posição e nascimento; velocidade e duração;
@@ -24,7 +13,7 @@ const FALL = 7;
 
 /**
  * Tudo o que brilha nos tiros, em uma chamada só. Cada risco é um quadrado esticado entre a cabeça e a cauda, virado
- * para a câmera. Cobre e soma ao mesmo tempo: o miolo é luz, e a beirada âmbar tapa o céu claro, que engoliria só luz somada.
+ * para a câmera. Cobre e soma ao mesmo tempo: o miolo é luz, e a beirada em brasa tapa o céu claro, que engoliria só luz somada.
  * As primeiras vagas são reescritas a cada quadro, para o que o jogo move; as outras são uma fila circular, escrita só no
  * nascimento: a placa de vídeo calcula o voo.
  */
@@ -44,18 +33,7 @@ export class Streaks extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     const data = new InstancedInterleavedBuffer(new Float32Array((moving + pool) * STRIDE), STRIDE);
     data.setUsage(DynamicDrawUsage);
     for (const [i, name] of ['aBorn', 'aFly', 'aLook'].entries()) geometry.setAttribute(name, new InterleavedBufferAttribute(data, 4, i * 4));
-    super(
-      geometry,
-      new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: CustomBlending,
-        blendSrc: OneFactor,
-        blendDst: OneMinusSrcAlphaFactor,
-        vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
-      }),
-    );
+    super(geometry, new ShaderMaterial({ ...GLOW, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
     this.data = data;
     Object.assign(this.material.uniforms, { uTime: this.uTime, uView: this.uView });
     this.frustumCulled = false;
@@ -149,48 +127,40 @@ uniform float uTime;
 varying vec2 vP;
 flat varying vec4 vSize;
 flat varying vec3 vKind;
-const vec3 WHITE = vec3(1.0, 0.93, 0.78), GOLD = vec3(1.0, 0.46, 0.04), AMBER = vec3(0.6, 0.14, 0.005);
-// Com a lente, a soma acontece antes da curva de cor e precisa de mais luz para se ver igual.
-#ifdef TONE_MAPPING
-  const float GLOW = 0.6;
-#else
-  const float GLOW = 2.0;
-#endif
+const vec3 WHITE = vec3(1.0, 0.93, 0.78), GOLD = vec3(1.0, 0.46, 0.04), EMBER = vec3(0.8, 0.13, 0.005);
 
 void main() {
   float age = vKind.y, far = clamp(vP.x / max(vSize.x, 1e-4), 0.0, 1.0);
-  // Distância ao fio do meio, contada em raios.
-  float r = length(vP - vec2(far * vSize.x, 0.0)) / mix(vSize.y, vSize.z, far);
+  // Distância ao fio do meio, contada em raios. A cabeça do dardo é afilada.
+  float r = length((vP - vec2(far * vSize.x, 0.0)) * vec2(vKind.x < 0.5 && vP.x < 0.0 ? 0.6 : 1.0, 1.0)) / mix(vSize.y, vSize.z, far);
   vec3 light = vec3(0.0);
   float cover = 0.0;
   if (vKind.x < 0.5) {
-    // Dardo: miolo branco, corpo dourado, e uma beirada âmbar que o recorta do céu claro.
+    // Dardo: miolo branco, corpo dourado, e uma beirada em brasa que o recorta do céu claro.
     float left = 1.0 - far, boil = 0.9 + 0.1 * sin(vP.x * 9.0 + uTime * 60.0);
-    float core = exp(-r * r * 9.0) * left * left, body = smoothstep(1.7, 0.5, r) * sqrt(left);
-    light = (WHITE * 7.0 * core + mix(AMBER, GOLD, body) * body) * boil + GOLD * GLOW * 0.25 * exp(-r * 1.7) * left;
-    cover = smoothstep(1.9, 1.0, r) * sqrt(left) * 0.95;
+    float core = exp(-r * r * 9.0) * left * left, body = smoothstep(1.6, 0.4, r) * sqrt(left);
+    light = (WHITE * 7.0 * core + mix(EMBER, GOLD, body) * body) * boil + GOLD * 0.35 * exp(-r * 1.7) * left;
+    cover = smoothstep(1.7, 1.0, r) * sqrt(left) * 0.95;
   } else if (vKind.x < 1.5) {
-    // Faísca: nasce branca, esfria para o dourado e para o vermelho. Com mais luz que isto, a lente a deixa cor de limão.
+    // Faísca: nasce branca, esfria para o dourado e para o vermelho.
     float heat = 1.0 - age, body = exp(-r * r * 1.6) * (1.0 - far * 0.85);
-    vec3 hot = mix(AMBER * 2.0, mix(vec3(2.6, 1.0, 0.08), WHITE * 4.0, pow(heat, 6.0)), smoothstep(0.0, 0.6, heat));
-    light = hot * body * smoothstep(0.0, 0.2, heat) * min(GLOW, 0.8);
+    vec3 hot = mix(EMBER * 2.0, mix(vec3(2.6, 1.0, 0.08), WHITE * 4.0, pow(heat, 6.0)), smoothstep(0.0, 0.6, heat));
+    light = hot * body * smoothstep(0.0, 0.2, heat) * 0.8;
     cover = smoothstep(1.5, 0.8, r) * smoothstep(0.0, 0.3, heat) * (1.0 - far) * 0.7;
   } else if (vKind.x < 2.5) {
-    // Clarão: um miolo que murcha e pontas de tamanhos sorteados, que somem em poucos centésimos.
-    float k = atan(vP.y, vP.x) * 2.387 + vKind.z * 15.0, id = mod(floor(k), 15.0);
-    float luck = fract(sin(id * 12.99 + vKind.z * 78.2) * 43758.5), side = abs(fract(k) - 0.5) * 2.0;
-    float fade = (1.0 - age) * (1.0 - age);
-    float spike = pow(1.0 - side, 2.0 + 4.0 * r) * exp(-r * (5.5 - 3.6 * luck)) * 4.0;
-    float glow = exp(-r * r * (7.0 + 20.0 * age)) * 7.0 + spike, halo = exp(-r * r * 1.5);
-    light = (WHITE * glow + GOLD * halo * 0.9) * fade * smoothstep(3.0, 1.6, r) * GLOW;
-    // O halo dourado também tapa: só somado, ele fica verde em cima do mar de Urano.
-    cover = min(0.9, glow * 0.4 + halo * 0.95) * fade;
+    // Clarão: gás aceso, de contorno irregular, que incha e esfria.
+    float turn = atan(vP.y, vP.x), luck = vKind.z * 50.0;
+    float rough = 0.5 * sin(turn * 3.0 + luck) + 0.3 * sin(turn * 7.0 - luck * 3.1) + 0.2 * sin(turn * 13.0 + luck * 5.3);
+    r *= 1.0 + 0.2 * rough * smoothstep(0.0, 1.0, r);
+    float core = exp(-r * r * (7.0 + 20.0 * age)), body = exp(-r * r * 2.4), fade = (1.0 - age) * (1.0 - age);
+    light = (WHITE * core * 8.0 + mix(EMBER * 2.0, GOLD * 1.8, body) * body) * fade;
+    cover = min(core + body, 0.95) * fade;
   } else {
     // Lâmpada: a luz da arma ligada, no bico.
-    light = vec3(1.0, 0.035, 0.07) * (exp(-r * 2.4) * 0.7 + exp(-r * r * 30.0) * 3.0) * vKind.z * smoothstep(3.0, 1.5, r) * GLOW;
+    light = vec3(1.0, 0.035, 0.07) * (exp(-r * 2.4) * 0.7 + exp(-r * r * 30.0) * 3.0) * vKind.z * smoothstep(3.0, 1.5, r);
     cover = exp(-r * r * 3.0) * 0.25 * vKind.z;
   }
-  gl_FragColor = vec4(light, cover) * vSize.w;
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  light *= vSize.w;
+  cover *= vSize.w;
+  ${GLOW_OUT}
 }`;

@@ -167,6 +167,9 @@ export class Flight {
       case 'gate':
         sound.gate(event.score);
         break;
+      case 'goal':
+        items.leave();
+        break;
       case 'near':
         world.graze(ship.root.position, event.side);
         rig.shake(0.3);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { Matrix4, Vector3, type BufferGeometry, type InstancedMesh } from 'three';
 import { BEND, bendDrop } from '../src/render/bend';
-import { carve, crystal, CUTS, heart } from '../src/render/gems';
+import { carve, crystal, heart } from '../src/render/gems';
 import { Items } from '../src/render/items';
 import { Shield } from '../src/render/shield';
 import type { Ship } from '../src/render/ship';
@@ -76,10 +76,6 @@ describe('formas', () => {
       expect(size.y).toBeLessThan(1.3);
     });
 
-  test('as facetas cabem na lista do shader', () => {
-    for (const gem of [heart(), crystal()]) expect(gem.cuts.length).toBeLessThanOrEqual(CUTS);
-  });
-
   test('os contornos são diferentes sem ajuda da cor', () => {
     const maps = KINDS.map((k) => silhouette(SHAPES[k]));
     for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) {
@@ -122,6 +118,16 @@ describe('colecionáveis', () => {
     }
   });
 
+  test('a peça que passou sem ser pega some antes de chegar à câmera', () => {
+    const items = started(new Items(1, fakeShip().ship));
+    const shown = (ahead: number) => {
+      items.update(frame({ items: [item('vida', ahead)] }));
+      return meshOf(items, 'vida').count;
+    };
+    expect(shown(0)).toBe(1);
+    expect(shown(-4)).toBe(0);
+  });
+
   test('pegar acende a nave, puxa a peça e acaba antes de meio segundo', () => {
     const { ship, calls } = fakeShip();
     const items = started(new Items(1, ship));
@@ -135,6 +141,26 @@ describe('colecionáveis', () => {
     expect(meshOf(items, 'dados').visible).toBe(true);
     for (let i = 1; i < 30; i++) items.update(frame({ items: [got], time: 1 + i / 60 }));
     expect(items.root.children.some((c) => c.visible)).toBe(false);
+  });
+
+  test('depois da meta as peças somem em menos de meio segundo, e só voltam no recomeço', () => {
+    const items = started(new Items(1, fakeShip().ship));
+    const size = () => {
+      items.update(frame({ items: [item('arma', 30), item('vida', 60)] }));
+      const at = new Matrix4();
+      meshOf(items, 'arma').getMatrixAt(0, at);
+      return meshOf(items, 'arma').visible ? at.getMaxScaleOnAxis() : 0;
+    };
+    const whole = size();
+    items.leave();
+    const seen = Array.from({ length: 30 }, size);
+    for (const [i, s] of seen.entries()) expect(s).toBeLessThanOrEqual(seen[i - 1] ?? whole);
+    expect(seen[11]).toBeWithin(whole * 0.1, whole * 0.9);
+    expect(seen[29]).toBe(0);
+    // Nem o halo de longe fica para trás.
+    expect(items.root.children.some((c) => c.visible)).toBe(false);
+    items.reset();
+    expect(size()).toBeCloseTo(whole, 5);
   });
 
   test('recomeçar apaga o que estava a caminho da nave', () => {

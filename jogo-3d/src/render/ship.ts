@@ -44,7 +44,7 @@ const SHADE_SIZE = [512, 512, 1024];
 /** Ponta do bico, de onde saem os tiros, em metros no espaço da nave. */
 const NOSE = new Vector3(0, -0.345, -2.1);
 /** Segundos que o clarão de uma peça leva do bico à cauda. */
-const SWEEP = 0.34;
+export const SWEEP = 0.34;
 
 export const modelUrl = (name: string, tier: Tier) => `${import.meta.env.BASE_URL}models/${name}${['-leve', '-media', ''][tier]}.glb`;
 
@@ -356,7 +356,7 @@ const GLOW = /* glsl */ `
   vec3 up = transformNormalByInverseViewMatrix(normal, viewMatrix);
   if (uGun.x > 0.0) {
     float back = smoothstep(0.2, 0.7, up.y) * step(-0.36, vShip.y);
-    float doors = back * (seam(vec2(0.1545, -0.495), vec2(0.0525, 0.064)) + seam(vec2(0.254, -0.791), vec2(0.025, 0.044)) + seam(vec2(0.3725, -0.668), vec2(0.0525, 0.0455)))
+    float doors = back * (seam(vec2(0.1545, -0.495), vec2(0.0525, 0.064)) + seam(vec2(0.254, -0.791), vec2(0.025, 0.044)))
       + smoothstep(0.2, 0.7, -up.y) * seam(vec2(0.0825, 0.05), vec2(0.0825, 0.39));
     totalEmissiveRadiance += vec3(1.9, 0.05, 0.10) * uGun.x * doors;
   }

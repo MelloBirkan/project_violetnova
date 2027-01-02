@@ -1,4 +1,4 @@
-import { CustomBlending, DstColorFactor, DynamicDrawUsage, GreaterDepth, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, PlaneGeometry, ShaderMaterial } from 'three';
+import { CustomBlending, DoubleSide, DstColorFactor, DynamicDrawUsage, GreaterDepth, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, PlaneGeometry, ShaderMaterial } from 'three';
 import { CFG } from '../config';
 
 /** Distância, em metros, em que a luz cai à metade. */
@@ -28,7 +28,7 @@ export class Spill extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
         transparent: true,
         depthWrite: false,
         depthFunc: GreaterDepth,
-        side: 2,
+        side: DoubleSide,
         blending: CustomBlending,
         blendSrc: DstColorFactor,
         blendDst: OneFactor,

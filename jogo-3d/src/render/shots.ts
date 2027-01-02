@@ -28,8 +28,9 @@ export class Shots implements Part {
   private readonly struck = new Vector3();
   private struckFor = 9;
   private firedFor = 9;
-  /** Força do último clarão no bico, de 0 a 1. */
+  /** Força e forma do último clarão no bico, de 0 a 1. */
   private flare = 1;
+  private flash = 0;
   private speed = 0;
   /** Onde a câmera está, em z. */
   private eye = 0;
@@ -49,6 +50,7 @@ export class Shots implements Part {
    */
   fire(_shot: Shot): void {
     this.flare = MathUtils.clamp(this.firedFor / 0.4, 0.35, 1);
+    this.flash = Math.random();
     this.firedFor = 0;
     this.ship.recoil(this.flare);
   }
@@ -61,7 +63,7 @@ export class Shots implements Part {
     const y = at.y - bendDrop(this.eye - z);
     this.struck.set(at.x, y, z);
     this.struckFor = 0;
-    streaks.spawn(Shape.Flash, at.x, y, z, 0, 0, 0, IMPACT, 2.1, 0);
+    streaks.spawn(Shape.Flash, at.x, y, z, 0, 0, 0, IMPACT, 1.5, 0);
     for (let i = 1; i < this.sparks; i++) {
       // Leque em volta do tiro. Uma em cada três segue com ele, pelo buraco que abriu; as outras ricocheteiam para o lado da nave.
       const a = Math.random() * 2 * Math.PI;
@@ -94,7 +96,7 @@ export class Shots implements Part {
     if (ship.armed > 0) streaks.move(Shape.Lamp, nose.x, nose.y + 0.1, nose.z, 0, 0, 0, 0.26, 0, ship.armed);
     if (this.firedFor < MUZZLE) {
       const left = 1 - this.firedFor / MUZZLE;
-      streaks.move(Shape.Flash, nose.x, nose.y + 0.05, nose.z - 0.35, 0, 0, -9, (0.5 + 0.35 * left) * this.flare, 0.02, this.firedFor * 7);
+      streaks.move(Shape.Flash, nose.x, nose.y + 0.05, nose.z - 0.35, 0, 0, -9, (0.24 + 0.16 * left) * this.flare, 0.02, this.flash);
       spill.floor(nose.y, nose.z - 1, 0, 3 * left * this.flare);
     }
 
@@ -114,9 +116,12 @@ export class Shots implements Part {
       streaks.move(Shape.Dart, 0, y, z, 0, (-gap / 7) * PACE, -PACE, radius, trail / PACE, (shot.id * 0.618) % 1);
       if (ahead > 90) continue;
       spill.floor(y + drop, z, trail, 2.2);
-      // Com a formação já em cima da nave, a luz nela cobriria meia tela.
-      const gate = f.gates.find((g) => g.z + FACE > shot.z - trail);
-      if (gate) spill.rock(y, z, trail, FACE - gate.z, 3.2 * MathUtils.smoothstep(nose.z + gate.z - FACE, 4, 20));
+      for (const gate of f.gates) {
+        if (gate.z + FACE <= shot.z - trail) continue;
+        // Com a formação já em cima da nave, a luz nela cobriria meia tela.
+        spill.rock(y, z, trail, FACE - gate.z, 3.2 * MathUtils.smoothstep(nose.z + gate.z - FACE, 4, 20));
+        break;
+      }
     }
     if (this.struckFor < IMPACT * 1.5) {
       const left = (1 - this.struckFor / (IMPACT * 1.5)) ** 2;

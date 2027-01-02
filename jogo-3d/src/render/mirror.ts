@@ -31,10 +31,12 @@ vec3 around(vec3 d, float lod) {
 }
 
 // Duas luzes de estúdio que não existem no mundo: é o recorte delas que dá forma ao vidro e ao aço debaixo de um céu preto.
-vec3 studio(vec3 d) {
-  float top = smoothstep(0.3, 0.2, length(d.xz - vec2(-0.3, 0.35))) * step(0.0, d.y);
-  float strip = smoothstep(0.3, 0.2, abs(d.z + 0.1)) * smoothstep(0.75, 0.6, abs(d.y - 0.1)) * step(0.0, d.x);
-  return vec3(0.9, 0.95, 1.0) * (top * 1.5 + strip * 0.7);
+// soft é a largura da beirada delas, em radianos.
+vec3 studio(vec3 d, float soft) {
+  float wide = 0.05 + soft, dim = 0.3 / (0.3 + soft);
+  float top = smoothstep(wide, -wide, length(d.xz - vec2(-0.6, 0.12)) - 0.22) * step(0.0, d.y);
+  float strip = smoothstep(wide, -wide, abs(d.z + 0.1) - 0.25) * smoothstep(wide, -wide, abs(d.y - 0.1) - 0.68) * step(0.0, d.x);
+  return vec3(0.9, 0.95, 1.0) * (top * 8.0 + strip * 0.7) * dim;
 }
 
 float fresnel(float c) {

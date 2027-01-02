@@ -2,16 +2,13 @@ import { BufferGeometry, Float32BufferAttribute, Vector3, Vector4 } from 'three'
 
 /**
  * Pedra lapidada: cada faceta é um plano (normal para fora em xyz, distância do centro em w), em metros.
- * A pedra se repete espelhada nos eixos marcados em `fold`, e só o pedaço positivo é descrito. A malha e o
- * caminho da luz por dentro dela (em `glass.ts`) saem da mesma lista.
+ * A malha e o caminho da luz por dentro dela (em `glass.ts`) saem da mesma lista.
  */
 export interface Gem {
   readonly cuts: readonly Vector4[];
-  readonly fold: Vector3;
+  /** A lista descreve só a metade da direita; a da esquerda é o espelho dela. */
+  readonly twin: boolean;
 }
-
-/** Até quantas facetas o shader do vidro aceita. */
-export const CUTS = 32;
 
 const DEG = Math.PI / 180;
 
@@ -22,55 +19,54 @@ function cut(turn: number, lean: number, [x, y, z]: readonly number[]): Vector4 
 }
 
 /**
- * Coração de 1,2 m, com o contorno do jogo original: dois círculos e uma ponta. A metade direita é convexa; a outra é o espelho dela.
- * De fora para dentro: cinta, facetas baixas, facetas grandes (entre duas baixas), facetas altas e mesa.
+ * Coração de 1,2 m em lapidação brilhante. A metade direita é convexa; a outra é o espelho dela. Na frente, a mesa e duas
+ * fileiras de facetas; atrás, duas fileiras em leque, que se juntam num ponto e devolvem a luz para quem olha.
  */
 export function heart(): Gem {
-  const [r, cx, cy] = [0.354, 0.25, 0.2];
-  // Ponto do contorno na direção `a`; dos flancos para baixo a reta vai até a ponta.
-  const edge = (a: number, z: number, inset = 0) => [cx + Math.cos(a * DEG) * (r - inset), cy + Math.sin(a * DEG) * (r - inset), z];
-  const around = [-45, -14, 16, 45, 74, 103, 131];
-  const between = [-45, -30, 1, 30.5, 59.5, 88.5, 117];
-  const cuts = [new Vector4(0, 0, 1, 0.215)];
-  for (const a of around) cuts.push(cut(a, 90, edge(a, 0)), cut(a, 52, edge(a, 0.035)), cut(a, 22, edge(a, 0.195, 0.19)));
-  for (const a of between) cuts.push(cut(a, 38, edge(a, 0.1, 0.075)));
-  return { cuts, fold: new Vector3(1, 0, 1) };
-}
-
-/** Cristal de 1,15 m: visto de qualquer lado, o contorno é o hexágono do jogo original, de ponta para cima. */
-export function crystal(): Gem {
-  const r = 0.5;
-  const cuts: Vector4[] = [new Vector4(0, 1, 0, 0.575)];
-  for (let i = 0; i < 6; i++) {
-    const a = (i * 60 + 30) * DEG;
-    const side = (turn: number, lean: number, x: number, y: number) => {
-      const [s, c] = [Math.sin(lean * DEG), Math.cos(lean * DEG)];
-      cuts.push(new Vector4(Math.cos(turn) * s, c, Math.sin(turn) * s, x * s + y * c));
-    };
-    side(a, 90, r, 0);
-    side(a, 33, r, 0.29);
-    // As seis quinas em pé são chanfradas: um fio largo de luz em cada uma.
-    side(a + 30 * DEG, 90, r / Math.cos(30 * DEG) - 0.022, 0);
+  const [r, cx, cy] = [0.33, 0.28, 0.2];
+  const back = [0, 0.02, -0.42];
+  const cuts = [new Vector4(0, 0, 1, 0.125)];
+  // Direção de cada faceta e quanto ela sai do círculo: as duas primeiras fazem o flanco até a ponta.
+  for (const [a, out] of [[-46, 0.02], [-37, 0], [-17, 0], [7, 0], [31, 0], [55, 0], [79, 0], [103, 0], [127, 0], [148, 0]]) {
+    const [x, y] = [cx + Math.cos(a * DEG) * (r + out), cy + Math.sin(a * DEG) * (r + out)];
+    const wide = (x - back[0]) * Math.cos(a * DEG) + (y - back[1]) * Math.sin(a * DEG);
+    const slope = Math.atan2(-back[2], wide) / DEG;
+    cuts.push(cut(a, 34, [x, y, 0]), cut(a, 180 - slope, back));
+    // Entre uma faceta e a seguinte, outra mais em pé, encostada na quina do contorno.
+    const b = a + 11.5;
+    const corner = [cx + Math.cos(b * DEG) * (r + 0.004), cy + Math.sin(b * DEG) * (r + 0.004)];
+    if (a > -46) cuts.push(cut(b, 46, [...corner, 0]), cut(b, 180 - slope - 11, [...corner, 0]));
   }
-  return { cuts, fold: new Vector3(0, 1, 0) };
+  return { cuts, twin: true };
 }
 
-/** Recorta o plano de cada faceta com todos os outros e espelha o pedaço. Só posições: a normal sai dos planos, no shader. */
-export function carve({ cuts, fold }: Gem): BufferGeometry {
-  const pos: number[] = [];
-  const walls = [...cuts];
-  for (const axis of ['x', 'y', 'z'] as const) if (fold[axis]) walls.push(new Vector4(0, 0, 0, 0).setComponent('xyz'.indexOf(axis), -1));
-  const flips = [1, -1].flatMap((x) => [1, -1].flatMap((y) => [1, -1].map((z) => new Vector3(x, y, z)))).filter((s) => (s.x > 0 || fold.x) && (s.y > 0 || fold.y) && (s.z > 0 || fold.z));
+/** Cristal de 1,15 m com o contorno do jogo original, um hexágono de ponta para cima: a mesma lapidação, com a mesa bem larga. */
+export function crystal(): Gem {
+  const r = 0.5, corner = r / Math.cos(30 * DEG) - 0.016;
+  const back = [0, 0, -0.44];
+  const cuts = [new Vector4(0, 0, 1, 0.13)];
+  for (let a = 0; a < 360; a += 60) {
+    const on = (b: number, far: number) => [Math.cos(b * DEG) * far, Math.sin(b * DEG) * far, 0];
+    cuts.push(cut(a, 42, on(a, r)), cut(a, 139, back), cut(a + 30, 36, on(a + 30, corner)), cut(a + 30, 128, on(a + 30, corner)));
+  }
+  return { cuts, twin: false };
+}
+
+/** Recorta o plano de cada faceta com todos os outros e, se for o caso, espelha o pedaço. */
+export function carve({ cuts, twin }: Gem): BufferGeometry {
+  const pos: number[] = [], normal: number[] = [];
+  const walls = twin ? [...cuts, new Vector4(-1, 0, 0, 0)] : cuts;
   for (const own of cuts) {
     const face = polygon(own, walls);
-    for (const s of flips) {
-      const p = face.map((v) => v.clone().multiply(s));
-      // Espelhar um número ímpar de vezes vira a face do avesso.
-      if (s.x * s.y * s.z < 0) p.reverse();
-      for (let i = 2; i < p.length; i++) for (const v of [p[0], p[i - 1], p[i]]) pos.push(v.x, v.y, v.z);
-    }
+    for (const side of twin ? [1, -1] : [1])
+      for (let i = 2; i < face.length; i++)
+        // No espelho, a ordem dos cantos se inverte para a face continuar virada para fora.
+        for (const v of side > 0 ? [face[0], face[i - 1], face[i]] : [face[0], face[i], face[i - 1]]) {
+          pos.push(v.x * side, v.y, v.z);
+          normal.push(own.x * side, own.y, own.z);
+        }
   }
-  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3));
+  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3)).setAttribute('normal', new Float32BufferAttribute(normal, 3));
 }
 
 /** O que sobra do plano `own` depois de cortado pelas outras paredes, em sentido anti-horário visto de fora. */

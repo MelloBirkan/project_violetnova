@@ -1,16 +1,6 @@
-import {
-  CustomBlending,
-  DynamicDrawUsage,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  Mesh,
-  OneFactor,
-  OneMinusSrcAlphaFactor,
-  PlaneGeometry,
-  ShaderMaterial,
-  Vector3,
-} from 'three';
+import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, PlaneGeometry, ShaderMaterial, Vector3, type Matrix4 } from 'three';
 import type { Item } from '../sim/types';
+import { GLOW, GLOW_OUT } from './glow';
 
 /** Cores do jogo original, em luz linear. */
 export const TINT: Record<Item['kind'], Vector3> = {
@@ -21,87 +11,60 @@ export const TINT: Record<Item['kind'], Vector3> = {
 /** Ordem das formas no shader. */
 const SHAPE: Record<Item['kind'], number> = { vida: 0, arma: 1, dados: 2 };
 
-/**
- * Contorno de luz no formato da peça, sempre de frente para a câmera. De longe é a auréola que a separa do céu;
- * na hora de pegar é o anel que abre. Mistura cobrindo e somando: a beirada escurece um pouco o céu claro e a luz
- * aparece no céu preto.
- */
-export class Auras extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
-  private readonly place: InstancedBufferAttribute;
+/** Luz em volta das peças: de longe, uma contraluz no formato e no plano de cada uma; na hora de pegar, um anel que corre pela nave. */
+export class Auras extends InstancedMesh<PlaneGeometry, ShaderMaterial> {
   private readonly look: InstancedBufferAttribute;
-  private readonly tint: InstancedBufferAttribute;
-  private used = 0;
 
   constructor(private readonly capacity: number) {
-    const geometry = new InstancedBufferGeometry();
-    const quad = new PlaneGeometry(2, 2);
-    geometry.index = quad.index;
-    geometry.setAttribute('position', quad.attributes.position);
     super(
-      geometry,
+      new PlaneGeometry(2, 2),
       new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: CustomBlending,
-        blendSrc: OneFactor,
-        blendDst: OneMinusSrcAlphaFactor,
+        ...GLOW,
+        uniforms: { uTint: { value: [TINT.vida, TINT.arma, TINT.dados] } },
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
       }),
+      capacity,
     );
-    const buffer = () => new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
-    geometry.setAttribute('aPlace', (this.place = buffer()));
-    geometry.setAttribute('aLook', (this.look = buffer()));
-    geometry.setAttribute('aTint', (this.tint = buffer()));
+    this.look = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
+    this.geometry.setAttribute('aLook', this.look);
+    this.instanceMatrix.setUsage(DynamicDrawUsage);
     this.frustumCulled = false;
+    // Depois das nuvens do chão e antes do pó solto, que encobre a peça e a luz dela por igual.
+    this.renderOrder = -0.1;
   }
 
   begin(): void {
-    this.used = 0;
+    this.count = 0;
   }
 
-  /** `size` é a escala da peça; `grow`, quantas vezes o anel já é maior que ela, ou 0 para a auréola. */
-  put(kind: Item['kind'], x: number, y: number, z: number, size: number, strength: number, grow: number): void {
-    if (this.used === this.capacity || strength < 0.01) return;
-    const i = this.used++;
-    const c = TINT[kind];
-    this.place.setXYZW(i, x, y, z, size);
-    this.look.setXYZW(i, SHAPE[kind], strength, grow, 0);
-    this.tint.setXYZW(i, c.x, c.y, c.z, 0);
+  /** `at`: lugar, giro e tamanho da peça ou do anel. `ring`: raio do anel, em metros, ou 0 para a contraluz. */
+  put(kind: Item['kind'], at: Matrix4, strength: number, ring: number): void {
+    if (this.count === this.capacity) return;
+    this.look.setXYZ(this.count, SHAPE[kind], strength, ring);
+    this.setMatrixAt(this.count++, at);
   }
 
   end(): void {
-    this.visible = this.used > 0;
-    this.geometry.instanceCount = this.used;
-    for (const a of [this.place, this.look, this.tint]) a.needsUpdate = true;
+    this.visible = this.count > 0;
+    this.instanceMatrix.needsUpdate = this.look.needsUpdate = true;
   }
 }
 
 const VERTEX = /* glsl */ `
-attribute vec4 aPlace, aLook, aTint;
+attribute vec3 aLook;
 varying vec2 vP;
-flat varying vec4 vLook;
-flat varying vec3 vTint;
+flat varying vec3 vLook;
 void main() {
-  float reach = aLook.z > 0.0 ? aLook.z * 0.72 + 0.45 : 1.15;
-  vP = position.xy * reach;
   vLook = aLook;
-  vTint = aTint.rgb;
-  vec4 at = viewMatrix * vec4(aPlace.xyz, 1.0);
-  at.xy += vP * aPlace.w;
-  gl_Position = projectionMatrix * at;
+  vP = position.xy * (aLook.z > 0.0 ? aLook.z + 0.3 : 1.2);
+  gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(vP, 0.0, 1.0);
 }`;
 
 const FRAGMENT = /* glsl */ `
+uniform vec3 uTint[3];
 varying vec2 vP;
-flat varying vec4 vLook;
-flat varying vec3 vTint;
-// Com a lente, a soma acontece antes da curva de cor e precisa de mais luz para se ver igual.
-#ifdef TONE_MAPPING
-  const float GLOW = 1.0;
-#else
-  const float GLOW = 1.8;
-#endif
+flat varying vec3 vLook;
 
 float heart(vec2 p) {
   p = vec2(abs(p.x), p.y + 0.55);
@@ -115,42 +78,38 @@ float star(vec2 p) {
   p -= 2.0 * max(dot(k1, p), 0.0) * k1;
   p -= 2.0 * max(dot(k2, p), 0.0) * k2;
   p.x = abs(p.x);
-  p.y -= 0.64;
-  // Da ponta à reentrância: 0,31 m do centro, a 36 graus.
-  const vec2 edge = vec2(0.1822, -0.3892);
+  p.y -= 0.65;
+  // Da ponta à reentrância: 0,3 m do centro, a 36 graus.
+  const vec2 edge = vec2(0.1763, -0.4073);
   float h = clamp(dot(p, edge) / dot(edge, edge), 0.0, 1.0);
   return length(p - edge * h) * sign(p.y * edge.x - p.x * edge.y);
 }
 float hexagon(vec2 p) {
+  const vec2 k = vec2(0.5, -0.866025);
   p = abs(p);
-  vec2 q = p - vec2(0.52, 0.0);
-  float side = p.y < 0.3 ? q.x : length(vec2(q.x, p.y - 0.3));
-  float roof = dot(p - vec2(0.0, 0.6), vec2(0.5, 0.866));
-  return max(p.x - 0.52, roof) > 0.0 ? max(roof, side * step(0.0, q.x)) : max(p.x - 0.52, roof);
+  p -= 2.0 * min(dot(k, p), 0.0) * k;
+  p -= vec2(0.5, clamp(p.y, -0.2887, 0.2887));
+  return length(p) * sign(p.x);
 }
 
 void main() {
-  float grow = vLook.z > 0.0 ? vLook.z : 1.0;
-  vec2 p = vP / grow;
-  float d = (vLook.x < 0.5 ? heart(p) : vLook.x < 1.5 ? star(p) : hexagon(p)) * grow;
-  // O fio do contorno é claro por igual nas três peças: o carmesim puro tem a luminosidade da relva e da areia, e a
-  // estrela sumiria para quem não distingue o vermelho.
-  float bright = dot(vTint, vec3(0.2126, 0.7152, 0.0722)), white = max(0.7 - bright, 0.0) / (1.0 - bright);
-  float light, cover;
+  vec3 light = uTint[int(vLook.x + 0.5)];
+  float cover;
   if (vLook.z > 0.0) {
-    // Um fio na cor da peça, que tapa o fundo para não mudar de cor com ele, e um rastro curto do lado de dentro.
-    float trail = exp(-abs(d) * (d > 0.0 ? 14.0 : 5.0)) * smoothstep(0.45, 0.2, d);
-    light = (exp(-d * d * 1600.0) + trail * 0.22) * GLOW;
-    cover = max(exp(-d * d * 700.0) * 0.95, trail * 0.35);
-    white *= exp(-d * d * 2600.0);
+    // Duas labaredas giram no anel, quase brancas; o resto dele é só um fio da cor da peça.
+    float d = length(vP) - vLook.z, flare = pow(0.5 + 0.5 * sin(atan(vP.y, vP.x) * 2.0 - vLook.z * 9.0), 3.0);
+    float line = exp(-d * d * 1400.0) * (0.25 + flare), haze = exp(-abs(d) * 11.0) * smoothstep(0.3, 0.1, abs(d)) * (0.3 + flare);
+    light = light * (line + haze * 0.6) + line * flare;
+    cover = min(line + haze * 0.7, 0.9);
   } else {
-    float out_ = max(d, 0.0);
-    light = exp(-out_ * 12.0) * 0.42 * smoothstep(0.4, 0.2, d) * GLOW;
-    cover = exp(-out_ * out_ * 130.0) * 0.45;
-    white *= exp(-d * d * 260.0);
+    float d = vLook.x < 0.5 ? heart(vP) : vLook.x < 1.5 ? star(vP) : hexagon(vP);
+    // Contraluz: um fio de luz rente à peça a recorta de qualquer fundo, mais forte do lado do sol, e se desfaz na cor dela.
+    float away = max(d, 0.0), thin = fwidth(d), sun = 0.7 + 0.3 * dot(normalize(vP), vec2(-0.6, 0.8));
+    float edge = smoothstep(2.6 * thin, 0.6 * thin, d) * sun;
+    cover = max(0.9 * edge, (0.5 * exp(-away * 16.0) + 0.3 * exp(-away * 5.0)) * smoothstep(0.55, 0.0, d));
+    light = mix(light * 0.5, light * 0.45 + 0.45, edge) * cover;
   }
-  white = max(white, min(light * light * 0.03, 0.4));
-  gl_FragColor = vec4(mix(vTint, vec3(1.0), white) * light * vLook.y, cover * vLook.y);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  light *= vLook.y;
+  cover *= vLook.y;
+  ${GLOW_OUT}
 }`;

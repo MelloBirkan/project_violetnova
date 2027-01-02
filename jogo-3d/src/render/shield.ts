@@ -1,13 +1,13 @@
-import { BufferGeometry, CustomBlending, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector4 } from 'three';
+import { BufferGeometry, Mesh, ShaderMaterial, Vector4 } from 'three';
 import { Assets } from '../worlds/kit/assets';
+import { GLOW, GLOW_OUT } from './glow';
 
 /** Segundos que a casca leva para se fechar em volta da nave e para se desfazer. */
-const [CLOSE, OPEN] = [0.16, 0.42];
+const [CLOSE, OPEN] = [0.09, 0.42];
 
 /**
- * Escudo: uma pele de luz azul a 13 cm da nave, na forma dela (`scripts/itens.py`). As células fecham do bico para a
- * cauda, pulsam como no jogo original e no fim somem uma a uma. Cobre e soma ao mesmo tempo: no céu claro aparece
- * pelo azul que tapa, no preto pela luz.
+ * Escudo: uma película de luz azul a 13 cm da nave, na forma dela (`scripts/itens.py`). As células fecham do bico para a
+ * cauda, pulsam como no jogo original e no fim murcham uma a uma.
  */
 export class Shield extends Mesh<BufferGeometry, ShaderMaterial> {
   private readonly assets = new Assets('itens');
@@ -20,12 +20,8 @@ export class Shield extends Mesh<BufferGeometry, ShaderMaterial> {
     super(
       new BufferGeometry(),
       new ShaderMaterial({
+        ...GLOW,
         uniforms: { uFit: { value: new Vector4() }, uAge: { value: 0 }, uLeft: { value: 0 } },
-        transparent: true,
-        depthWrite: false,
-        blending: CustomBlending,
-        blendSrc: OneFactor,
-        blendDst: OneMinusSrcAlphaFactor,
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
       }),
@@ -89,34 +85,26 @@ vec4 cell(vec3 p) {
 void main() {
   vec4 c = cell(vP);
   float luck = fract(sin(dot(floor(c.xyz * 2.0 + 0.5), vec3(12.99, 78.23, 37.72))) * 43758.5);
-  // Nasce do bico para a cauda e se desfaz célula por célula; cada uma acende ao nascer e ao sumir.
-  float born = uAge - (vP.z + 2.2) * ${(CLOSE / 4.4).toFixed(4)};
-  float dies = uLeft - luck * ${(OPEN - 0.1).toFixed(2)};
-  if (min(born, dies) < 0.0) discard;
-  float there = smoothstep(0.0, 0.03, born) * smoothstep(0.0, 0.1, dies);
-  float spark = exp(-born * 16.0) + exp(-dies * 18.0) * step(uLeft, ${OPEN.toFixed(2)});
+  // As células nascem do bico para a cauda e se desfazem ao acaso: cada uma cresce do meio até encostar nas vizinhas, e no
+  // fim murcha de volta.
+  float born = uAge - (vP.z + 2.2) * ${(CLOSE / 4.4).toFixed(4)}, dies = uLeft - luck * ${(OPEN - 0.12).toFixed(2)};
+  float whole = smoothstep(0.0, 0.07, born) * smoothstep(0.0, 0.12, dies), edge = c.w - (1.0 - whole) * 0.3;
+  if (edge < 0.0) discard;
   // Acende e apaga a cada 0,2 s, como no original: 2,5 vezes por segundo, abaixo do que incomoda quem é sensível a luz piscando.
-  float pulse = mix(0.5, 1.0, smoothstep(-0.5, 0.5, cos(uAge * ${(5 * Math.PI).toFixed(4)})));
+  float pulse = mix(0.6, 1.0, smoothstep(-0.5, 0.5, cos(uAge * ${(5 * Math.PI).toFixed(4)})));
 
-  float facing = abs(dot(normalize(vN), normalize(vView)));
-  // A câmera vê o dorso e as asas quase de raspão: a borda só acende bem no limite, para a nave aparecer por dentro.
-  float rim = max(1.0 - facing * 3.2, 0.0);
+  // Como numa bolha de sabão, o que se vê é a beirada; de frente a película quase some. A câmera pega o dorso e as asas
+  // quase de raspão: a borda só acende bem no limite, para a nave aparecer por dentro.
+  float facing = abs(dot(normalize(vN), normalize(vView))), rim = max(1.0 - facing * 3.6, 0.0);
   rim *= rim;
   float pixel = length(fwidth(vP));
-  float line = smoothstep(0.012 + pixel, 0.0, c.w) * min(1.0, 0.02 / pixel), haze = exp(-c.w * 22.0);
-  // Uma onda de energia corre pela pele.
-  float wave = 0.5 + 0.5 * sin(vP.z * 2.6 - uAge * 9.0 + luck * 1.6);
+  float line = smoothstep(0.01 + pixel, 0.0, edge) * min(1.0, 0.015 / pixel), haze = exp(-edge * 20.0);
+  // Uma onda de energia corre pela pele e mostra as células por onde passa.
+  float wave = pow(0.5 + 0.5 * sin(vP.z * 2.2 - uAge * 9.0 + luck), 4.0), spark = 1.0 - whole;
 
-  float glow = rim * 1.3 + line * (0.25 + 0.65 * wave) + haze * (0.03 + 0.1 * wave) + 0.012 + spark * (0.1 + 0.4 * haze);
-  // Onde há luz, tapa: o azul somado ao chão laranja de Marte ou de Júpiter viraria roxo.
-  float cover = 1.0 - 0.93 * (1.0 - min(rim * 2.4, 0.92)) * (1.0 - 0.85 * line) * (1.0 - 0.25 * haze) * (1.0 - 0.1 * min(spark, 1.0));
-  // Azul do original, 100 100 255; só o que é muito forte clareia. Quase sem vermelho: a curva da lente já puxa o azul para o lilás.
-  vec3 light = mix(vec3(0.0, 0.06, 1.0), vec3(0.1, 0.42, 1.0), clamp(glow * 0.6 - 0.1, 0.0, 1.0)) * glow * 1.3;
-  #ifndef TONE_MAPPING
-    light *= 1.45;
-  #endif
-  pulse *= there;
-  gl_FragColor = vec4(light * pulse, cover * pulse);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  float glow = 0.05 + rim * 2.4 + line * (0.2 + 0.7 * wave) + haze * (0.03 + 0.2 * wave) + spark * 0.5;
+  float cover = min(0.1 + rim * 1.6 + line * 0.5 + haze * 0.2 + spark * 0.3, 0.9) * pulse;
+  // Azul do original, 100 100 255; só o que é muito forte clareia.
+  vec3 light = mix(vec3(0.03, 0.14, 1.0), vec3(0.32, 0.64, 1.3), smoothstep(0.3, 1.2, glow)) * glow * pulse;
+  ${GLOW_OUT}
 }`;
