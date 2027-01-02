@@ -71,8 +71,9 @@
   font-size: clamp(15px, min(0.0538 * var(--visor-largura, 342px), 0.155 * var(--altura)), 1.3 * var(--t)); line-height: 1.34;
   pointer-events: none; /* o toque que segue em frente passa por ele */
 }
-.visor > * { grid-area: 1 / 1; transition: opacity var(--calmo) linear, visibility var(--calmo); }
-.visor.com-legenda .chegada, .visor:not(.com-legenda) .legenda { opacity: 0; visibility: hidden; }
+/* O nome do mundo e a fala da chegada moram no mesmo lugar: um só entra depois que o outro saiu. */
+.visor > * { grid-area: 1 / 1; transition: opacity var(--calmo) linear var(--calmo), visibility 0s var(--calmo); }
+.visor.com-legenda .chegada, .visor:not(.com-legenda) .legenda { opacity: 0; visibility: hidden; transition-delay: 0s, var(--calmo); }
 .visor .destino { font-size: min(0.46 * var(--altura), 110px); line-height: 0.86; }
 .visor .rota { max-width: none; margin: calc(0.05 * var(--altura)) 0 calc(0.02 * var(--altura)); }
 .nome { display: flex; column-gap: 0.5em; }

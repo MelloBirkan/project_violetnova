@@ -71,8 +71,10 @@
   @keyframes cresce { from { opacity: 0; } }
 }
 
+/* Deitado, a fala e o nome do mundo ficam ao lado das vidas; o nome, bem maior, pede mais folga que a fala. */
 @media (orientation: landscape) and (max-height: 500px) {
   .vozes { top: calc(var(--topo) - 6px); left: calc(var(--esq) + 141px + 100 * var(--u)); right: calc(var(--dir) + 44px); }
+  .completo { margin-left: 12px; }
 }
 @media (orientation: landscape) and (max-height: 380px) {
   .vozes { left: calc(var(--esq) + 136px + 84 * var(--u)); }
@@ -81,8 +83,9 @@
   .completo .rota { width: 520px; max-width: 100%; }
 }
 @media (orientation: landscape) and (min-width: 900px) and (min-height: 600px) {
-  .vozes { --recuo: calc(var(--esq) + 174px + 150 * var(--u)); --nome: min(150px, 13vw); top: calc(var(--topo) - 8px); left: var(--recuo); right: calc(var(--dir) + 64px); display: grid; grid-template-columns: minmax(0, max-content); justify-content: start; }
+  .vozes { --recuo: calc(var(--esq) + 174px + 150 * var(--u)); --nome: min(150px, 12.6vw); top: calc(var(--topo) - 8px); left: var(--recuo); right: calc(var(--dir) + 64px); display: grid; grid-template-columns: minmax(0, max-content); justify-content: start; }
   .balao { max-width: 680px; }
+  .completo { margin-left: 12px; }
 }
 @media (orientation: landscape) and (min-width: 1280px) and (min-height: 600px) {
   .vozes { right: var(--recuo); justify-content: center; }
