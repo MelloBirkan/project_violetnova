@@ -21,10 +21,13 @@ function sample(name: string, query: URLSearchParams): { state: State; panel: Ru
     { id: 'credits', label: 'Créditos' },
     { id: 'quit', label: 'Sair' },
   ];
+  const volumes = { musica: 0.8, efeitos: 0.45, vozes: 0 };
   const pause: Option[] = [
     { id: 'resume', label: 'Continuar' },
     { id: 'control', label: 'Modo de controle', value: 'Segurar' },
-    { id: 'sound', label: 'Som', value: 'Ligado' },
+    { id: 'musica', label: 'Música', get level() { return volumes.musica; } },
+    { id: 'efeitos', label: 'Efeitos', get level() { return volumes.efeitos; } },
+    { id: 'vozes', label: 'Vozes', get level() { return volumes.vozes; } },
     { id: 'menu', label: 'Voltar ao menu' },
   ];
   const flight: Screen = { id: 'flight', paused: null };
@@ -68,7 +71,7 @@ function sample(name: string, query: URLSearchParams): { state: State; panel: Ru
     screen,
     world,
     nova: message ?? null,
-    save: { level, control: query.has('toque') ? 'toque' : 'segurar', last: world, furthest: 'saturno', best: { [world]: 12 }, met: true },
+    save: { level, control: query.has('toque') ? 'toque' : 'segurar', last: world, furthest: 'saturno', best: { [world]: 12 }, met: true, volumes },
   };
   const panel: Run = { score: 4, goal: worldOf(world).goal, lives: 2, maxLives: LEVELS[level].maxLives, shield: 0, weapon: 0, waiting: false, ...run };
   return { state, panel, pause };
@@ -94,9 +97,10 @@ export function show(query: URLSearchParams): void {
   if (query.has('fundo')) document.getElementById('tela')!.style.background = `center / cover url(${query.get('fundo')})`;
   const ui = new Ui((action) => {
     console.log('pedido', JSON.stringify(action));
-    // Só o cursor anda: o bastante para sentir as listas.
+    // Só o cursor e os volumes andam: o bastante para sentir as listas.
     const list = screen.id === 'flight' ? screen.paused : 'cursor' in screen ? screen : null;
     if (list && action.type === 'choose') list.cursor = action.index;
+    if (action.type === 'volume') Object.assign(state.save.volumes, { [action.channel]: Math.max(0, Math.min(1, action.value)) });
     const items = document.querySelectorAll('.item').length;
     if (list && action.type === 'down') list.cursor = (list.cursor + 1) % items;
     if (list && action.type === 'up') list.cursor = (list.cursor + items - 1) % items;

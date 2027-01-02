@@ -119,7 +119,7 @@ class Game {
   }
 }
 
-const fresh = (level: LevelId, control: Control): Save => ({ level, control, last: 'terra', furthest: 'terra', best: {}, met: false });
+const fresh = (level: LevelId, control: Control): Save => ({ level, control, last: 'terra', furthest: 'terra', best: {}, met: false, volumes: { musica: 0.8, efeitos: 0.8, vozes: 0.8 } });
 
 describe('o jogo inteiro, com a simulação de verdade', () => {
   /** Minutos da primeira largada à vitória para quem não bate nem pula nada, com vozes de 6 segundos. */

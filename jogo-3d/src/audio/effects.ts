@@ -30,6 +30,7 @@ export abstract class Effects {
   protected tune = tuneOf('terra');
   protected readonly samples = new Map<Sample, AudioBuffer>();
   private typedAt = -Infinity;
+  private tickedAt = -Infinity;
 
   /** O grafo, quando dá para ouvir. Tocar com o som travado guardaria tudo para a hora em que destravar. */
   protected abstract get live(): Graph | undefined;
@@ -99,6 +100,14 @@ export abstract class Effects {
     for (const at of [0.55, 0.7, 1, 1.15]) this.tone(this.tune.root / 2, { type: 'square', at, attack: 0.01, decay: 0.16, volume: VOLUME.warn, cut: 1500 });
   }
 
+  /** A amostra dos efeitos, enquanto a pessoa arrasta o volume deles: o sininho do portal, no máximo 7 por segundo. */
+  protected tick(): void {
+    const g = this.live;
+    if (!g || g.ctx.currentTime - this.tickedAt < 0.14) return;
+    this.tickedAt = g.ctx.currentTime;
+    this.bell(this.tune.note(2));
+  }
+
   move(): void {
     this.tone(this.tune.note(0), { type: 'triangle', attack: 0.002, decay: 0.09, volume: VOLUME.menu * 1.8 });
   }
@@ -118,7 +127,7 @@ export abstract class Effects {
     const g = this.live;
     if (!g || g.ctx.currentTime - this.typedAt < 0.085) return;
     this.typedAt = g.ctx.currentTime;
-    this.tone(this.tune.note(Math.floor(Math.random() * 4)), { type: 'square', attack: 0.003, decay: 0.05, volume: VOLUME.type, cut: 1800, out: g.master });
+    this.tone(this.tune.note(Math.floor(Math.random() * 4)), { type: 'square', attack: 0.003, decay: 0.05, volume: VOLUME.type, cut: 1800, out: g.effects });
   }
 
   /** Pode chegar junto com a batida: espera o baque passar. */
@@ -148,7 +157,7 @@ export abstract class Effects {
     for (let i = 0; i < 7; i++) {
       this.chips(between(900, 2400) * near, { at: i * between(0.07, 0.12), rate: between(0.6, 1) * (far ? 0.8 : 1), volume: VOLUME.crumble * near * 0.8 ** i, pan: between(-0.7, 0.7) * near });
     }
-    this.tone(far ? 95 : 130, { to: 40, glide: 0.1, attack: 0.003, decay: 0.6, volume: VOLUME.drop * near, out: this.live?.master });
+    this.tone(far ? 95 : 130, { to: 40, glide: 0.1, attack: 0.003, decay: 0.6, volume: VOLUME.drop * near, out: this.live?.effects });
   }
 
   /** A explosão do original, que acaba de repente, e um ronco que a leva embora. */
@@ -164,7 +173,7 @@ export abstract class Effects {
     if (!g || !buffer) return;
     const source = new AudioBufferSourceNode(g.ctx, { buffer, playbackRate: rate });
     const level = new GainNode(g.ctx, { gain: volume });
-    source.connect(level).connect(g.master);
+    source.connect(level).connect(g.effects);
     source.start(0, onset(buffer));
     return level;
   }
@@ -192,7 +201,7 @@ export abstract class Effects {
     if (!g) return;
     const source = new AudioBufferSourceNode(g.ctx, { buffer: g.noise, loop: true });
     const band = new BiquadFilterNode(g.ctx, { type: 'bandpass', frequency: hz, Q: 0.8 });
-    const { start, end } = shape(g, source.connect(band), band.frequency, o, g.master);
+    const { start, end } = shape(g, source.connect(band), band.frequency, o, g.effects);
     source.start(start, between(0, 3));
     source.stop(end);
   }
@@ -207,7 +216,7 @@ export abstract class Effects {
       .connect(band)
       .connect(new GainNode(g.ctx, { gain: volume }))
       .connect(new StereoPannerNode(g.ctx, { pan }))
-      .connect(g.master);
+      .connect(g.effects);
     source.start(g.ctx.currentTime + at);
   }
 }

@@ -32,6 +32,7 @@ function inspect({ screen, world, nova, save }: State): void {
   if (order(world) < 0) fail('mundo que não existe');
   if (nova && !(Number.isInteger(nova.typed) && between(nova.typed, 0, nova.text.length) && nova.text)) fail('fala da NOVA-22 quebrada');
   if (order(save.last) > order(save.furthest)) fail('o mais distante ficou para trás');
+  if (!Object.values(save.volumes).every((v) => between(v, 0, 1))) fail('volume fora da linha');
   switch (screen.id) {
     case 'menu':
       if (!inside(screen.cursor, screen.options.length)) fail('cursor fora do menu');
@@ -111,7 +112,7 @@ class Game {
     this.settle();
   }
 
-  send(...actions: (Action | Exclude<Action['type'], 'choose'>)[]): this {
+  send(...actions: (Action | Exclude<Action['type'], 'choose' | 'volume'>)[]): this {
     for (const action of actions) {
       this.flow.send(typeof action === 'string' ? { type: action } : action);
       this.settle();
@@ -765,7 +766,7 @@ describe('pausa', () => {
       act(game);
       game.news();
       game.send('back');
-      expect(game.options.map((o) => o.label)).toEqual(['Continuar', 'Modo de controle', 'Som', 'Voltar ao menu']);
+      expect(game.options.map((o) => o.label)).toEqual(['Continuar', 'Modo de controle', 'Música', 'Efeitos', 'Vozes', 'Voltar ao menu']);
       frozen(game);
       resume(game);
       expect(launches(game.news())).toEqual([]);
@@ -775,13 +776,12 @@ describe('pausa', () => {
     }
   });
 
-  test('o modo de controle e o som mudam sem fechar a pausa', () => {
+  test('o modo de controle muda sem fechar a pausa', () => {
     save({});
-    let muted = false;
-    const game = new Game({ muted: () => muted });
+    const game = new Game();
     game.play().send('back');
     const value = (id: OptionId) => game.options.find((o) => o.id === id)!.value;
-    expect([value('control'), value('sound')]).toEqual(['Segurar', 'Ligado']);
+    expect(value('control')).toBe('Segurar');
     const { nova } = game.state;
     game.news();
     game.pick('control');
@@ -789,12 +789,60 @@ describe('pausa', () => {
     expect(value('control')).toBe('Toque');
     // A pausa já mostra o modo: a NOVA-22 não repete.
     expect(game.state.nova).toBe(nova);
-    game.pick('sound');
-    expect(game.news()).toEqual([{ type: 'sound' }]);
-    muted = true;
-    expect(value('sound')).toBe('Desligado');
-    expect(game.on('flight').paused!.cursor).toBe(2);
+    expect(game.on('flight').paused!.cursor).toBe(1);
     expect(loadSave().control).toBe('toque');
+  });
+
+  test('cada volume muda com o dedo ou com as setas, fica guardado e não mexe nos outros', () => {
+    save({});
+    const game = new Game();
+    game.play().send('back');
+    const shown = () => Object.fromEntries(game.options.filter((o) => o.level !== undefined).map((o) => [o.id, o.level!]));
+    expect(shown()).toEqual({ musica: 0.8, efeitos: 0.8, vozes: 0.8 });
+    game.news();
+    // O dedo escolhe o volume em que encosta, e passar da ponta da linha é ficar nela.
+    game.send({ type: 'volume', channel: 'vozes', value: 0.333 });
+    expect(game.news()).toEqual([expect.objectContaining({ type: 'save' }), { type: 'volume', channel: 'vozes' }]);
+    expect(game.on('flight').paused!.cursor).toBe(4);
+    game.send({ type: 'volume', channel: 'vozes', value: -0.2 }, { type: 'volume', channel: 'efeitos', value: 7 });
+    expect(shown()).toEqual({ musica: 0.8, efeitos: 1, vozes: 0 });
+    // As setas valem para o volume do cursor, param nas pontas e, paradas nelas, não pedem nada.
+    game.send('up', 'left', 'left', 'left');
+    expect(shown()).toEqual({ musica: 0.5, efeitos: 1, vozes: 0 });
+    game.send('down').news();
+    game.send('right');
+    expect(game.news()).toEqual([]);
+    expect(loadSave().volumes).toEqual({ musica: 0.5, efeitos: 1, vozes: 0 });
+    game.reload();
+    expect(game.state.save.volumes).toEqual({ musica: 0.5, efeitos: 1, vozes: 0 });
+  });
+
+  test('fora da pausa e fora de um volume, as setas para os lados e o dedo não mudam nada', () => {
+    save({});
+    const game = new Game();
+    const touch = (): Game => game.send('left', 'right', { type: 'volume', channel: 'musica', value: 0.1 });
+    touch().play();
+    touch().send('back').news();
+    game.send('left', 'right', { type: 'volume', channel: 'musica', value: NaN });
+    expect(game.news()).toEqual([]);
+    expect(game.on('flight').paused!.cursor).toBe(0);
+    // Escolher um volume com espaço ou no nome dele só leva o cursor.
+    game.pick('efeitos');
+    expect(game.news()).toEqual([]);
+    expect(game.on('flight').paused!.cursor).toBe(3);
+    expect(game.state.save.volumes).toEqual({ musica: 0.8, efeitos: 0.8, vozes: 0.8 });
+  });
+
+  test('mexer num volume com o som desligado liga o som', () => {
+    save({});
+    let muted = true;
+    const game = new Game({ muted: () => muted });
+    game.play().send('back').news();
+    game.send({ type: 'volume', channel: 'musica', value: 0.6 });
+    expect(game.news()).toEqual([expect.objectContaining({ type: 'save' }), { type: 'sound' }, { type: 'volume', channel: 'musica' }]);
+    muted = false;
+    game.send({ type: 'volume', channel: 'musica', value: 0.7 });
+    expect(game.news().map((e) => e.type)).toEqual(['save', 'volume']);
   });
 
   test('voltar ao menu abandona o voo e deixa a música tocando', () => {
@@ -1014,7 +1062,7 @@ describe('recarregar a página', () => {
       const game = new Game();
       go(game);
       const kept = loadSave();
-      expect(kept).toEqual({ level: 'facil', control: 'segurar', met: true, ...START, ...expected } as Save);
+      expect(kept).toEqual({ level: 'facil', control: 'segurar', met: true, volumes: { musica: 0.8, efeitos: 0.8, vozes: 0.8 }, ...START, ...expected } as Save);
       game.reload();
       game.on('opening');
       expect(game.state.save).toEqual(kept);
@@ -1057,6 +1105,9 @@ describe('qualquer coisa em qualquer ordem', () => {
       () => ({ type: 'control' }),
       () => ({ type: 'sound' }),
       () => ({ type: 'fire' }),
+      () => ({ type: 'left' }),
+      () => ({ type: 'right' }),
+      () => ({ type: 'volume', channel: pickFrom(random, ['musica', 'efeitos', 'vozes'] as const), value: pickFrom(random, [random(), -1, 2, NaN, Infinity]) }),
       () => ({ type: 'choose', index: Math.floor(random() * 10) }),
       () => ({ type: 'choose', index: pickFrom(random, [-1, 0.5, NaN, Infinity, 99]) }),
     ])();

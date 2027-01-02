@@ -119,10 +119,9 @@ export const flight = (ctx: Ctx, _screen: unknown, first: State): View<ScreenOf<
 
 /** A pausa entra por cima do voo, com o placar ainda à vista. */
 function paused(ctx: Ctx, list: readonly Option[]) {
-  const options = new Options(list, (index) => ctx.send({ type: 'choose', index }));
+  const options = new Options(list, ctx);
   const root = el('div', 'tela pausada', el('div', 'base', options.root));
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Pausa');
   return { root, options };
 }

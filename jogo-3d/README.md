@@ -9,7 +9,7 @@ O [VioletNova](../README.md) inteiro em 3D realista, para jogar no navegador do 
 | Espaço, seta para cima, clique ou toque | Liga o motor |
 | W | Atira, com a arma ativa |
 | C | Troca o modo de controle: segurar, ou um impulso por toque |
-| Esc | Pausa |
+| Esc | Pausa. Ali se regulam os volumes da música, dos efeitos e das vozes, com o dedo, o mouse ou as setas para os lados |
 | M | Liga e desliga o som |
 
 ## Rodar
@@ -31,7 +31,7 @@ bun run build    # gera dist/, um site estático
 - `src/render/`: nave, câmera, itens, tiros, luz e imagem final.
 - `src/scenes/`: as cenas com a Violet, que só aparece fora do voo.
 - `src/ui/`: placar e telas.
-- `src/audio/`: música, vozes e efeitos. Os volumes estão em `volume.ts`.
+- `src/audio/`: música, vozes e efeitos. Os volumes de cada som estão em `volume.ts`; os que a pessoa regula, em `src/data/volumes.ts`.
 - `src/app.ts` e `src/flight.ts`: onde tudo isso se encontra.
 - `scripts/`: o que gera os arquivos de `public/`. Cada um explica no começo do que precisa.
 

@@ -1,9 +1,14 @@
 import type { Control, LevelId } from '../data/levels';
+import type { Channel, Volumes } from '../data/volumes';
 import type { WorldId } from '../data/worlds';
 
 /** O que a pessoa pode pedir, venha do teclado, do toque ou de um leitor de tela. */
 export type Action =
   | { type: 'up' | 'down' }
+  /** As setas para os lados: 10% a menos ou a mais no volume em que o cursor está. */
+  | { type: 'left' | 'right' }
+  /** O dedo ou o mouse na linha de um volume. */
+  | { type: 'volume'; channel: Channel; value: number }
   /** ENTER, espaço ou o botão principal da tela. */
   | { type: 'confirm' }
   /** ESC ou o botão de voltar. Em voo, pausa. */
@@ -18,13 +23,15 @@ export type Action =
 
 export type OptionId =
   | 'play' | 'restart' | 'level' | 'music' | 'dialogue' | 'credits' | 'quit'
-  | 'resume' | 'control' | 'sound' | 'menu';
+  | 'resume' | 'control' | 'menu' | Channel;
 
 export interface Option {
   readonly id: OptionId;
   readonly label: string;
-  /** Valor atual, mostrado ao lado: a dificuldade, o modo de controle, o som. */
+  /** Valor atual, mostrado ao lado: a dificuldade, o modo de controle. */
   readonly value?: string;
+  /** Volume atual, de 0 a 1, mostrado numa linha de arrastar. */
+  readonly level?: number;
 }
 
 /** Uma tela e tudo que ela mostra. São só dados: a interface desenha, o fluxo decide. */
@@ -70,6 +77,7 @@ export interface Save {
   best: Partial<Record<WorldId, number>>;
   /** Já viu a conversa de abertura. */
   met: boolean;
+  volumes: Volumes;
 }
 
 export interface State {
@@ -111,5 +119,7 @@ export type FlowEvent =
   | { type: 'hush' }
   | { type: 'control'; control: Control }
   | { type: 'sound' }
+  /** A pessoa mudou este volume. O valor já está em `save`. */
+  | { type: 'volume'; channel: Channel }
   /** O progresso mudou: guarde no aparelho. */
   | { type: 'save'; save: Save };

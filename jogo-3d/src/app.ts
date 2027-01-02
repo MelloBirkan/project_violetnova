@@ -44,10 +44,10 @@ export class App implements Throttle {
   readonly flow: Flow;
   readonly stage: Stage;
   readonly quality: AutoQuality;
-  readonly sound = new Sound();
+  readonly sound: Sound;
   flight?: Flight;
   private readonly ui: Ui;
-  private readonly cues = new Cues(this.sound);
+  private readonly cues: Cues;
   private readonly crew: Crew;
   private readonly scenes: Scenes;
   private readonly worlds: Worlds;
@@ -64,7 +64,8 @@ export class App implements Throttle {
 
   constructor(canvas: HTMLCanvasElement, private readonly options: AppOptions) {
     const { tier, save, autoQuality } = options;
-    const { sound } = this;
+    const sound = (this.sound = new Sound(save.volumes));
+    this.cues = new Cues(sound);
     const stage = (this.stage = new Stage(canvas, tier));
     const rig = new CameraRig(stage.camera);
     const ship = new Ship(tier);
@@ -248,6 +249,9 @@ export class App implements Throttle {
         break;
       case 'sound':
         this.ui.muted = sound.toggle();
+        break;
+      case 'volume':
+        sound.adjust(flow.state.save.volumes, event.channel);
         break;
       case 'save':
         options.keep(event.save);

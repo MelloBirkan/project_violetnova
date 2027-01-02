@@ -1,3 +1,5 @@
+import { NORMAL } from '../data/volumes';
+
 /**
  * Volume de cada som, medido com todos juntos. A música fica bem à frente do motor; o que acontece no voo (batida, tiro,
  * item) passa um pouco por cima dela, e os sons do menu e as letras ficam abaixo.
@@ -22,3 +24,6 @@ export const VOLUME = {
   menu: 0.2,
   type: 0.06,
 };
+
+/** O ganho de um volume da pausa. O ouvido não é uma régua: com esta curva, metade da linha soa perto da metade. Cheio, são 3 dB a mais. */
+export const gainOf = (volume: number): number => (volume / NORMAL) ** 1.6;

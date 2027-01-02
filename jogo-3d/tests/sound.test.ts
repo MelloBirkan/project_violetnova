@@ -6,8 +6,9 @@ import { tuneOf } from '../src/audio/tune';
 import { VOLUME } from '../src/audio/volume';
 import { Cues } from '../src/cues';
 import { SONGS } from '../src/data/songs';
+import { type Channel, NORMAL } from '../src/data/volumes';
 import { type WorldId, WORLDS } from '../src/data/worlds';
-import type { Screen, State, VoiceId } from '../src/flow/types';
+import type { Option, Screen, State, VoiceId } from '../src/flow/types';
 
 /** Um elemento de áudio que só anda quando o teste manda. */
 class Tape {
@@ -99,6 +100,10 @@ beforeEach(() => {
   for (const name of NODES) world[name] = Node;
 });
 afterEach(() => jest.useRealTimers());
+
+/** Os volumes de quem nunca mexeu neles. */
+const FLAT = { musica: NORMAL, efeitos: NORMAL, vozes: NORMAL };
+const PAUSE: Option[] = [{ id: 'resume', label: 'Continuar' }, { id: 'musica', label: 'Música', level: NORMAL }];
 
 const files = (folder: string) => readdirSync(new URL(`../public/audio/${folder}`, import.meta.url)).sort();
 
@@ -203,10 +208,10 @@ describe('o som inteiro', () => {
   interface Inside {
     deck: Tape;
     tape: Tape;
-    graph: { ctx: Context; music: Node; out: Node };
+    graph: { ctx: Context; music: Node; out: Node; levels: Record<Channel, Node> };
   }
   const open = () => {
-    const sound = new Sound();
+    const sound = new Sound(FLAT);
     return { sound, inside: sound as unknown as Inside };
   };
   const level = ({ graph }: Inside) => graph.music.gain.value / VOLUME.music;
@@ -244,7 +249,10 @@ describe('o som inteiro', () => {
     await pass(0.1);
     sound.start();
     expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.8);
-    expect(await see({ id: 'flight', paused: {} } as Screen)).toBeCloseTo(0.4);
+    expect(await see({ id: 'flight', paused: { cursor: 0, options: PAUSE } } as Screen)).toBeCloseTo(0.4);
+    // Com o cursor no volume da música, ela soa como no voo.
+    expect(await see({ id: 'flight', paused: { cursor: 1, options: PAUSE } } as Screen)).toBeCloseTo(0.8);
+    expect(await see({ id: 'flight', paused: { cursor: 0, options: PAUSE } } as Screen)).toBeCloseTo(0.4);
     expect(await see({ id: 'menu' } as Screen)).toBe(1);
     sound.start();
     expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.8);
@@ -311,6 +319,52 @@ describe('o som inteiro', () => {
     expect([inside.graph.ctx.state, inside.deck.paused, level(inside)]).toEqual(['running', false, 1]);
   });
 
+  test('cada volume da pausa muda só o que é dele, e vale desde o começo', async () => {
+    const { sound, inside } = open();
+    const gains = () => Object.values(inside.graph.levels).map((node) => node.gain.value);
+    const start = { ...FLAT, efeitos: 0 };
+    sound.adjust(start, 'efeitos');
+    sound.unlock();
+    sound.song('lua', true);
+    await pass(0.1);
+    // No ponto de partida, o som é o da mixagem.
+    expect(gains()).toEqual([1, 0, 1]);
+    sound.adjust({ ...start, musica: 1 }, 'musica');
+    expect(20 * Math.log10(gains()[0])).toBeWithin(2.5, 3.5);
+    expect(inside.tape.src).toBe('');
+    sound.adjust({ ...start, musica: 0.4 }, 'musica');
+    expect(gains()[0]).toBeWithin(0.2, 0.5);
+    expect(gains().slice(1)).toEqual([0, 1]);
+  });
+
+  test('o volume das vozes dá uma amostra, uma de cada vez, e ela não volta para o voo', async () => {
+    const { sound, inside } = open();
+    sound.unlock();
+    sound.song('lua', true);
+    await pass(0.1);
+    sound.adjust({ ...FLAT, vozes: 0.5 }, 'vozes');
+    await pass(0.1);
+    expect(inside.tape.src).toEndWith('voz/nova-9.mp3');
+    expect(level(inside)).toBeCloseTo(0.18);
+    inside.tape.currentTime = 1;
+    sound.adjust({ ...FLAT, vozes: 0.6 }, 'vozes');
+    await pass(0.1);
+    expect([inside.tape.currentTime, inside.tape.paused]).toEqual([1, false]);
+    // O cursor saiu das vozes, ou o voo voltou.
+    sound.settle();
+    await pass(0.1);
+    expect([inside.tape.paused, level(inside)]).toEqual([true, 1]);
+    // Uma fala que não é a amostra continua.
+    void sound.voice('bem-vindo-lua');
+    await pass(0.1);
+    sound.settle();
+    await pass(0.1);
+    expect(inside.tape.paused).toBe(false);
+    // Com as vozes no zero, a fala corre calada e a música não abaixa para ela.
+    sound.adjust({ ...FLAT, vozes: 0 }, 'vozes');
+    expect(level(inside)).toBe(1);
+  });
+
   test('página escondida: tudo para, e a volta retoma a música e a fala', async () => {
     const { sound, inside } = open();
     sound.unlock();
@@ -351,12 +405,12 @@ describe('o som inteiro', () => {
         expect(line.done).toBe(true);
       }
     };
-    await all(new Sound());
-    const silent = new Sound();
+    await all(new Sound(FLAT));
+    const silent = new Sound(FLAT);
     silent.toggle();
     await all(silent);
     world.AudioContext = undefined;
-    const deaf = new Sound();
+    const deaf = new Sound(FLAT);
     deaf.unlock();
     await all(deaf);
   });

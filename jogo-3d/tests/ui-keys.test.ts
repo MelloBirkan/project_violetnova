@@ -18,6 +18,7 @@ const all: Screen[] = [
   { id: 'over', score: 1, best: 1, isNew: false, retry: true },
   { id: 'victory', time: 0 },
 ];
+const volume: Screen = { id: 'flight', paused: { cursor: 1, options: [options[0], { id: 'musica', label: 'Música', level: 0.8 }, options[1]] } };
 
 test('voando, espaço, ENTER e setas são do motor, e W atira', () => {
   for (const code of ['Space', 'Enter', 'NumpadEnter', 'ArrowUp', 'ArrowDown', 'Digit1']) expect(keyAction(flight, code)).toBeNull();
@@ -38,6 +39,11 @@ test('fora do voo, as setas andam e espaço e ENTER confirmam', () => {
     expect(keyAction(screen, 'ArrowDown')).toEqual({ type: 'down' });
     for (const code of ['Space', 'Enter', 'NumpadEnter']) expect(keyAction(screen, code)).toEqual({ type: 'confirm' });
   }
+});
+
+test('as setas para os lados só mexem no volume em que o cursor está', () => {
+  expect([keyAction(volume, 'ArrowLeft'), keyAction(volume, 'ArrowRight')]).toEqual([{ type: 'left' }, { type: 'right' }]);
+  for (const screen of all) for (const code of ['ArrowLeft', 'ArrowRight']) expect(keyAction(screen, code)).toBeNull();
 });
 
 test('os números escolhem só o que existe na lista', () => {

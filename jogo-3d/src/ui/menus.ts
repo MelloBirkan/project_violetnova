@@ -14,7 +14,7 @@ export const opening: Open<'opening'> = (ctx) => {
 };
 
 export const menu: Open<'menu'> = (ctx, { options }, { world }) => {
-  const choices = new Options(options, (index) => ctx.send({ type: 'choose', index }));
+  const choices = new Options(options, ctx);
   const voice = el('div', 'vozes');
   const keys = mouse ? el('p', 'teclas', glue('Setas para navegar, espaço para selecionar. Em voo, espaço impulsiona e W usa a arma. C troca o modo de controle.')) : '';
   return {

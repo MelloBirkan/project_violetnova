@@ -20,36 +20,40 @@ export function buildGraph(ctx: AudioContext) {
   const master = new DynamicsCompressorNode(ctx, { threshold: -5, knee: 0, ratio: 20, attack: 0.001, release: 0.12 });
   master.connect(out);
 
+  // Os três volumes da pausa: tudo passa por um deles.
+  const levels = { musica: gain(1, master), efeitos: gain(1, master), vozes: gain(1, master) };
+  const effects = levels.efeitos;
+
   // A batida afunda a música: menos volume e só os graves.
-  const crash = gain(1, master);
+  const crash = gain(1, levels.musica);
   const muffle = filter('lowpass', 20000, 0.5, crash);
   const music = gain(0, muffle);
-  const voice = gain(0, master);
+  const voice = gain(0, levels.vozes);
 
   // Os sons afinados soam na mesma sala pequena: é o que junta todos num conjunto só.
-  const chime = gain(1, master);
+  const chime = gain(1, effects);
   const echo = new ConvolverNode(ctx, { buffer: room(ctx) });
-  echo.connect(master);
+  echo.connect(effects);
   chime.connect(gain(0.6, echo));
 
   // A nave e o ar em volta dela: o mesmo chiado sem fim, cada um com o seu filtro.
   const hiss = new AudioBufferSourceNode(ctx, { buffer: noise(ctx), loop: true });
   hiss.start();
-  const engine = gain(0, master);
+  const engine = gain(0, effects);
   const tone = filter('lowpass', 260, 3, engine);
   hiss.connect(tone);
   const drone = new OscillatorNode(ctx, { type: 'sawtooth' });
   drone.connect(gain(0.35, tone));
   drone.start();
   const layer = () => {
-    const level = gain(0, master);
+    const level = gain(0, effects);
     const band = filter('bandpass', 400, 1, level);
     hiss.connect(band);
     return { band, level };
   };
   const air = { body: layer(), whistle: layer() };
 
-  return { ctx, out, master, crash, muffle, music, voice, chime, engine, tone, drone, air, noise: hiss.buffer, chips: chips(ctx) };
+  return { ctx, out, levels, effects, crash, muffle, music, voice, chime, engine, tone, drone, air, noise: hiss.buffer, chips: chips(ctx) };
 }
 
 export type Graph = ReturnType<typeof buildGraph>;

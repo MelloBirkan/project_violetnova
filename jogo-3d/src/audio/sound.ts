@@ -1,4 +1,5 @@
 import { SONGS } from '../data/songs';
+import { type Channel, CHANNELS, type Volumes } from '../data/volumes';
 import { order, WORLDS, type WorldId } from '../data/worlds';
 import type { VoiceId } from '../flow/types';
 import { blow } from './air';
@@ -7,7 +8,7 @@ import { between, buildGraph, glide, OUT, type Graph } from './graph';
 import { Speaker } from './speaker';
 import { endless } from './textures';
 import { tuneOf } from './tune';
-import { VOLUME } from './volume';
+import { gainOf, VOLUME } from './volume';
 
 const KEY = 'violetnova3d.som';
 const AUDIO = `${import.meta.env.BASE_URL}audio/`;
@@ -19,6 +20,8 @@ const UNDER = 0.18;
 /** Falas da NOVA-22 e miados gravados. */
 const LINES = 10;
 const MEOWS = 3;
+/** A fala que mostra o volume das vozes: "Controles ativados, sistemas de coleta prontos." */
+const SAMPLE = 'nova-9';
 
 /** Todo o som do jogo. Os efeitos que tocam e acabam sozinhos estão em Effects; aqui fica o que dura. */
 export class Sound extends Effects {
@@ -41,6 +44,8 @@ export class Sound extends Effects {
   private change?: ReturnType<typeof setTimeout>;
   private loud = false;
   private ducked = 1;
+  /** A amostra de voz que a pausa pediu; `turn` diz se ainda é ela que toca. */
+  private sampled = -1;
 
   /** Muda a cada fala pedida ou calada. */
   private turn = 0;
@@ -53,7 +58,7 @@ export class Sound extends Effects {
   private holding = false;
   private humAt = 0;
 
-  constructor() {
+  constructor(private volumes: Volumes) {
     super();
     // Só entra quando a faixa começa mesmo a tocar: a rede pode demorar.
     this.deck.onplaying = () => this.mix(0.5);
@@ -138,6 +143,24 @@ export class Sound extends Effects {
     this.mix(0.35);
   }
 
+  /** A pessoa mudou um volume na pausa. Ela ouve na hora: a música já toca, e os outros dois dão uma amostra. */
+  adjust(volumes: Volumes, channel: Channel): void {
+    this.volumes = volumes;
+    this.level(0.03);
+    this.mix(0.1);
+    if (channel === 'efeitos') this.tick();
+    else if (channel === 'vozes' && volumes.vozes && !this.speaker.busy) {
+      void this.voice(SAMPLE, false);
+      this.sampled = this.turn;
+    }
+  }
+
+  /** Cala a amostra de voz, se ainda for ela que toca. */
+  settle(): void {
+    if (this.sampled !== this.turn) return;
+    this.hush();
+  }
+
   /** Abaixa a música até esta fração do volume. */
   duck(level: number): void {
     this.ducked = level;
@@ -146,9 +169,10 @@ export class Sound extends Effects {
 
   /**
    * Toca uma fala e resolve quando ela acaba, ou logo se não der para tocar. Calada ou trocada por outra,
-   * também resolve: quem chamou confere se ainda é a vez dela. Devolve se ela tocou até o fim.
+   * também resolve: quem chamou confere se ainda é a vez dela. Devolve se ela tocou até o fim. Com `ahead`, já baixa
+   * a que vem depois dela na conversa.
    */
-  async voice(id: VoiceId): Promise<boolean> {
+  async voice(id: VoiceId, ahead = true): Promise<boolean> {
     this.hush();
     const { turn } = this;
     // Logo depois do gesto o som ainda está destravando, e a fala anterior leva um instante para sumir.
@@ -160,7 +184,7 @@ export class Sound extends Effects {
     glide(g, g.voice.gain, VOLUME.voice, 0.001);
     const said = this.speaker.play(id === 'miau' ? `miau-${this.meow}` : id);
     this.mix(0.12);
-    this.foresee(id);
+    if (ahead) this.foresee(id);
     const whole = await said;
     if (turn === this.turn) this.mix(0.4);
     return whole;
@@ -198,7 +222,7 @@ export class Sound extends Effects {
     if (!this.roar && buffer) {
       this.roar = new GainNode(g.ctx, { gain: 0 });
       const source = new AudioBufferSourceNode(g.ctx, { buffer, loop: true });
-      source.connect(this.roar).connect(g.master);
+      source.connect(this.roar).connect(g.effects);
       source.start();
     }
     // Entra conforme o arranque perde força.
@@ -301,12 +325,19 @@ export class Sound extends Effects {
     deck.play().catch(ignore);
   }
 
-  /** Junta tudo que mexe no volume da música. */
+  /** Passa os volumes da pessoa para o grafo. */
+  private level(time: number): void {
+    const g = this.graph;
+    if (!g) return;
+    for (const channel of Object.keys(CHANNELS) as Channel[]) glide(g, g.levels[channel].gain, gainOf(this.volumes[channel]), time);
+  }
+
+  /** Junta tudo que mexe no volume da música. Uma fala que não se ouve não a abaixa. */
   private mix(time: number): void {
     const g = this.graph;
     if (!g) return;
     const playing = this.track && this.track === this.loaded && !this.deck.paused;
-    const level = VOLUME.music * (this.loud ? 1 : LOW) * this.ducked * (this.speaker.busy ? UNDER : 1);
+    const level = VOLUME.music * (this.loud ? 1 : LOW) * this.ducked * (this.speaker.busy && this.volumes.vozes ? UNDER : 1);
     glide(g, g.music.gain, playing ? level : 0, time);
   }
 
@@ -317,6 +348,7 @@ export class Sound extends Effects {
 
     const graph = buildGraph(new AudioContext({ latencyHint: 'interactive' }));
     const { ctx } = graph;
+    for (const channel of Object.keys(CHANNELS) as Channel[]) graph.levels[channel].gain.value = gainOf(this.volumes[channel]);
     graph.drone.frequency.value = this.tune.drone;
     ctx.createMediaElementSource(this.deck).connect(graph.music);
     ctx.createMediaElementSource(this.tape).connect(graph.voice);

@@ -11,6 +11,8 @@ export class Cues {
 
   /** Um pedido da pessoa que mudou alguma coisa na tela. */
   asked({ type }: Action): void {
+    // Quem mexe num volume ouve o próprio volume (Sound.adjust).
+    if (type === 'left' || type === 'right' || type === 'volume') return;
     if (type === 'up' || type === 'down') this.sound.move();
     else if (type === 'back') this.sound.back();
     else this.sound.choose();
@@ -33,8 +35,12 @@ export class Cues {
     if (typed > this.typed) sound.type();
     this.typed = typed;
 
-    // Na pausa a música continua, mais baixa.
-    const level = screen.id === 'flight' && screen.paused ? 0.5 : 1;
+    // Na pausa a música continua, mais baixa; com o cursor no volume dela, soa como no voo.
+    const paused = screen.id === 'flight' ? screen.paused : null;
+    const option = paused?.options[paused.cursor].id;
+    const level = option && option !== 'musica' ? 0.5 : 1;
     if (level !== this.level) sound.duck((this.level = level));
+    // A amostra de voz é de quem está mexendo nas vozes.
+    if (option !== 'vozes') sound.settle();
   }
 }

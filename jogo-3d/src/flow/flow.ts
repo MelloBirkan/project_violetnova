@@ -1,6 +1,7 @@
 import { DIALOGUE } from '../data/dialogue';
 import { LEVELS, type LevelId } from '../data/levels';
 import { at, TALK } from '../data/talk';
+import { type Channel, CHANNELS } from '../data/volumes';
 import { order, type WorldId, worldOf, WORLDS } from '../data/worlds';
 import type { SimEvent } from '../sim/types';
 import { Nova, TYPING } from './nova';
@@ -23,6 +24,9 @@ export const TIME = {
   /** O toque que ainda era do voo não vale na tela que acabou de abrir. */
   guard: { over: 1, victory: 2 },
 } as const;
+
+/** Quanto cada seta muda o volume. */
+const STEP = 0.1;
 
 const LEVEL_IDS = Object.keys(LEVELS) as LevelId[];
 
@@ -60,12 +64,12 @@ export class Flow {
   /** O recorde deste mundo quando a partida começou. */
   private record = 0;
 
-  /** `touch`: a pessoa joga no toque, sem teclado. `muted`: o som está desligado, para a pausa mostrar. */
+  /** `touch`: a pessoa joga no toque, sem teclado. `muted`: o som está desligado. */
   constructor(
     save: Save,
     random: () => number = Math.random,
     private readonly touch: () => boolean = () => false,
-    private readonly muted?: () => boolean,
+    private readonly muted: () => boolean = () => false,
   ) {
     const nova = (this.nova = new Nova(random));
     this.state = { screen: { id: 'opening' }, world: startOf(save), get nova() { return nova.message; }, save };
@@ -83,6 +87,9 @@ export class Flow {
     switch (action.type) {
       case 'up': return this.move(-1);
       case 'down': return this.move(1);
+      case 'left': return this.nudge(-STEP);
+      case 'right': return this.nudge(STEP);
+      case 'volume': return this.setVolume(action.channel, action.value);
       case 'control': return this.switchControl();
       case 'sound': this.events.push({ type: 'sound' }); return;
     }
@@ -273,7 +280,6 @@ export class Flow {
         if (screen.id === 'flight') screen.paused = null;
         return;
       case 'control': return this.switchControl();
-      case 'sound': this.events.push({ type: 'sound' }); return;
       case 'menu': return this.menu();
     }
   }
@@ -308,16 +314,36 @@ export class Flow {
 
   /** As opções da pausa. Os valores são lidos na hora, porque mudam com ela aberta. */
   private pause(): { cursor: number; options: readonly Option[] } {
-    const { state, muted } = this;
+    const { state } = this;
+    const volumes = (Object.keys(CHANNELS) as Channel[]).map((id): Option => ({ id, label: CHANNELS[id], get level() { return state.save.volumes[id]; } }));
     return {
       cursor: 0,
       options: [
         { id: 'resume', label: 'Continuar' },
         { id: 'control', label: 'Modo de controle', get value() { return state.save.control === 'segurar' ? 'Segurar' : 'Toque'; } },
-        { id: 'sound', label: 'Som', get value() { return muted && (muted() ? 'Desligado' : 'Ligado'); } },
+        ...volumes,
         { id: 'menu', label: 'Voltar ao menu' },
       ],
     };
+  }
+
+  /** A seta vale para o volume em que o cursor está. */
+  private nudge(by: number): void {
+    const { screen } = this.state;
+    const option = screen.id === 'flight' && screen.paused?.options[screen.paused.cursor];
+    if (option && option.level !== undefined) this.setVolume(option.id as Channel, option.level + by);
+  }
+
+  /** Só na pausa, onde os volumes aparecem. O cursor vai para o que a pessoa mexeu, e mexer com o som desligado o liga. */
+  private setVolume(channel: Channel, value: number): void {
+    const { screen, save } = this.state;
+    if (screen.id !== 'flight' || !screen.paused || !Number.isFinite(value)) return;
+    screen.paused.cursor = screen.paused.options.findIndex((o) => o.id === channel);
+    const volume = Math.round(Math.max(0, Math.min(1, value)) * 100) / 100;
+    if (volume === save.volumes[channel]) return;
+    this.keep({ volumes: { ...save.volumes, [channel]: volume } });
+    if (this.muted()) this.events.push({ type: 'sound' });
+    this.events.push({ type: 'volume', channel });
   }
 
   private setLevel(level: LevelId): void {

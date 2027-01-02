@@ -16,6 +16,11 @@ export function keyAction(screen: Screen, code: string): Action | null {
     case 'Enter':
     case 'NumpadEnter': return { type: 'confirm' };
   }
+  // Para os lados, só num volume: no resto, a seta continua do navegador.
+  if (screen.id === 'flight' && screen.paused!.options[screen.paused!.cursor].level !== undefined) {
+    if (code === 'ArrowLeft') return { type: 'left' };
+    if (code === 'ArrowRight') return { type: 'right' };
+  }
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
   const index = Number(digit?.[1]) - 1;
   return index < count(screen) ? { type: 'choose', index } : null;

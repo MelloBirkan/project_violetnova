@@ -166,13 +166,13 @@ html:not(.teclado) :focus-visible, :is(.item, .seguir):focus-visible { outline: 
 .balao .fala { align-self: center; }
 .resto { visibility: hidden; }
 
-/* Os cantos têm 44 px de toque e um desenho pequeno. No voo fica a pausa, e o som mora dentro dela. */
+/* Os cantos têm 44 px de toque e um desenho pequeno. No voo fica a pausa; em todo o resto, o som. */
 .canto { position: fixed; top: calc(var(--topo) - 13px); right: calc(var(--dir) - 13px); width: 44px; height: 44px; display: grid; justify-items: end; padding: 13px; }
 .barras { width: calc(2 * var(--pausa-barra) + var(--pausa-vao)); height: var(--pausa-alta); shape-rendering: crispEdges; }
 .som { place-items: center; padding: 0; top: calc(var(--topo) - 11px); right: calc(var(--dir) + var(--icone) / 2 - 22px); }
 .som svg { width: var(--icone); height: var(--icone); }
 .som[aria-pressed='true'] .mudo, .som:not([aria-pressed='true']) .ligado { display: none; }
-:is([data-screen='flight'], [data-screen='pause'], [data-screen='leaving']) .som { display: none; }
+:is([data-screen='flight'], [data-screen='leaving']) .som { display: none; }
 
 /* ------------------------------------------------------------ a espera do carregamento, na linha em que a abertura vai chamar */
 #espera { left: var(--esq); right: var(--dir); bottom: var(--pe); font: 400 var(--g) / max(44px, var(--gl)) Jost, 'Reserva Arial', 'Reserva Roboto', sans-serif; }

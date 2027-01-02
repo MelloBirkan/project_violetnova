@@ -1,3 +1,4 @@
+import type { Channel } from '../data/volumes';
 import { type WorldId, WORLDS, worldOf } from '../data/worlds';
 import type { Action, Option, Run, Screen, ScreenId, State } from '../flow/types';
 import { BEARING, jet } from './art';
@@ -52,43 +53,94 @@ export const list = (name: string, ...items: HTMLElement[]): HTMLElement => el('
 /** Lista com um cursor só, que vem do estado. O foco do teclado anda junto com ele; passar o mouse só mostra os traços, apagados. */
 export class List {
   readonly root: HTMLElement;
-  readonly items: readonly HTMLButtonElement[];
+  readonly items: readonly HTMLElement[];
   readonly move = watch<number>((cursor, before) => {
     if (before !== undefined) this.mark(before, false);
     this.mark(cursor, true);
-    this.items[cursor].focus();
+    focusOf(this.items[cursor]).focus();
   });
 
-  constructor(name: string, items: readonly (Node | string)[][], choose: (index: number) => void) {
-    this.items = items.map((content, i) => item(() => choose(i), ...content));
-    for (const node of this.items) node.tabIndex = -1;
+  /** Cada linha é o conteúdo de um botão, ou uma linha que já vem pronta. */
+  constructor(name: string, rows: readonly ((Node | string)[] | HTMLElement)[], choose: (index: number) => void) {
+    this.items = rows.map((row, i) => (row instanceof HTMLElement ? row : item(() => choose(i), ...row)));
+    for (const node of this.items) focusOf(node).tabIndex = -1;
     this.root = list(name, ...this.items);
   }
 
   private mark(index: number, here: boolean): void {
     this.items[index].classList.toggle('aqui', here);
-    this.items[index].tabIndex = here ? 0 : -1;
+    focusOf(this.items[index]).tabIndex = here ? 0 : -1;
   }
 }
 
-/** As opções do menu e da pausa, cada uma com o valor atual. */
-export class Options extends List {
-  private readonly values: HTMLElement[];
-  private readonly shown: string[] = [];
+/** Quem recebe o foco numa linha: ela mesma ou, num volume, o controle que está nela. */
+const focusOf = (row: HTMLElement): HTMLElement => row.querySelector('input') ?? row;
 
-  constructor(options: readonly Option[], choose: (index: number) => void) {
-    const values = options.map(() => el('span', 'valor'));
-    super('opcoes', options.map((o, i) => [aim(o.label, gap(), values[i])]), choose);
-    this.values = values;
+/** As opções do menu e da pausa, cada uma com o valor atual, escrito ou numa linha de arrastar. */
+export class Options extends List {
+  private readonly draw: ((option: Option) => void)[];
+
+  constructor(options: readonly Option[], ctx: Ctx) {
+    const draw: ((option: Option) => void)[] = [];
+    const choose = (index: number) => ctx.send({ type: 'choose', index });
+    const rows = options.map(({ id, label, level }, i) => {
+      if (level !== undefined) {
+        const { root, show } = slider(label, () => choose(i), (value) => ctx.send({ type: 'volume', channel: id as Channel, value }));
+        draw.push((option) => show(option.level!));
+        return root;
+      }
+      const value = el('span', 'valor');
+      const write = watch<string>((text) => (value.textContent = text));
+      draw.push((option) => write(option.value ?? ''));
+      return [aim(label, gap(), value)];
+    });
+    super('opcoes', rows, choose);
+    this.draw = draw;
   }
 
   update(options: readonly Option[], cursor: number): void {
     this.move(cursor);
-    for (let i = 0; i < options.length; i++) {
-      const { value = '' } = options[i];
-      if (value !== this.shown[i]) this.values[i].textContent = this.shown[i] = value;
-    }
+    options.forEach((option, i) => this.draw[i](option));
   }
+}
+
+/**
+ * O nome e uma linha de arrastar. O controle do navegador está nela, invisível, para o foco e o leitor de tela. O dedo
+ * e o mouse ficam com a linha desenhada: no iPhone, o do navegador só anda quando se acerta a bolinha.
+ */
+function slider(label: string, choose: () => void, change: (value: number) => void): { root: HTMLElement; show(value: number): void } {
+  const input = el('input');
+  Object.assign(input, { type: 'range', min: '0', max: '100' });
+  input.setAttribute('aria-label', label);
+  input.addEventListener('input', () => change(input.valueAsNumber / 100));
+  // O nome já está no controle: lido duas vezes, atrapalha.
+  const name = el('span', 'rotulo', label);
+  name.setAttribute('aria-hidden', 'true');
+  const knob = el('b');
+  const rail = el('span', 'trilho', el('i'), knob, input);
+  const root = el('div', 'item volume', el('span', 'bloco', aim(name, rail)));
+  root.addEventListener('click', choose);
+
+  const follow = ({ clientX }: PointerEvent) => {
+    const { left, width } = rail.getBoundingClientRect();
+    change((clientX - left - knob.offsetWidth / 2) / (width - knob.offsetWidth));
+  };
+  rail.addEventListener('pointerdown', (e) => {
+    if (e.button || !e.isPrimary) return;
+    // O dedo sai da linha sem perder o volume.
+    rail.setPointerCapture(e.pointerId);
+    follow(e);
+  });
+  rail.addEventListener('pointermove', (e) => rail.hasPointerCapture(e.pointerId) && follow(e));
+
+  const show = watch<number>((value) => {
+    const percent = Math.round(value * 100);
+    rail.style.setProperty('--v', String(value));
+    rail.classList.toggle('nada', !percent);
+    input.value = String(percent);
+    input.setAttribute('aria-valuetext', percent ? `${percent}%` : 'Desligado');
+  });
+  return { root, show };
 }
 
 /** Palavra de uma ou duas letras não fica sozinha no fim da linha, a não ser que feche a frase. O comprimento do texto não muda. */

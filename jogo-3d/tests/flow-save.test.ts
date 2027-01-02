@@ -3,8 +3,8 @@ import { loadSave, storeSave } from '../src/flow/save';
 import type { Save } from '../src/flow/types';
 
 const KEY = 'violetnova3d.jogo';
-const FRESH: Save = { level: 'facil', control: 'segurar', last: 'terra', furthest: 'terra', best: {}, met: false };
-const PLAYED: Save = { level: 'medio', control: 'toque', last: 'marte', furthest: 'saturno', best: { terra: 11, lua: 3 }, met: true };
+const FRESH: Save = { level: 'facil', control: 'segurar', last: 'terra', furthest: 'terra', best: {}, met: false, volumes: { musica: 0.8, efeitos: 0.8, vozes: 0.8 } };
+const PLAYED: Save = { level: 'medio', control: 'toque', last: 'marte', furthest: 'saturno', best: { terra: 11, lua: 3 }, met: true, volumes: { musica: 1, efeitos: 0.35, vozes: 0 } };
 
 /** O armazenamento do navegador, de mentira. */
 function disk(items: Record<string, string> = {}): Record<string, string> {
@@ -55,6 +55,11 @@ describe('progresso guardado', () => {
       [{ best: [4, 5] }, { best: {} }],
       [{ best: { terra: -1, mercurio: 2.5, venus: '9', marte: null, lua: 3, plutao: 8 } }, { best: { lua: 3 } }],
       [{ met: 'sim' }, { met: false }],
+      // Quem jogou antes de haver volumes, e volumes que não existem.
+      [{ volumes: undefined }, { volumes: FRESH.volumes }],
+      [{ volumes: 'alto' }, { volumes: FRESH.volumes }],
+      [{ volumes: { musica: 1.2, efeitos: '1', vozes: null } }, { volumes: FRESH.volumes }],
+      [{ volumes: { musica: 0, efeitos: -0.1, apito: 1 } }, { volumes: { musica: 0, efeitos: 0.8, vozes: 0.8 } }],
     ];
     for (const [change, expected] of broken) {
       disk({ [KEY]: JSON.stringify({ v: 1, ...PLAYED, ...change }) });
