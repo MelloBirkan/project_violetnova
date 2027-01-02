@@ -21,6 +21,9 @@ HORIZONTE = {
     "netuno": [(0, .6300), (.2, .6290), (.4, .6285), (.55, .6290), (.7, .6330), (.8, .6370), (1, .6440)],
 }
 
+# Quanto da altura da pintura sobra acima do horizonte: achatada, o alto dela desce para dentro da tela deitada.
+ACHATA = {"jupiter": .68}
+
 
 def prepara(nome, origem):
     im = np.asarray(Image.open(f"{origem}/{nome}.png").convert("RGB"), dtype=np.float32) / 255
@@ -36,7 +39,7 @@ def prepara(nome, origem):
     fino = np.convolve(np.pad(fino, len(k) // 2, mode="reflect", reflect_type="odd"), k / k.sum(), "valid")
     hor = np.interp(x, np.linspace(0, 1, W * 2), fino) * h
     t = TAN[1] - (np.arange(H) + .5) / H * (TAN[1] - TAN[0])
-    sy = hor[None, :] - t[:, None] * por_tan
+    sy = hor[None, :] - (t / np.where(t > 0, ACHATA.get(nome, 1), 1))[:, None] * por_tan
     sx = np.broadcast_to(x[None, :] * w - .5, sy.shape)
     # Acima da pintura não há imagem: as primeiras linhas continuam em espelho por um palmo e se desmancham
     # na cor média da beirada de cima, cada vez mais lisa. Só a tela em pé chega a ver este pedaço.

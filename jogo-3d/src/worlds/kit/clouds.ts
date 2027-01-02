@@ -23,6 +23,7 @@ import {
   type Texture,
 } from 'three';
 import { SUN_DIR } from '../../render/stage';
+import type { Gate } from '../../sim/gates';
 import type { Frame, Part, Tier } from '../../render/types';
 import { rng } from '../../sim/rng';
 import type { Assets } from './assets';
@@ -128,8 +129,8 @@ export interface SeaOptions {
   swirl: number;
   /** Quanto o vento alisa o mar no redemoinho, de 0 a 1. Se não disser, 0,6. */
   calm?: number;
-  /** A camada rala que desliza por cima: altura e velocidade (x, z) em metros, tom, e quanto cobre à esquerda e à direita. */
-  veil: { height: number; run: readonly [number, number]; tone: number; cover: readonly [number, number] };
+  /** A camada rala que desliza por cima: altura e velocidade (x, z) em metros, tom, claridade, e quanto cobre à esquerda e à direita. */
+  veil: { height: number; run: readonly [number, number]; tone: number; light?: number; cover: readonly [number, number] };
   /** Quanto o tom muda à esquerda e à direita do voo. */
   lean: readonly [number, number];
   /** Quanto escurece para quem olha de cima, de 0 a 1: através da névoa fina se vê o fundo; rente a ela, só o topo claro. */
@@ -253,11 +254,11 @@ export const bleachGlsl = ([from, to, tone]: readonly [number, number, number], 
  * que desce). Os flocos são o ladrilho miúdo, visto grande. `more` põe ou tira véu, e `tone` é a cor dele. Serve também a quem afunda
  * no mar e precisa acabar na cor dele. Pede os uniformes de `CloudSea` e `cloud`.
  */
-export const veiledGlsl = ({ detail }: Pick<SeaOptions, 'detail'>) => /* glsl */ `
+export const veiledGlsl = ({ detail, veil }: Pick<SeaOptions, 'detail'> & Partial<Pick<SeaOptions, 'veil'>>) => /* glsl */ `
 vec3 veiled(vec3 color, vec2 at, vec2 slant, float fine, float more, float tone, float dark, float thin) {
   float puff = texture2D(uDetail, (at - slant * uVeil.x - uRun * uTime) * ${(0.27 / detail[0]).toFixed(6)}).r - 0.5;
   float veil = smoothstep(0.0, 0.5, mix(uWide.x, uWide.y, smoothstep(-45.0, 45.0, at.x)) + puff + 0.25 * fine + more);
-  return mix(color, cloud(tone, (0.5 + 0.8 * puff + 0.45 * fine) * (0.4 + 0.6 * dark) * thin), veil * 0.85 * thin);
+  return mix(color, cloud(tone, (${(veil?.light ?? 0.5).toFixed(2)} + 0.8 * puff + 0.45 * fine) * (0.4 + 0.6 * dark) * thin), veil * 0.85 * thin);
 }
 `;
 
@@ -313,7 +314,11 @@ vec3 sea(vec3 ray) {
   fine = (fine + (texture2D(uDetail, p * ${(3.7 / options.detail[0]).toFixed(6)}).r - 0.5) * 1.15 * close) * (1.0 + 0.7 * close);
   // No redemoinho o vento alisa tudo, e a névoa se abre em volta dele.
   fine *= 1.0 - ${(options.calm ?? 0.6).toFixed(2)} * vSwirl.b;
-  p -= slant * min(1.0, 2.0 / length(slant)) * fine * 0.45;
+  // Duas aproximações de onde o olhar encontra o relevo: com uma só, o mar fica riscado na direção do olhar.
+  vec2 reach = slant * min(1.0, 2.0 / length(slant)) * 0.45;
+  vec2 met = p - reach * fine;
+  fine = mix(fine, (texture2D(uDetail, met * ${(1 / options.detail[0]).toFixed(6)}).r - 0.5) * (1.0 + 0.7 * close) * (1.0 - ${(options.calm ?? 0.6).toFixed(2)} * vSwirl.b), 0.6);
+  p -= reach * fine;
   // O redemoinho gira em duas cópias defasadas que se revezam: não para nunca e nunca estica demais.
   vec2 run = (vSwirl.rg - 0.5) * uVeil.w * ${(2 * TURN).toFixed(1)};
   float a = fract(uTime * ${(1 / TURN).toFixed(6)}), b = fract(a + 0.5);
@@ -475,13 +480,23 @@ export function bolt(time: number): { id: number; glow: number } {
   return { id, glow: age < 0 ? 0 : Math.min(1, age / 0.08) * Math.exp(-3.5 * age) };
 }
 
+/** Os portais que a câmera ainda não atravessou de todo, do mais perto ao mais longe. */
+export const facing = (f: Frame): Gate[] => f.gates.filter((g) => f.camera.position.z + g.z > -BEHIND);
+const BEHIND = 7;
+/** Ordem de desenho do trecho `i` da fila de nuvens, contado do mais longe. Tudo antes dos jatos da nave, que somam luz por cima. */
+export const turnOf = (i: number, among: number) => -1 + (i - among) * 0.01;
+
 /**
  * Nuvens de pé: cartões com a luz já pronta, que não giram porque a câmera também não gira. Cada um é uma malha só onde
  * há nuvem, e a profundidade da folha empurra os pontos dela: de perto, o que está na frente passa mais depressa.
  * Ficam guardados do mais longe para o mais perto; a cada quadro só muda que pedaço da fila é desenhado.
+ * Onde os portais também são transparentes, a fila para em cada um dos `among` mais próximos, para ele ser pintado entre as
+ * nuvens de trás e as da frente (`turnOf`).
  */
 export class CloudBanks implements Part {
-  readonly root: Mesh<BufferGeometry, ShaderMaterial>;
+  readonly root = new Group();
+  /** Os trechos da fila, do mais longe ao mais perto: a mesma malha, cada um com o seu pedaço. */
+  private readonly stretches: Mesh<BufferGeometry, ShaderMaterial>[] = [];
   /** Distância de cada nuvem na fila e onde ela começa no índice. */
   private far: number[] = [];
   private first: number[] = [];
@@ -496,21 +511,23 @@ export class CloudBanks implements Part {
     uGlow: { value: new Vector3() },
   };
 
-  constructor(private readonly weather: Weather) {
+  /** `front`: metros que um desses portais avança do meio para a câmera. As nuvens que ele atravessa são pintadas antes dele. */
+  constructor(private readonly weather: Weather, private readonly among = 0, private readonly front = 0) {
     const { tier, air } = weather;
-    this.root = new Mesh(
-      new BufferGeometry(),
-      new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        uniforms: { ...this.uniforms, ...air.uniforms, ...weather.uniforms },
-        vertexShader: BANK_VERTEX,
-        fragmentShader: bankFragment(tier),
-      }),
-    );
-    this.root.frustumCulled = false;
-    // Antes dos jatos da nave, que somam luz por cima.
-    this.root.renderOrder = -1;
+    const material = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { ...this.uniforms, ...air.uniforms, ...weather.uniforms },
+      vertexShader: BANK_VERTEX,
+      fragmentShader: bankFragment(tier),
+    });
+    for (let i = 0; i <= among; i++) {
+      const mesh = new Mesh(new BufferGeometry(), material);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = turnOf(i, among);
+      this.stretches.push(mesh);
+    }
+    this.root.add(...this.stretches);
   }
 
   async load(): Promise<void> {
@@ -563,22 +580,27 @@ export class CloudBanks implements Part {
         }
     }
     this.first.push(index.length);
-    const g = this.root.geometry;
-    g.setAttribute('position', new Float32BufferAttribute(position, 3));
-    g.setAttribute('aAt', new Float32BufferAttribute(at, 4));
-    g.setAttribute('aLook', new Float32BufferAttribute(look, 4));
-    g.setAttribute('aNear', new Float32BufferAttribute(near, 3));
-    g.setIndex(index);
+    const [first, ...rest] = this.stretches.map((s) => s.geometry);
+    first.setAttribute('position', new Float32BufferAttribute(position, 3));
+    first.setAttribute('aAt', new Float32BufferAttribute(at, 4));
+    first.setAttribute('aLook', new Float32BufferAttribute(look, 4));
+    first.setAttribute('aNear', new Float32BufferAttribute(near, 3));
+    first.setIndex(index);
+    for (const g of rest) Object.assign(g, { attributes: first.attributes, index: first.index });
   }
 
   update(f: Frame): void {
     const run = -f.ship.z - SIGHT.back;
     const turn = Math.floor(run / ROUND);
     this.uniforms.uShift.value = -turn * ROUND;
+    const stops = facing(f).slice(0, this.among).map((g) => g.z - this.front - turn * ROUND);
     // A fila vai do mais longe ao mais perto.
-    const from = this.find(run - turn * ROUND + SIGHT.ahead + SIGHT.back);
-    const to = this.find(run - turn * ROUND);
-    this.root.geometry.setDrawRange(this.first[from], this.first[to] - this.first[from]);
+    let from = this.find(run - turn * ROUND + SIGHT.ahead + SIGHT.back);
+    this.stretches.forEach(({ geometry }, i) => {
+      const to = this.find(stops[this.among - 1 - i] ?? (i < this.among ? Infinity : run - turn * ROUND));
+      geometry.setDrawRange(this.first[from], Math.max(0, this.first[to] - this.first[from]));
+      from = Math.max(from, to);
+    });
     this.strike(f.time, run - turn * ROUND);
   }
 

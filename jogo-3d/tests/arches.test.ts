@@ -49,17 +49,19 @@ for (const path of [...new Glob('*/portais-*.glb').scanSync(folder)].sort()) {
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await Bun.file(`${folder}/${path}`).arrayBuffer(), '');
   const arches = (scene.children as Mesh[]).filter((m) => /^portal\d$/.test(m.name));
   const { x: foot, lowest } = FEET[path.split('/')[0]] ?? { x: 13, lowest: -3 };
+  // As torres de Júpiter são volumes: a malha é só o miolo, por dentro da nuvem, e quem confere o resto é tests/jupiter-portal.test.ts.
+  const hidden = path.startsWith('jupiter/');
   // Onde há folhagem no caminho da nave, a borda que se vê é a dela: quem confere é o teste do próprio mundo.
-  const bare = !scene.children.some((m) => m.name.endsWith('-folhas') && corridor(unpack(m as Mesh)).index!.count);
+  const bare = !hidden && !scene.children.some((m) => m.name.endsWith('-folhas') && corridor(unpack(m as Mesh)).index!.count);
 
   describe(path, () => {
-    test('há forma para qualquer altura de vão, sem repetir as duas anteriores', () => {
+    test.if(!hidden)('há forma para qualquer altura de vão, sem repetir as duas anteriores', () => {
       const tops = arches.map((m) => crown(unpack(m)));
       const lowest = CFG.world.gapY[0];
       expect(tops.filter((top) => top + lowest > CFG.world.ceiling + 0.4).length).toBeGreaterThanOrEqual(3);
     });
 
-    test('os pés entram no chão até no vão mais alto', () => {
+    test.if(!hidden)('os pés entram no chão até no vão mais alto', () => {
       const all = (scene.children as Mesh[]).filter((m) => /^portal\d(-longe)?$/.test(m.name)).map(unpack);
       for (const m of all) for (const x of [-foot, foot]) expect(crossings(m, 2, x, lowest - CFG.world.gapY[1] - 0.2)).not.toEqual([]);
     });

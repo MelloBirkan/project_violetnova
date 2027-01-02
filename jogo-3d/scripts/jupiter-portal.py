@@ -2,13 +2,13 @@
 
     python scripts/jupiter-portal.py <pasta de trabalho>
 
-Leva uma hora. As ferramentas, e o que é preciso instalar, estão em formacoes.py. Não usa nenhum arquivo de fora:
+Leva meia hora. As ferramentas, e o que é preciso instalar, estão em formacoes.py. Não usa nenhum arquivo de fora:
 a forma e a luz são calculadas aqui.
 
 Cada torre nasce como um volume de gotinhas: golfadas de ar quente o incham, como numa nuvem de verdade, e dão bolotas
 de 3 a 5 m feitas de bolotas de 1 m, feitas de outras de 20 cm. A luz do sol e a do céu andam por dentro dele em milhões
-de caminhos, com dezenas de desvios cada um. O jogo recebe só a casca, com essa luz pintada do jeito que a câmera, que
-vem sempre de frente, a veria.
+de caminhos, com dezenas de desvios cada um. O jogo recebe o próprio volume, mais ralo: em cada ponto, a distância até a
+nuvem e a claridade. Recebe também um ladrilho de bolotas miúdas, que repõe o que se perdeu, e um miolo opaco e leve.
 """
 from formacoes import *
 from scipy.fft import fftfreq, irfftn, next_fast_len, rfftfreq, rfftn
@@ -648,346 +648,24 @@ def light(k):
     return dict(J=J, around=around.astype(np.float32), gap=gap, Ta=shine(f, SUNS[0], CELL, HARD, True), Tb=shine(f, SUNS[1], CELL, HARD, True))
 
 
-@jit
-def near(f, x, y, z, curl, seed):
-    """Distância até a beirada, em passos de 5 mm, com a miudeza que a grade não alcança e só a folha mostra."""
-    d = tri(f, (x - LO[0]) / CELL, (y - LO[1]) / CELL, (z - LO[2]) / CELL)
-    return d - 200 * curl * floret(x, y, z, seed, 0.12) if abs(d) < 20 else d
+# ---------------------------------------------------------------- o que vai para o jogo
+
+# A caixa do volume, o lado de um ponto dele por nível de qualidade e a perda da folha; fatias por linha. Como a distância é
+# guardada: o valor na superfície e em quantos metros ela se aproxima do branco. E a claridade: o máximo e a curva. São os
+# mesmos números de src/worlds/jupiter/volume.ts.
+START, END = np.array([-18, -12.96, -3]), np.array([18, 14.4, 7.08])
+GRAIN, COLS = {2: (0.18, 86), 1: (0.24, 84), 0: (0.36, 82)}, 7
+ZERO, SPAN, BRIGHT, CURVE = 0.25, 1.6, 3.4, 2.4
+# Metros do miolo para dentro da nuvem, mais do que o jogo cava nela: na borda do vão, no resto do caminho da nave e dos
+# lados. E os triângulos dele, de perto e de longe.
+CORE, TRIS = (0.2, 0.5, 0.95), {2: (1500, 500), 1: (1000, 400), 0: (600, 300)}
 
 
-@jit
-def clear(f, x, y, z, sun, T, curl, seed):
-    """Sol que chega a um ponto: passo a passo entre as bolotas miúdas, e pela conta da grade dali em diante."""
-    tau = 0.0
-    for s in range(7):
-        t = 0.03 + 0.05 * s
-        tau += dense(near(f, x + sun[0] * t, y + sun[1] * t, z + sun[2] * t, curl, seed))
-    t = 0.38
-    far = tri(T, (x + sun[0] * t - LO[0]) / CELL, (y + sun[1] * t - LO[1]) / CELL, (z + sun[2] * t - LO[2]) / CELL) / 255
-    return np.exp(-HARD * 0.05 * tau) * far
-
-
-@pjit
-def look(P, N, down, reach, f, Ta, Tb, J, around, seed):
-    """
-    O que a câmera vê em cada ponto da casca, até `reach` metros atrás dele; com `down`, o que há logo embaixo. Luz que andou por dentro: do sol, do sol
-    da torre espelhada e do céu. Luz que bate de frente: do sol e do sol da espelhada. Quanto de nuvem há em volta, e quanto havia ali para ver.
-    """
-    out = np.zeros((len(P), 7), np.float32)
-    H = CELL * COARSE
-    for q in nb.prange(len(P)):
-        x, y, z = P[q]
-        curl = curly(x, y, z, seed)
-        # De frente ela vê de longe; os lados do vão, só de perto e de través.
-        far = 9 + 14 * ramp(0.15, 0.7, N[q, 2])
-        dx, dy, dz = x, y - 1.5, -far
-        l = np.sqrt(dx * dx + dy * dy + dz * dz)
-        dx, dy, dz = dx / l, dy / l, dz / l
-        # Onde a casca ou o miolo passam por baixo da nuvem, sobe reto até sair dela: a cor é a do que há por cima.
-        under = tri(f, (x - LO[0]) / CELL, (y - LO[1]) / CELL, (z - LO[2]) / CELL) < 0
-        if under or down:
-            dx, dy, dz = -N[q]
-        back, step = (0.1, 0.1) if under else (0.45, -0.1)
-        while 0.05 < back < 1.6 and tri(f, (x - dx * back - LO[0]) / CELL, (y - dy * back - LO[1]) / CELL, (z - dz * back - LO[2]) / CELL) < 0:
-            back += step
-        tr, t, hit = 1.0, -back, 1e9
-        while t < reach and tr > 0.01:
-            X, Y, Z = x + dx * t, y + dy * t, z + dz * t
-            d = near(f, X, Y, Z, curl, seed)
-            if d > 30:
-                t += 0.005 * d * 0.7
-                continue
-            a = 1 - np.exp(-16.0 * 0.03 * dense(d))
-            if a > 0.002:
-                X, Y, Z = (X - LO[0]) / H - 1 / 3, (Y - LO[1]) / H - 1 / 3, (Z - LO[2]) / H - 1 / 3
-                for c in range(3):
-                    out[q, c] += tr * a * tri(J[:, :, :, c], X, Y, Z)
-                if tr > 0.5 and tr * (1 - a) <= 0.5 or hit > 1e8:
-                    hit = t
-                tr *= 1 - a
-            t += 0.03
-        if tr > 0.97:
-            continue
-        for c in range(3):
-            out[q, c] /= 1 - tr
-        x, y, z, e = x + dx * hit, y + dy * hit, z + dz * hit, 0.045
-        a = near(f, x + e, y, z, curl, seed) - near(f, x - e, y, z, curl, seed)
-        b = near(f, x, y + e, z, curl, seed) - near(f, x, y - e, z, curl, seed)
-        c = near(f, x, y, z + e, curl, seed) - near(f, x, y, z - e, curl, seed)
-        l = np.sqrt(a * a + b * b + c * c) + 1e-3
-        a, b, c = a / l, b / l, c / l
-        for s in range(2):
-            # A nuvem espalha: a luz ainda dobra um pouco a curva da bolota.
-            face = (a * SUNS[s, 0] + b * SUNS[s, 1] + c * SUNS[s, 2] + 0.2) / 1.2
-            if face > 0:
-                out[q, 3 + s] = face / np.pi * clear(f, x + a * 0.05, y + b * 0.05, z + c * 0.05, SUNS[s], Tb if s else Ta, curl, seed)
-        out[q, 5] = tri(around, (x - LO[0]) / H - 1 / 3, (y - LO[1]) / H - 1 / 3, (z - LO[2]) / H - 1 / 3)
-        out[q, 6] = 1 - tr
-    return out
-
-
-@pjit
-def relief(P, N, f, seed):
-    """Metros da casca até a nuvem de verdade, furando reto."""
-    out = np.empty(len(P), np.float32)
-    for q in nb.prange(len(P)):
-        x, y, z = P[q]
-        curl, t = curly(x, y, z, seed), DEPTHS[0]
-        while t < DEPTHS[1]:
-            d = near(f, x - N[q, 0] * t, y - N[q, 1] * t, z - N[q, 2] * t, curl, seed)
-            if d < 3:
-                break
-            t += max(0.008, 0.0035 * d)
-        out[q] = t
-    return out
-
-
-# ---------------------------------------------------------------- casca e folha
-
-
-def shown(p, q):
-    """O que a câmera vê e mais uma volta de triângulos: a beirada se desfaz antes de mostrar onde a casca acaba."""
-    v = np.zeros(len(p), bool)
-    v[q[seen(p, q, NEAR_CAMS, 0, (), RIM)]] = True
-    return v[q].any(1)
-
-
-def bends(p, q, n):
-    """Quanto a casca se curva na direção do olhar, em 1/m: com isso o jogo sabe a que distância da beirada está um ponto."""
-    a = links(len(p), q).tocoo()
-    d = p[a.col] - p[a.row]
-    l = np.maximum((d * d).sum(1), 1e-4)
-    w = (d * unit([0, 0, 1] - n * n[:, 2:])[a.row]).sum(1) ** 2 / l + 0.05
-    k = np.bincount(a.row, w * ((n[a.col] - n[a.row]) * d).sum(1) / l, len(p)) / np.bincount(a.row, w, len(p))
-    return np.maximum(blur(links(len(p), q), k, 3), 0)
-
-
-def hull(f, out):
-    """
-    Superfície fechada a `out` metros da nuvem, sem as bolotas miúdas, sem os dedos finos e sem as frestas estreitas: numa
-    malha leve eles viram retalhos. Continuam pintados nela.
-    """
-    h, slim, slit = 2 * CELL, 0.3, 0.25
-    full = distance_transform_edt(f[::2, ::2, ::2] > -200 * slim) * h < slim + slit
-    d = np.where(full, -distance_transform_edt(full), distance_transform_edt(~full)) * h + slit - out
-    g = gaussian_filter(np.clip(0.5 - d / 0.3, 0, 1).astype(np.float32), 1.1)
-    p, q, _, _ = marching_cubes(np.pad(g, 1), 0.36)
-    p, q = (p - 1) * 2 * CELL + LO, q.astype(np.int64)
-    # Farrapos soltos no ar não viram casca.
-    l = connected_components(links(len(p), q), directed=False)[1]
-    p, q = compact(p, q[l[q[:, 0]] == np.bincount(l).argmax()])
-    return p, q[:, ::-1] if (normals(p, q)[:, 2] * (p[:, 2] > 3)).sum() < 0 else q
-
-
-def crust(k, tris):
-    """
-    Casca leve um palmo acima das bolotas miúdas, sem o que ninguém vê, e por dentro dela um miolo liso: é ele que aparece
-    onde a beirada de uma bolota se desfaz. A normal e a curva de cada vértice são as da nuvem inteira; no miolo, curva -1.
-    """
-    f = cached(f'forma-{k}', lambda: shape(k))['f']
-    p, q = hull(f, 0.07)
-    # No caminho da nave a casca fica rente ao que bate: a beirada do vão e, logo acima e abaixo dele, a frente da parede.
-    x, y, z = np.abs(p).T
-    lane = (x < 3.2) & (y < 2.9) & (z < 2.1)
-    p[lane, 1] = np.sign(p[lane, 1]) * np.clip(y[lane] + 0.11, 2.56, 2.9)
-    lane = (x < 2.6) & (y < 4)
-    p[lane, 2] = np.minimum(p[lane, 2], 2.6)
-    p, q = thin(p, q, int(tris * 1.35))
-    p, q = thin(p, q, int(tris / shown(p, q).mean()))
-    n = normals(p, q)
-    # A beirada do vão, no caminho da nave, não se desfaz: é por ela que se mira.
-    p, q = compact(np.c_[p, n, bends(p, q, n) * np.maximum(smooth(0.6, 1.6, windows(p, TOWERS[k]['win'])), smooth(3.2, 4.6, np.abs(p[:, 0])))], q[shown(p, q)])
-    c, r = thin(*hull(f, -0.38), tris // 9)
-    c, r = compact(np.c_[c, normals(c, r), np.full(len(c), -1)], r[seen(c, r, NEAR_CAMS, 0, ())])
-    p, q = np.r_[p, c], np.r_[q, r + len(p)]
-    return dict(p=p[:, :3], q=q, n=p[:, 3:])
-
-
-# Triângulos de cada torre, por nível de qualidade: de perto e de longe. Lado da folha.
-NEAR, FAR = {2: 21000, 1: 11000, 0: 2800}, {2: 1300, 1: 1000, 0: 750}
-# Metros de beirada que o shader desfaz.
-RIM = 0.5
-# Fundura, em metros, do preto e do branco do relevo, e a maior curva que um vértice guarda: os mesmos números de gates.ts.
-DEPTHS, BEND = (-0.05, 0.4), 3.3
-SHEETS = {2: (4096, 82), 1: (3072, 70), 0: (1536, 72)}
-
-
-def build():
-    """Malhas com as coordenadas da folha, e a folha com o que `look` conta."""
-    parts = []
-    for k in range(len(TOWERS)):
-        p, q, n = cached(f'casca-{k}', lambda: crust(k, NEAR[2])).values()
-        v, t, uv, chart = unwrap(p, q, 3)
-        # O que só se vê de través ganha menos texels.
-        face = np.bincount(chart, n[v, 2]) / np.bincount(chart)
-        size = np.where(n[v, 3] < 0, 0.2, (0.35 + 0.65 * smooth(-0.2, 0.7, face))[chart])
-        parts.append((k, n, False, (p, v, t, uv * size[:, None], chart)))
-        q = q[n[q[:, 0], 3] >= 0]
-        pn, q = compact(np.c_[p, n], q[seen(p, q, FAR_CAMS, 0, (), RIM)])
-        pn, q = compact(pn, reduce(pn[:, :3], q, FAR[2], True, hold=posts(pn, 1.3)))
-        p, n = pn[:, :3], pn[:, 3:]
-        # A de longe é um recorte só, visto de frente.
-        parts.append((k, n, True, (p, np.arange(len(p)), q, p[:, :2] * 0.35, np.zeros(len(p), int))))
-        log('malha', k, [len(x[3][2]) for x in parts[-2:]], 'recortes', chart.max() + 1)
-    W, H = PAGE * PAGES, PAGE
-    sheet, deep, done, out = np.zeros((H, W, 6), np.float32), np.full((H, W), -1, np.float32), np.zeros((H, W), bool), {}
-    for i, ((k, n, far, (p, *_)), (v, q, uv, paint)) in enumerate(zip(parts, pack([x[3] for x in parts], 4))):
-        D = cached(f'luz-{k}', lambda: light(k))
-        # O campo anda em passos de 5 mm: sem amaciar, eles aparecem na pintura como curvas de nível.
-        f = gaussian_filter(cached(f'forma-{k}', None)['f'].astype(np.float32), 0.7)
-        seed, n = TOWERS[k]['seed'] * 100, n[v]
-        t, b = raster(uv * [W, H], q, paint, W, H, 0.5, 0.5)
-        at = np.flatnonzero(t >= 0)
-        t, b = t.ravel()[at], b.reshape(-1, 2)[at]
-        P, N = mixed(p[v], q, t, b).astype(float), unit(mixed(n[:, :3], q, t, b)).astype(float)
-
-        def gaze(N, down, reach=1.2):
-            return np.concatenate([look(a, c, down, reach, f, D['Ta'], D['Tb'], D['J'], D['around'], seed) for a, c in zip(np.array_split(P, 12), np.array_split(N, 12))])
-
-        L, M = gaze(np.c_[N[:, :2], np.ones(len(N))], False, 7.0) if far else gaze(N, False), gaze(N, True)
-        # Onde o olhar passa rente e não acha nuvem, a casca sobra: conta como o mais fundo. Na de longe o relevo só diz isso,
-        # e é ele que recorta o contorno.
-        miss = smooth(0.1, 0.6, 1 - L[:, 6])
-        cut = DEPTHS[0] if far else relief(P, N, f, seed)
-        deep.ravel()[at] = cut + (DEPTHS[1] - cut) * miss
-        # Ali vale a cor da nuvem que há embaixo. E também onde o olhar esbarra antes numa bolota da frente: de outro lugar
-        # ela não estaria no caminho, e a luz dela ficaria pintada na parede de trás como um retalho de papel.
-        other = np.abs(tone(grade(L)) - tone(grade(M))).max(1)
-        L += (M - L) * (np.maximum(miss, (not far) * smooth(0.07, 0.18, other)) * (M[:, 6] > 0.25))[:, None]
-        sheet.reshape(-1, 6)[at] = L[:, :6]
-        done.ravel()[at] = L[:, 6] > 0.25
-        for name, x in dict(p=p[v], n=n, uv=uv, q=q).items():
-            out[f'{i}-{name}'] = x
-        log('assou', k, 'longe' if far else 'perto', len(at))
-    return dict(out, sheet=sheet.astype(np.float16), deep=deep.astype(np.float16), done=done)
-
-
-def posts(p, gap):
-    """Vértices que nenhuma simplificação tira: a cada `gap` metros, o mais saliente da beirada do vão e da frente da parede, e a sola do pé."""
-    x, y, z = np.abs(p[:, :3]).T
-    hold = np.zeros(len(p), bool)
-    for m, far, high in (((x < 3.3) & (np.abs(y - 2.75) < 0.25) & (z < 1.9), y, p[:, 2] / 1.2),
-                         ((x < 2.6) & (np.abs(y - 3.7) < 0.5) & (p[:, 2] > 1), -p[:, 2], y),
-                         (p[:, 1] < -12.4, p[:, 1], 0 * y)):
-        i = np.flatnonzero(m)
-        i = i[np.argsort(far[i], kind='stable')]
-        hold[i[np.unique(np.c_[np.round(p[i, 0] / gap), np.sign(p[i, 1]), np.round(high[i])], axis=0, return_index=True)[1]]] = True
-    return hold
-
-
-def torn(p, q):
-    """Vértices onde a casca acaba: ali ela se desfaz, em vez de mostrar um corte reto."""
-    w = np.unique(p, axis=0, return_inverse=True)[1].ravel()
-    e, n = np.unique(np.sort(w[np.r_[q[:, :2], q[:, 1:], q[:, ::2]]], 1), axis=0, return_counts=True)
-    return np.isin(w, e[n == 1])
-
-
-@nb.njit(cache=True)
-def depth(p, q, whole, y, z, step, wide, tall):
-    """
-    O que vê uma câmera no meio do vão, `y` metros acima do centro e `z` antes dele: a distância até a nuvem em cada ponto da tela, infinita onde não
-    há, e quanto ela cobre ali, de 0 a 1. Onde cobre pouco ela não conta.
-    """
-    out, cover = np.full((2 * tall, 2 * wide), np.inf, np.float32), np.zeros((2 * tall, 2 * wide), np.float32)
-    for t in range(len(q)):
-        d = z - p[q[t], 2]
-        if d.min() < 0.3:
-            continue
-        a, b, c = p[q[t], 0] / d / step + wide, (y - p[q[t], 1]) / d / step + tall, whole[q[t]]
-        # De costas ele não aparece.
-        area = (a[1] - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (b[1] - b[0])
-        if area > -1e-9:
-            continue
-        for i in range(max(0, int(np.ceil(b.min()))), min(2 * tall - 1, int(b.max())) + 1):
-            for j in range(max(0, int(np.ceil(a.min()))), min(2 * wide - 1, int(a.max())) + 1):
-                v = ((j - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (i - b[0])) / area
-                w = ((a[1] - a[0]) * (i - b[0]) - (j - a[0]) * (b[1] - b[0])) / area
-                if v >= 0 and w >= 0 and v + w <= 1:
-                    k = c[0] + v * (c[1] - c[0]) + w * (c[2] - c[0])
-                    l = d[0] + v * (d[1] - d[0]) + w * (d[2] - d[0])
-                    if k > 0.43 and l < out[i, j]:
-                        out[i, j], cover[i, j] = l, k
-    return out, cover
-
-
-def skyline(p, q):
-    """Quanto cada vértice cobre, de 0 a 1, para a câmera que se aproxima e passa: no contorno contra o céu e o mar a nuvem se desfaz, sem aresta."""
-    whole, v, step, wide, tall = np.ones(len(p)), np.unique(q), 0.004, 280, 170
-    # A borda do vão no caminho da nave continua nítida. No alto, o que se desfaz descobre outro contorno atrás: na segunda e na terceira volta é a vez dele.
-    for where, soft in (((np.abs(p[:, 0]) > 3.6) | (np.abs(p[:, 1]) > 5), 1.2), (p[:, 1] > 5, 0.8), (p[:, 1] > 5, 0.8)):
-        edge = np.full(len(p), 9.0)
-        for y in (0, 2.3, 4.6):
-            for z in (5, 7, 9, 12, 16, 20):
-                D, cover = depth(p, q, whole, float(y), float(z), step, wide, tall)
-                # Um furo pequeno não faz contorno: desfeito, só ficaria maior.
-                _, part, stats, _ = cv2.connectedComponentsWithStats(np.isinf(D).astype(np.uint8), connectivity=4)
-                void = ((stats[part, cv2.CC_STAT_AREA] * (step * z) ** 2 > 3) & np.isinf(D)).astype(np.uint8)
-                near = distance_transform_edt((cv2.dilate(void, np.ones((3, 3))) == void) | (cover < 0.8)) * step
-                d = z - p[v, 2]
-                front = d > 0.3
-                i = np.full((2, len(v)), -1)
-                i[:, front] = np.round([(y - p[v[front], 1]) / d[front] / step + tall, p[v[front], 0] / d[front] / step + wide])
-                on = front & (i >= 0).all(0) & (i[0] < 2 * tall) & (i[1] < 2 * wide)
-                # O que está pouco atrás conta junto: dele sai o pedaço de contorno que aparece por trás de outra bolota.
-                on[on] = d[on] < cv2.erode(D, np.ones((5, 5)))[tuple(i[:, on])] + 2.5
-                edge[v[on]] = np.minimum(edge[v[on]], near[tuple(i[:, on])] * d[on])
-        whole = np.where(where, np.minimum(whole, smooth(0, soft, edge)), whole)
-    return whole
-
-
-def clipped(c, box):
-    """A parte de um polígono que fica dentro de uma caixa."""
-    for axis, (lo, hi) in enumerate(box):
-        for s, edge in ((1, -lo), (-1, hi)):
-            d = s * c[:, axis] + edge
-            e, c2 = np.roll(d, -1), np.roll(c, -1, 0)
-            cut = (d >= 0) != (e >= 0)
-            t = np.where(cut, d / np.where(cut, d - e, 1), 0)[:, None]
-            c = np.stack([c, c + (c2 - c) * t], 1)[np.stack([d >= 0, cut], 1)]
-            if not len(c):
-                return c
-    return c
-
-
-def press(p, q):
-    """Numa malha leve o meio de um triângulo avança mais que a nuvem: aqui os que invadem o vão ou passam da frente da parede recuam."""
-    w = np.unique(p, axis=0, return_inverse=True)[1].ravel()
-    wide, lane, all = (-2.6, 2.6), (-2, 2), (-9, 9)
-    for axis, side, limit, box in ((1, -1, -2.56, (wide, (1, 3), all)), (1, 1, -2.56, (wide, (-3, -1), all)),
-                                   (2, 1, 2.7, (lane, (3.25, 3.8), all)), (2, 1, 2.7, (lane, (-3.8, -3.25), all))):
-        for _ in range(20):
-            c, push = p[q], np.zeros(w.max() + 1)
-            for t in np.flatnonzero((c.min(1) < np.array(box)[:, 1]).all(1) & (c.max(1) > np.array(box)[:, 0]).all(1) & ((side * c[:, :, axis]).max(1) > limit)):
-                inside = clipped(c[t], box)
-                over = (side * inside[:, axis]).max() - limit if len(inside) else 0
-                if over > 1e-4:
-                    push[w[q[t]]] = np.maximum(push[w[q[t]]], over + 1e-3)
-            if not push.any():
-                break
-            p = p - np.eye(3)[axis] * side * push[w][:, None]
-    return p
-
-
-def rein(p, far):
-    """No caminho da nave a torre não passa de 5,4 m do meio, nem à frente nem atrás: ali ficam os colecionáveis. O que se debruça é espremido."""
-    z = np.abs(p[:, 2])
-    short = np.where(z > 4.3, 4.3 + np.tanh(z - 4.3), z)
-    return np.c_[p[:, :2], np.sign(p[:, 2]) * (short + (z - short) * smooth(*((5, 10) if far else (3.2, 4.8)), np.abs(p[:, 0])))]
-
-
-def swell(p, q, n):
-    """A malha leve corta por dentro a curva das bolotas: cada vértice sai o que ela perde ali, e quem faz o contorno é o relevo."""
-    # Nas costuras da folha o mesmo ponto é mais de um vértice: saem todos juntos.
-    _, i, w = np.unique(p, axis=0, return_index=True, return_inverse=True)
-    w = w.ravel()
-    a = links(len(i), w[q]).tocoo()
-    l = (np.bincount(a.row, ((p[i[a.col]] - p[i[a.row]]) ** 2).sum(1), len(i)) / np.maximum(np.bincount(a.row, minlength=len(i)), 1))[w]
-    free = np.maximum(smooth(4, 6.5, np.abs(p[:, 0])), smooth(3.8, 5, np.abs(p[:, 1])))
-    return p + n[:, :3] * (np.clip(n[:, 3], 0, BEND) * l / 8).clip(0, 0.25)[:, None] * free[:, None]
-
-
-# Claridade máxima que a folha guarda e a curva com que ela é guardada: os mesmos números de src/worlds/jupiter/gates.ts.
-BRIGHT, CURVE = 3.4, 2.4
+def metres(k):
+    """Distância até a nuvem em metros, também longe dela, onde o campo guardado já não conta."""
+    f = cached(f'forma-{k}', lambda: shape(k))['f'] * np.float32(0.005)
+    out, deep = [distance_transform_edt(side).astype(np.float32) * CELL - CELL / 2 for side in (f > 0, f <= 0)]
+    return np.where(np.abs(f) < 0.6, f, np.where(f > 0, np.maximum(out, 0.6), -np.maximum(deep, 0.6)))
 
 
 def grade(x):
@@ -996,210 +674,126 @@ def grade(x):
     L = 0.65 * L**1.5
     # A nuvem nunca fica preta, e o branco chega devagar.
     L += 0.11 * np.exp(-L / 0.11)
-    return L / np.sqrt(1 + (L / 4) ** 2)
-
-
-def tone(L):
-    """A claridade como a folha a guarda, de 0 a 1."""
+    L /= np.sqrt(1 + (L / 4) ** 2)
     return np.clip(L / BRIGHT, 0, 1) ** (1 / CURVE)
 
 
-def soften(T, ok):
-    """Onde o olhar salta de uma bolota para outra, a pintura salta de claro a escuro de um texel para o seguinte. Na nuvem essa passagem é macia."""
-    def blur(x, s):
-        return gaussian_filter(np.where(ok, x, 0), s) / np.maximum(gaussian_filter(ok.astype(np.float32), s), 1e-3)
-
-    for s in (4, 2.5):
-        jump = np.abs(T - blur(T, 2))
-        T = T + (blur(T, s) - T) * smooth(0.025, 0.07, blur(jump, 2))
-    return np.where(ok, T, 0)
+def spread(x, ok, s):
+    """Média em volta de cada ponto, só do que vale."""
+    return gaussian_filter(np.where(ok, x, 0), s) / np.maximum(gaussian_filter(np.asarray(ok, np.float32), s), 1e-3)
 
 
-def glow(p, q, uv, E):
-    """
-    A luz da folha `E` borrada no espaço, e não na folha: lisa de uma bolota para a outra, sem os recortes em que ela vem.
-    Devolve uma função que a lê em qualquer ponto.
-    """
-    r, h, c = np.random.default_rng(0), 0.2, p[q]
-    t = np.repeat(np.arange(len(q)), np.ceil(np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1) * 60).astype(int))
-    b = r.random((len(t), 2))
-    b = np.where(b.sum(1, keepdims=True) > 1, 1 - b, b)
-    (x, y), at = (mixed(uv, q, t, b) * E.shape[1::-1]).astype(int).T, np.round((mixed(p, q, t, b) - LO) / h).astype(int) + 5
-    dim = np.ceil((HI - LO) / h).astype(int) + 11
-    at = np.ravel_multi_index(at.T, dim)
-    S = [gaussian_filter(np.bincount(at, w, dim.prod()).reshape(dim), 0.7 / h) for w in (np.ones(len(at)), *E[y, x].T)]
-    return lambda p: np.stack([map_coordinates(s, ((p - LO) / h + 5).T, order=1) for s in S[1:]], 1) / np.maximum(map_coordinates(S[0], ((p - LO) / h + 5).T, order=1), 1e-6)[:, None]
+def glow(k, d):
+    """Claridade da torre e da espelhada em células grandes: a da beirada da nuvem, que se estende para fora e para dentro dela."""
+    D = cached(f'luz-{k}', lambda: light(k))
+    J, n = D['J'], COARSE
+    # As células miúdas de cada uma das grandes.
+    parts = lambda x: x.reshape(J.shape[0], n, J.shape[1], n, J.shape[2], n)
+    c = parts(d).mean((1, 3, 5))
+    face = np.stack(np.gradient(gaussian_filter(c, 0.8)), -1)
+    face /= np.linalg.norm(face, axis=-1, keepdims=True) + 1e-4
+    direct = []
+    for sun, T in zip(SUNS, (D['Ta'], D['Tb'])):
+        # O sol que bate de frente, lido um palmo fora da nuvem.
+        w = np.exp(-(((d - 0.07) / 0.07) ** 2))
+        lit = gaussian_filter(parts(T * w).sum((1, 3, 5)), 0.7) / np.maximum(gaussian_filter(parts(w).sum((1, 3, 5)), 0.7), 1e-3) / 255
+        direct.append(np.clip((face @ sun + 0.35) / 1.35, 0, 1) / np.pi * lit)
+    L = grade(np.stack([*np.moveaxis(J, -1, 0), *direct, D['around']], -1))
+    ok = (J[..., 2] > 0) & (np.abs(c) < 0.3)
+    far, at = distance_transform_edt(~ok, return_indices=True)
+    out = []
+    for a in np.moveaxis(L, -1, 0):
+        a = spread(a, ok, 0.6)[tuple(at)]
+        out.append(a + (gaussian_filter(a, 1.5) - a) * smooth(0, 3, far))
+    return np.stack(out, -1).astype(np.float32)
 
 
-# Lado, em metros, do ladrilho da miudeza: o inverso da escala em src/worlds/jupiter/gates.ts.
-TILE = 2.2
+def whole(k):
+    d = metres(k)
+    L = glow(k, d)
+    # No caminho da nave nada passa de 4,9 m à frente do meio do vão: ali ficam os colecionáveis. O corte vem depois da luz:
+    # o que ele põe à mostra é o fundo da nuvem, que é escuro, e fica com a luz da superfície que havia ali perto.
+    x, z = [LO[a] + np.arange(d.shape[a]) * CELL for a in (0, 2)]
+    d = np.maximum(d, (z - 4.9 - 6 * smooth(3, 5.5, np.abs(x))[:, None])[:, None].astype(np.float32))
+    return dict(d=d.astype(np.float16), L=L)
 
 
-@jit
-def pile(size, mask):
-    """Alturas de um ladrilho coberto de bolotas de 22 a 2 cm, cada uma nascida no dorso das que já estão lá."""
-    np.random.seed(4)
-    h, u = np.zeros((size, size)), TILE / size
-    for o in range(11):
-        r, g = 0.22 * 2.0 ** (-o / 3), h.copy()
-        for _ in range(int(0.55 * 2.0 ** (-0.05 * o) * TILE**2 / (np.pi * r * r))):
-            a, b = np.random.randint(0, size), np.random.randint(0, size)
-            R, wide, turn = r * (0.85 + 0.3 * np.random.random()), 0.8 + 0.4 * np.random.random(), 3.14 * np.random.random()
-            z = g[a, b] - R * (0.72 - 0.34 * np.random.random())
-            if r < 0.12 and np.random.random() > mask[a, b]:
-                continue
-            k = int(R * 1.25 / u) + 1
-            for i in range(-k, k + 1):
-                for j in range(-k, k + 1):
-                    x, y = (j * np.cos(turn) + i * np.sin(turn)) * u * wide, (i * np.cos(turn) - j * np.sin(turn)) * u / wide
-                    d = R * R - x * x - y * y
-                    if d > 0:
-                        p, q = (a + i) % size, (b + j) % size
-                        h[p, q] = max(h[p, q], z + np.sqrt(d))
-    return h
+def mosaic(slices, cols):
+    """Fatias lado a lado numa imagem, com o alto da torre em cima."""
+    slices = [(np.clip(a[:, ::-1].T, 0, 1) * 255 + 0.5).astype(np.uint8) for a in slices]
+    return Image.fromarray(np.vstack([np.hstack(slices[i : i + cols]) for i in range(0, len(slices), cols)]))
+
+
+def volume(D, h):
+    """A folha de uma torre: fatias de trás para a frente, primeiro as da distância, depois as da claridade e as da espelhada."""
+    # A folga no fim: pontos ralos arredondam a borda do vão para dentro dele.
+    at = np.stack(np.meshgrid(*[np.arange(a + h / 2, b, h) for a, b in zip(START - LO, END - LO)], indexing='ij'))
+    d = map_coordinates(gaussian_filter(D['d'].astype(np.float32), 0.42 * h / CELL), at / CELL, order=1, mode='nearest') + 0.05 * h
+    light = [map_coordinates(D['L'][..., c], at / (CELL * COARSE) - 1 / 3, order=1, mode='nearest') for c in (0, 1)]
+    return mosaic([v[..., z] for v in (1 - (1 - ZERO) * np.exp(-d / SPAN), *light) for z in range(d.shape[2])], COLS)
+
+
+def core(d):
+    """O miolo: superfície fechada dentro da nuvem, com o pé comprido para alcançar o mar onde ele afunda."""
+    n, (edge, lane, side) = 2, CORE
+    x, y = np.ogrid[: len(d[::n]), : len(d[0, ::n])]
+    x, y = np.abs(LO[0] + x * n * CELL), np.abs(LO[1] + y * n * CELL)
+    deep = lane + (edge - lane) * (1 - smooth(2.6, 3.8, x)) * (1 - smooth(0.4, 1.2, np.abs(y - 2.66))) + (side - lane) * smooth(2.5, 5, x)
+    f = gaussian_filter(d[::n, ::n, ::n].astype(np.float32), 1) + deep[..., None].astype(np.float32)
+    p, q, _, _ = marching_cubes(np.pad(f, 1, constant_values=1), 0)
+    p = (p - 1) * n * CELL + LO
+    l = connected_components(links(len(p), q), directed=False)[1]
+    # Onde a torre é fina o miolo se parte: ficam todos os pedaços, menos as migalhas.
+    p, q = compact(p, q[np.bincount(l)[l[q[:, 0]]] > 200])
+    return p - [0, 1, 0] * (2.5 * smooth(11.5, 12.9, -p[:, 1:2])), q[:, ::-1]
 
 
 @pjit
-def through(h, sun):
-    """Quanto do sol chega a cada ponto do ladrilho, atravessando o que está na frente."""
-    size, top, out = len(h), h.max(), np.empty_like(h)
-    for a in nb.prange(size):
-        for b in range(size):
-            x, y, z, tau, s = b + 8.0 * size, a + 8.0 * size, h[a, b] + 0.004, 0.0, 0.004
-            while z < top:
-                x, y, z, s = x + sun[0] * s * size / TILE, y - sun[1] * s * size / TILE, z + sun[2] * s, s * 1.06
-                tau += s * min(1.0, max(0.0, h[int(y) % size, int(x) % size] - z) / 0.02)
-            out[a, b] = np.exp(-7 * tau)
+def billow(size, cells, seed):
+    """Ladrilho de bolotas que se repete sem emenda: 1 no meio de cada uma, 0 no fundo das frestas."""
+    np.random.seed(seed)
+    spots, out = np.random.random((cells, cells, cells, 4)), np.empty((size, size, size), np.float32)
+    for i in nb.prange(size):
+        for j in range(size):
+            for k in range(size):
+                x, y, z, best = i / size * cells, j / size * cells, k / size * cells, 9.0
+                for a in range(int(x) - 1, int(x) + 2):
+                    for b in range(int(y) - 1, int(y) + 2):
+                        for c in range(int(z) - 1, int(z) + 2):
+                            s = spots[a % cells, b % cells, c % cells]
+                            best = min(best, ((a + s[0] - x) ** 2 + (b + s[1] - y) ** 2 + (c + s[2] - z) ** 2) * (0.7 + 0.7 * s[3]))
+                out[i, j, k] = max(0.0, 1 - best)
     return out
 
 
-def flake(size):
-    """A miudeza que a folha não alcança, num ladrilho que se repete sem emenda: desenho de perto e recorte da beirada. Média 0,5."""
-    r, one = np.random.default_rng(4), size / TILE
-
-    def soft(s):
-        n = gaussian_filter(r.normal(size=(size, size)), s * one, mode='wrap')
-        return n / n.std()
-
-    # Ora crespa, ora esfumada.
-    mask = np.clip(0.55 + 0.5 * soft(0.14), 0.05, 1)
-    h, (y, x) = pile(size, mask), np.mgrid[:size, :size].astype(float)
-    for s, amp in ((0.09, 0.011), (0.035, 0.0045), (0.014, 0.0015)):
-        h = map_coordinates(h, [y + soft(s) * amp * one, x + soft(s) * amp * one], order=1, mode='grid-wrap')
-    k = np.clip(0.9 - mask, 0, 1)
-    h = gaussian_filter(h, 1, mode='wrap') * (1 - k) + gaussian_filter(h, 3, mode='wrap') * k
-    dy, dx = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) * one / 2, (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * one / 2
-    face = np.maximum((SUN[2] - dx * SUN[0] - dy * SUN[1]) / np.sqrt(1 + dx**2 + dy**2) * 0.6 + 0.4, 0)
-    crowd = sum(w * np.clip((h - gaussian_filter(h, s * one, mode='wrap')) / s, -1.6, 1.6) for w, s in ((0.2, 0.02), (0.3, 0.05), (0.3, 0.12), (0.22, 0.28)))
-    L = (0.45 + 0.8 * through(h, SUN) * face) * np.exp(crowd)
-    L = 0.6 * gaussian_filter(L, 0.8, mode='wrap') + 0.4 * gaussian_filter(L, 4, mode='wrap')
-    # O claro-escuro largo é o da folha: daqui só vale o miúdo.
-    L /= gaussian_filter(L, 0.3 * one, mode='wrap')
-    return L / L.mean() / 2
+def bumps(size=64):
+    """A miudeza que o volume não alcança: bolotas de três tamanhos."""
+    h = gaussian_filter(sum(w * billow(size, n, s) for w, n, s in ((0.52, 4, 1), (0.3, 8, 2), (0.18, 15, 3))), 0.6, mode='wrap')
+    lo, hi = np.percentile(h, [0.5, 99.5])
+    return mosaic([(h[:, ::-1, z] - lo) / (hi - lo) for z in range(size)], 8)
 
 
-@pjit
-def tuft(n, seed):
-    """Volume de um tufo: uma bola rala, comida por ruído em seis oitavas."""
-    g = np.zeros((n, n, n), np.float32)
-    for i in nb.prange(n):
-        for j in range(n):
-            for k in range(n):
-                x, y, z = 2 * i / (n - 1) - 1, 2 * j / (n - 1) - 1, 2 * k / (n - 1) - 1
-                r, e, q = np.sqrt(x * x + 1.7 * y * y + z * z), 0.0, 1.7
-                for o in range(6):
-                    # Cada oitava é girada e deslocada: sem isso a grade do ruído aparece.
-                    x, y, z = 0.36 * x + 0.48 * y - 0.8 * z, 0.6 * y - 0.8 * x, 0.48 * x + 0.64 * y + 0.6 * z
-                    e += 0.6**o * noise(x * q + 9.3, y * q + 7.1, z * q + 8.6, seed + o)
-                    q *= 2.03
-                g[i, j, k] = min(1.0, max(0.0, 1.5 - 2.1 * r + 1.6 * e)) * ramp(1.0, 0.75, r)
-    return g
-
-
-@pjit
-def puff(g, size, sun):
-    """Um tufo visto de frente: claridade e quanto cobre."""
-    n = len(g)
-    out = np.zeros((size, size, 2), np.float32)
-    for a in nb.prange(size):
-        for b in range(size):
-            y, x = (1 - (a + 0.5) / size) * (n - 1), (b + 0.5) / size * (n - 1)
-            t, l = 1.0, 0.0
-            for c in range(n - 1, -1, -1):
-                d = tri(g, x, y, float(c))
-                if d < 0.004:
-                    continue
-                dark = 0.0
-                for q in range(1, 9):
-                    s = n / 24 * q
-                    X, Y, Z = x + sun[0] * s, y + sun[1] * s, c + sun[2] * s
-                    if 0 <= X < n - 1 and 0 <= Y < n - 1 and 0 <= Z < n - 1:
-                        dark += tri(g, X, Y, Z) / 24
-                k = 1 - np.exp(-d * 7.0 / n)
-                # Metade da luz atravessa a névoa; a outra só chega onde o sol alcança.
-                l += t * k * (0.4 * np.exp(-dark * 1.2) + 0.6 * np.exp(-dark * 6.0))
-                t *= 1 - k
-            out[a, b, 0], out[a, b, 1] = l / max(1 - t, 1e-4), 1 - t
-    return out
-
-
-def mist():
-    """Quatro tufos de névoa num quadro, para o pé das torres e para quando uma delas se desmancha."""
-    tiles = []
-    for seed in (11, 51, 62, 117):
-        o = puff(tuft(128, seed), 256, SUN)
-        # A cor se estende além da beirada, para o mipmap não trazer preto.
-        i = distance_transform_edt(o[..., 1] < 0.05, return_distances=False, return_indices=True)
-        l = gaussian_filter(o[..., 0][i[0], i[1]], 1.5)
-        tiles.append(np.dstack([l / l.max()] * 3 + [o[..., 1]]))
-    return (np.vstack([np.hstack(tiles[:2]), np.hstack(tiles[2:])]) * 255 + 0.5).astype(np.uint8)
-
-
-def export(data):
+def export():
     OUT.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(mist()).save(OUT / 'portal-nevoa.webp', quality=75, method=6)
-    Image.fromarray((np.clip(flake(512), 0, 1) * 255 + 0.5).astype(np.uint8)).save(OUT / 'portal-floco.webp', quality=82, method=6)
-    # A borda de cada recorte se estende pelo vazio em volta, senão o mipmap traz cor de fora; longe dela, cor lisa.
-    T, done = tone(grade(data['sheet'].astype(np.float32))), data['done']
-    T = np.dstack([soften(T[..., a], done) for a in (0, 1)])
-    d, i = distance_transform_edt(~done, return_indices=True)
-    fill = T[i[0], i[1]]
-    T = fill + (gaussian_filter(fill, (12, 12, 0)) - fill) * smooth(5, 12, d)[..., None]
-    smoothed = [glow(*[data[f'{2 * k}-{x}'] for x in ('p', 'q', 'uv')], T) for k in range(len(TOWERS))]
-    deep = data['deep'].astype(np.float32)
-    i = distance_transform_edt(deep < -0.5, return_distances=False, return_indices=True)
-    deep = (deep[i[0], i[1]] - DEPTHS[0]) / (DEPTHS[1] - DEPTHS[0])
-    for tier, (width, quality) in SHEETS.items():
-        e = cv2.resize(T, (width, width // 2), interpolation=cv2.INTER_AREA)
-        # Em cima, a torre como ela é; embaixo, a espelhada.
-        gray = (np.vstack([e[..., 0], e[..., 1]]) * 255 + 0.5).astype(np.uint8)
-        Image.fromarray(gray).save(OUT / f'portal-luz-{tier}.webp', quality=quality, method=6)
-        e = np.clip(cv2.resize(deep, (width // 2, width // 4), interpolation=cv2.INTER_AREA), 0, 1)
-        Image.fromarray((e * 255 + 0.5).astype(np.uint8)).save(OUT / f'portal-relevo-{tier}.webp', quality=62, method=6)
+    bumps().save(OUT / 'torre-miudo.webp', quality=90, method=6)
+    cores = []
+    for k in range(len(TOWERS)):
+        D = cached(f'volume-{k}', lambda: whole(k))
+        for tier, (h, quality) in GRAIN.items():
+            volume(D, h).save(OUT / f'torre-{k}-{tier}.webp', quality=quality, method=6)
+        cores.append(core(D['d']))
+        log('torre', k)
+    for tier, sizes in TRIS.items():
         meshes = []
-        for i in range(len(TOWERS) * 2):
-            k, far = divmod(i, 2)
-            p, n, uv, q = [data[f'{i}-{x}'] for x in ('p', 'n', 'uv', 'q')]
-            soft = smoothed[k](p)
-            # O pé desce mais um pouco, para alcançar o mar também onde ele afunda.
-            p = p - [0, 1, 0] * (2.5 * smooth(11.5, 12.9, -p[:, 1:2]))
-            u, q = np.unique(reduce(p, q, (FAR if far else NEAR)[tier], far, far, posts(p, 1.3 if far else 0.65)), return_inverse=True)
-            q = q.reshape(-1, 3)
-            rest = far | ~torn(p[u], q)
-            p = press(rein(swell(p[u], q, n[u]), far), q)
-            c = np.zeros((len(u), 4), np.uint8)
-            # A luz lisa, a da torre espelhada, a curva (1 na de longe, 0 no miolo), e zero onde a casca acaba, meio onde ela faz contorno de perto.
-            c[:, :2] = soft[u] * 255
-            c[:, 2] = 1 if far else np.where(n[u, 3] < 0, 0, np.clip(n[u, 3] / BEND * 255, 2, 255))
-            core = n[u[q], 3].min(1) < 0
-            c[:, 3] = (128 + 127 * (1 if far else np.minimum(skyline(p, q[core]), skyline(p, q[~core])))) * rest
-            meshes.append((f'portal{k}' + '-longe' * far, p, n[u, :3], uv[u], c, q))
+        for k, far in np.ndindex(len(cores), 2):
+            p, q = thin(*cores[k], sizes[far])
+            meshes.append((f'portal{k}' + '-longe' * far, p, normals(p, q), np.zeros((len(p), 2)), np.zeros((len(p), 4), np.uint8), q))
         raw = WORK / f'portais-{tier}.glb'
         glb(raw, meshes)
         subprocess.run(['npx', '--yes', '@gltf-transform/cli@4.5.1', 'meshopt', str(raw), str(OUT / raw.name), '--level', 'high'], check=True, stdout=subprocess.DEVNULL)
-    for f in sorted(OUT.glob('port*')):
+    for f in sorted([*OUT.glob('port*'), *OUT.glob('torre-*')]):
         log(f.name, f.stat().st_size // 1024, 'kB')
 
 
 if __name__ == '__main__':
-    export(cached('assado', build))
+    export()

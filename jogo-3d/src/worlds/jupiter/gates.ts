@@ -1,72 +1,39 @@
-import { Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshDepthMaterial, PlaneGeometry, ShaderMaterial, Vector3, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import {
+  BackSide,
+  BoxGeometry,
+  type Data3DTexture,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
+  MeshDepthMaterial,
+  ShaderMaterial,
+  Vector3,
+} from 'three';
 import { SUN_DIR } from '../../render/stage';
 import type { Frame, Tier } from '../../render/types';
 import type { Gate } from '../../sim/gates';
-import { rng } from '../../sim/rng';
 import { Arches, SLOTS } from '../kit/arches';
 import type { Assets } from '../kit/assets';
+import { facing, turnOf } from '../kit/clouds';
 import { RUINS, type RockUniforms } from '../kit/rock';
 import { AIR_GLSL, type Air } from '../kit/sky';
+import { BRIGHT, CURVE, HI, LO, openBumps, openVolumes, SHAPES, slices, SPAN, ZERO } from './volume';
 
-/** Lado, em metros, do ladrilho da miudeza. O mesmo número de scripts/jupiter-portal.py. */
-const TILE = 2.2;
-/** Claridade máxima que a folha guarda e a curva com que ela é guardada. Os mesmos números de scripts/jupiter-portal.py. */
-const BRIGHT = 3.4;
-const CURVE = 2.4;
-/** Fundura, em metros, do preto e do branco do relevo, e a maior curva, em 1/m, que um vértice guarda. Também de lá. */
-const DEPTHS = [-0.05, 0.4];
-const BEND = 3.3;
+/** Passos do olhar dentro de uma torre. */
+const STEPS: Record<Tier, number> = { 0: 14, 1: 22, 2: 34 };
+/** Torres que entram na fila das nuvens do cenário, cada uma no seu lugar; as de trás vão juntas, antes delas. */
+export const AMONG = 4;
+/** Ordem de desenho das torres `i`: antes das nuvens que há entre elas e a câmera, e depois das que há atrás. */
+const turn = (i: number) => turnOf(i, AMONG) + (i ? -0.005 : 0.003);
+/** Metros do meio do vão até onde se mede o mar de cada lado. */
+const ASIDE = 12;
 /** Metros atrás da câmera em que nem a sombra de uma torre, de uns 27 m de altura, chega à tela. */
 const PAST = 45;
 /** Segundos que uma torre leva para se desmanchar. */
-const FADE = 1.5;
-/** Tufos de névoa por torre, por nível de qualidade: ao pé dela, em volta do vão, no alto, e os que saem quando ela se desmancha. */
-const TUFTS: Record<Tier, number> = { 0: 5, 1: 8, 2: 10 };
-const VEIL: Record<Tier, number> = { 0: 6, 1: 12, 2: 16 };
-const CREST: Record<Tier, number> = { 0: 4, 1: 7, 2: 8 };
-const SPLASH = 14;
+const FADE = 1.6;
 
-const SUN = `vec3(${SUN_DIR.toArray().map((n) => n.toFixed(5)).join(', ')})`;
-
-/** A cor sai da claridade: a sombra puxa para o castanho e a luz cheia para o amarelo, como no quadro-alvo. */
-const AMBER = /* glsl */ `
-vec3 amber(float l) {
-  float k = smoothstep(0.12, 0.36, l), q = smoothstep(0.6, 1.8, l);
-  return l * vec3(1.0, 0.405 - 0.062 * k - 0.04 * q, 0.178 - 0.092 * k - 0.014 * q);
-}`;
-
-/** 1 na borda do vão, no caminho da nave: ali a nuvem não se desfaz nem se mexe. */
-const LANE = /* glsl */ `
-float lane(vec3 p) {
-  return (1.0 - smoothstep(2.6, 3.8, abs(p.x))) * (1.0 - smoothstep(0.4, 1.2, abs(abs(p.y) - 2.66)));
-}`;
-
-/** `vHit`: segundos desde o golpe (negativo = torre inteira) e onde ele foi, nas medidas da torre. */
-const HIT_VERTEX = /* glsl */ `
-#define RUINS ${RUINS}
-uniform vec4 uBreak[RUINS]; uniform vec3 uBlow[RUINS];
-varying vec4 vHit;
-void melt(inout vec3 p) {
-  vHit = vec4(-1.0, 0.0, 0.0, 0.0);
-  float id = getIndirectIndex(gl_DrawID);
-  for (int i = 0; i < RUINS; i++) if (uBreak[i].y >= 0.0 && abs(uBreak[i].x - id) < 0.5) vHit = vec4(uBreak[i].y, uBlow[i]);
-  if (vHit.x < 0.0) return;
-  // O golpe empurra a nuvem para longe dele, e o vento leva o que sobra, cada farrapo no seu passo.
-  vec3 away = p - vHit.yzw;
-  float near = exp(-length(away) / 5.0), t = vHit.x;
-  float luck = 0.5 + 0.5 * sin(p.x * 1.3 + 2.0 * sin(p.y * 0.9)) * sin(p.y * 1.1 + 1.7);
-  p += normalize(away + 0.001) * (1.0 - exp(-7.0 * t)) * (2.6 * near + 0.5) + vec3(1.0, 0.5, -0.7) * t * t * (0.8 + 0.6 * luck);
-}`;
-
-/** Quanto ainda há de nuvem num ponto, de 1 a 0: o rombo que se abre no caminho da nave e os farrapos que somem. */
-const HIT_FRAGMENT = /* glsl */ `
-varying vec4 vHit;
-float left(vec3 p) {
-  if (vHit.x < 0.0) return 1.0;
-  float shred = clamp(1.8 * textureLod(uFlake, (p.xy + p.z * vec2(0.7, 0.45)) * 0.11 + 0.3, 1.0).r - 0.4, 0.0, 1.0);
-  float hole = length((p.xy - vHit.yz) * vec2(0.85, 1.0)) - 3.6 * (1.0 - exp(-14.0 * vHit.x)) - 2.0 * vHit.x + 1.6 * (shred - 0.5);
-  return min(hole * 0.9, 1.3 * (shred + 0.7 - 1.9 * vHit.x / ${FADE.toFixed(1)}));
-}`;
+const vec = (v: readonly number[]) => `vec3(${v.map((n) => n.toFixed(5)).join(', ')})`;
+const num = (n: number) => n.toFixed(4);
 
 export interface TowersOptions {
   tier: Tier;
@@ -74,322 +41,312 @@ export interface TowersOptions {
   air: Air;
   /** Altura do mar de nuvens num ponto do mundo. */
   ground: (x: number, z: number) => number;
-  /** Cor da névoa do mar em plena luz. */
-  mist: Color;
 }
 
-type Clock = { value: number };
+/** Uma torre de pé. */
+interface Tower {
+  gate: Gate;
+  /** Qual dos volumes, e se ele vem espelhado. */
+  shape: number;
+  flip: 0 | 1;
+  wide: number;
+  /** Altura do mar à esquerda, no meio e à direita, a partir do meio do vão. */
+  sea: [number, number, number];
+  /** Onde levou o golpe, a partir do meio do vão, e há quantos segundos. */
+  blow: Vector3;
+  age: number;
+}
 
 /**
- * As torres de nuvem de Júpiter: cúmulos com uma janela. O corpo é uma casca com a luz de dentro da nuvem já pintada; a
- * beirada se desfaz e ferve no shader, e tufos de névoa a ligam ao mar.
+ * As torres de nuvem de Júpiter: cúmulos com uma janela. São volumes de verdade: cada ponto da tela anda por dentro da
+ * nuvem, que tem a luz já assada, e a beirada é rala e macia a qualquer distância. De `Arches` vêm a escolha das formas e um
+ * miolo opaco e leve, que tapa o que está atrás e faz a sombra.
  */
 export class Towers extends Arches {
-  private readonly time: Clock = { value: 0 };
-  private readonly mist: Mist;
+  /** Da mais longe à mais perto. A primeira leva todas as que passam de `AMONG`. */
+  private readonly layers: Layer[];
+  private readonly towers: (Tower | undefined)[] = Array(SLOTS);
+  private readonly volume = { value: null as Data3DTexture | null };
+  private readonly bumps = { value: null as Data3DTexture | null };
 
   constructor(private readonly site: TowersOptions) {
-    const time = { value: 0 };
     const { x: clear, y: pace } = site.air.uniforms.uAir.value;
-    super({ ...site, gone: clear + 1 / pace, past: PAST, farShade: true, body: (ruins) => cloud(site, { ...ruins, uTime: time }) });
-    this.time = time;
-    this.mist = new Mist(site, time);
+    super({ ...site, gone: clear + 1 / pace, past: PAST, farShade: true, body: async (ruins) => [core(ruins, site.air), shade(ruins)] });
+    const material = new ShaderMaterial({
+      side: BackSide,
+      transparent: true,
+      depthWrite: false,
+      uniforms: { ...site.air.uniforms, uVolume: this.volume, uBumps: this.bumps },
+      vertexShader: VERTEX,
+      fragmentShader: fragment(site.tier),
+    });
+    this.layers = Array.from({ length: AMONG + 1 }, (_, i) => new Layer(material, i ? 1 : SLOTS, i));
   }
 
   override async load(): Promise<void> {
-    await Promise.all([super.load(), this.mist.load()]);
-    this.root.add(this.mist.mesh);
+    const { tier, assets } = this.site;
+    const [volume, bumps] = await Promise.all([openVolumes(assets, tier), openBumps(assets), super.load()]);
+    this.volume.value = volume.map;
+    // A altura que conta é a da nuvem que se vê, e não a do miolo.
+    volume.tops.forEach((top, k) => (this.arches[k].top = top));
+    this.bumps.value = bumps;
+    // O miolo vem antes do mar e do céu, que assim nem são pintados atrás dele.
+    this.root.children[0].renderOrder = -10;
+    this.root.add(...this.layers.map((l) => l.mesh));
   }
 
   override update(f: Frame): void {
-    this.time.value = f.time;
     super.update(f);
+    const line = facing(f).map((g) => this.towers[g.index % SLOTS]!);
+    for (const t of line) if (t.age >= 0) t.age += f.dt;
+    this.layers.forEach((layer, i) => layer.show(i ? line.slice(AMONG - i, AMONG - i + 1) : line.slice(AMONG).reverse()));
   }
 
   override shatter(gate: Gate, at: Vector3): void {
     super.shatter(gate, at);
-    this.mist.splash(gate, at);
+    const t = this.towers[gate.index % SLOTS];
+    if (t?.gate !== gate || t.age >= 0) return;
+    t.age = 1e-4;
+    t.blow.set(at.x, at.y - gate.y, at.z + gate.z);
   }
 
-  override reset(): void {
-    super.reset();
-    this.mist.reset();
+  /** A nave se acabou em `at` e a torre fica. Some só o miolo dela, que cortaria reto a fumaça da batida. */
+  bare(at: Vector3): void {
+    const t = this.towers.find((t) => t && t.age < 0 && Math.abs(at.z + t.gate.z) < HI[2]);
+    if (t) super.shatter(t.gate, at);
   }
 
-  protected override place(slot: Parameters<Arches['place']>[0], g: Gate): void {
-    super.place(slot, g);
-    this.mist.settle(g, this.site.ground, slot.arch.shape!.top);
+  protected override place(slot: Parameters<Arches['place']>[0], gate: Gate): void {
+    super.place(slot, gate);
+    const { shape, flip } = slot.arch;
+    this.towers[gate.index % SLOTS] = { gate, shape: this.arches.indexOf(shape!), flip, wide: slot.wide, sea: [-ASIDE, 0, ASIDE].map((x) => this.site.ground(x, 3 - gate.z) - gate.y) as Tower['sea'], blow: new Vector3(), age: -1 };
   }
 }
 
-/** O corpo: o material da tela e o do mapa de sombra. */
-async function cloud({ tier, assets, air }: TowersOptions, uniforms: RockUniforms & { uTime: Clock }): Promise<[Material, Material]> {
-  const [sheet, relief, flake] = await Promise.all([
-    assets.texture(`portal-luz-${tier}.webp`, { gray: true, anisotropy: [2, 4, 8][tier] }),
-    assets.texture(`portal-relevo-${tier}.webp`, { gray: true }),
-    assets.texture('portal-floco.webp', { gray: true, repeat: true, anisotropy: 2 }),
-  ]);
-  const maps = { uSheet: { value: sheet }, uRelief: { value: relief }, uFlake: { value: flake } };
-  const material = air.material({
-    vertexColors: true,
-    alphaToCoverage: tier > 0,
-    // A casca é aberta atrás: a sombra sai dos dois lados dela.
-    shadowSide: DoubleSide,
-    key: `torre|${tier}`,
-    patch: (shader) => {
-      Object.assign(shader.uniforms, uniforms, maps);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec2 sheetUv; uniform float uTime;\nvarying vec3 vP; varying vec3 vN; varying vec4 vSheet;\n${LANE}`)
-        .replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${HIT_VERTEX}`)
-        .replace('#include <color_vertex>', 'vColor = color; vec4 place = getBatchingColor(getIndirectIndex(gl_DrawID));')
-        .replace(
-          '#include <begin_vertex>',
-          /* glsl */ `#include <begin_vertex>
-          float flip = step(1.5, sheetUv.x);
-          // A metade de baixo da folha é a torre espelhada, com o sol do outro lado. Depois: metros acima do mar e o tom da torre.
-          vSheet = vec4(sheetUv.x - 2.0 * flip, (sheetUv.y + flip) * 0.5, position.y + place.y, place.x);
-          vP = position; vN = normal;
-          // A nuvem ferve devagar.
-          float boil = sin(uTime * 0.8 + dot(position, vec3(1.7, 1.1, 0.9))) + sin(uTime * 0.55 + dot(position, vec3(-0.9, 1.6, 1.3)));
-          transformed += normal * 0.05 * boil * (1.0 - lane(position));
-          // A luz lisa, sem os recortes da folha: a da torre ou a da espelhada.
-          vColor.r = mix(color.r, color.g, flip);
-          melt(transformed);`,
-        )
-        // A sombra da própria torre já está na folha: procura a dos outros mais perto do sol, fora dela.
-        .replace('#include <shadowmap_vertex>', `worldPosition.xyz += ${SUN} * max(0.0, (9.0 - position.z) / ${SUN_DIR.z.toFixed(5)});\n#include <shadowmap_vertex>`);
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          /* glsl */ `#include <common>
-          varying vec3 vP; varying vec3 vN; varying vec4 vSheet;
-          uniform sampler2D uSheet; uniform sampler2D uRelief; uniform sampler2D uFlake; uniform float uTime;
-          ${AMBER}
-          ${LANE}
-          ${HIT_FRAGMENT}`,
-        )
-        .replace('#include <color_fragment>', '')
-        .replace(
-          '#include <normal_fragment_maps>',
-          /* glsl */ `
-          vec3 facing = normalize(vN);
-          float face = dot(facing, normalize(vViewPosition) * mat3(viewMatrix));
-          // A miudeza que a folha não alcança, de frente, de cima ou de lado. O ladrilho tem o sol no canto de cima, à
-          // esquerda; na torre espelhada ele vem do outro lado.
-          float mirror = step(0.5, vSheet.y);
-          vec3 at = vec3(vP.x * (1.0 - 2.0 * mirror), vP.y - uTime * 0.018, vP.z) / ${TILE}, turn = abs(facing);
-          // Rente à câmera a miudeza embaça.
-          float blur = 2.5 - 1.5 * smoothstep(4.0, 12.0, vViewPosition.z);
-          vec3 px = dFdx(at) * blur, py = dFdy(at) * blur;
-          float flake = turn.x > max(turn.y, turn.z) ? textureGrad(uFlake, vec2(-at.z, at.y), vec2(-px.z, px.y), vec2(-py.z, py.y)).r
-            : turn.y > turn.z ? textureGrad(uFlake, at.xz, px.xz, py.xz).r
-            : textureGrad(uFlake, at.xy, px.xy, py.xy).r;
-          // A casca passa um palmo acima da nuvem. Perto da beirada de uma bolota, o olhar passa por cima do que está mais
-          // fundo do que a distância até essa beirada, e o contorno que sobra é o das bolotas miúdas.
-          float deep = ${DEPTHS[0]} + ${DEPTHS[1] - DEPTHS[0]} * texture2D(uRelief, vec2(vSheet.x, vSheet.y * 2.0 - mirror)).r;
-          // A malha corta a curva da bolota reto: o que sobra de lado entre um vértice e outro não conta como de frente.
-          float bend = max(${BEND} * vColor.b, 0.01), past = face - min(0.5, ${[0.6, 0.4, 0.28][tier]} * bend);
-          float edge = sign(past) * (1.0 - sqrt(max(0.0, 1.0 - past * past))) / bend;
-          // Ao longe o contorno é nítido. De perto a nuvem fica rala até sumir, em vez de acabar num recorte.
-          float thin = 1.0 - smoothstep(12.0, 30.0, vViewPosition.z);
-          float rim = max(edge, (1.0 + thin) * smoothstep(0.35, 0.8, past)) - deep - 0.3 * (0.8 - flake) * (1.0 - lane(vP));
-          // Na malha de longe, o relevo só diz onde há nuvem e onde não há.
-          if (abs(vColor.b * 255.0 - 1.0) < 0.5) rim = ${((DEPTHS[0] + DEPTHS[1]) / 2).toFixed(3)} - deep;
-          float cover = rim / mix(clamp(2.0 * fwidth(rim), 0.17, 0.35), 0.7, thin) + 0.5 * (1.0 - thin);
-          // O pé se desfaz no mar, e a casca, onde ela acaba e, de perto, também onde faz contorno.
-          float whole = mix(min(1.0, 1.5 * vColor.a), max(0.0, 2.0 * vColor.a - 1.0), thin);
-          cover = min(cover, min((vSheet.z + 1.2 - 2.4 * flake) * 1.2, mix(4.0, 1.4, thin) * (2.0 * whole - flake)));
-          cover = min(cover, left(vP));
-          // A que se desmancha some primeiro na cara da câmera, onde mostraria os triângulos.
-          if (vHit.x >= 0.0) {
-            thin = 1.0;
-            cover = min(cover, 0.1 * vViewPosition.z - 0.8);
-          }
-          // Um pontilhado fino, que o olho junta, faz os meios-tons que faltam entre uma amostra e outra.
-          cover += ${tier > 0 ? '0.25' : '1.0'} * thin * (fract(52.983 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5);
-          ${tier > 0 ? 'if (cover < 0.05) discard;' : 'if (cover < 0.5) discard;'}
-          diffuseColor.a = min(cover, 1.0);
-          // Só para o three.js calcular a sombra que vem de fora: de frente para o sol e branco.
-          diffuseColor.rgb = vec3(1.0);
-          normal = mat3(viewMatrix) * ${SUN};`,
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          /* glsl */ `#include <lights_fragment_end>
-          float shade = reflectedLight.directDiffuse.g / (directionalLights[0].color.g * RECIPROCAL_PI);
-          // De perto, o que a folha tem a mais ou a menos que a luz lisa é contido: ali os recortes dela apareceriam.
-          float detail = texture2D(uSheet, vSheet.xy).r - vColor.r, most = clamp(0.012 * vViewPosition.z - 0.06, 0.05, 0.4);
-          float light = ${BRIGHT.toFixed(1)} * pow(vColor.r + detail / sqrt(1.0 + detail * detail / (most * most)), ${CURVE.toFixed(1)}) * vSheet.w;
-          // A sombra que vem de fora é rala: dentro da nuvem a luz se espalha por baixo dela.
-          light *= 0.55 + 0.45 * shade;
-          // O lado da torre que dá as costas ao sol é mais fundo. Numa que se desmancha a luz atravessa tudo.
-          light *= clamp(1.0 + 0.03 * dot(vP.xy, ${SUN}.xy * vec2(1.0 - 2.0 * mirror, 1.0)), 0.6, 1.15);
-          light = mix(light, 0.5 * light + 0.45, smoothstep(0.0, 0.25, vHit.x));
-          // Na beirada que se desfaz há menos nuvem: ao longe ela fica mais escura e mais quente antes de sumir; de perto é
-          // névoa com a luz atravessando. Rente à câmera o ar todo já é essa névoa, e as frestas perdem o fundo.
-          float bare = 1.0 - min(cover, 1.0);
-          light *= (0.65 + 0.7 * flake) * (1.0 - 0.5 * bare * (1.0 - thin));
-          reflectedLight.directDiffuse = mix(amber(light), vec3(1.1, 0.5, 0.17) * vSheet.w, max(0.42 * (1.0 - smoothstep(3.0, 21.0, vViewPosition.z)), 0.7 * bare * thin));
-          reflectedLight.indirectDiffuse = vec3(0.0);`,
-        );
-    },
+/** Um desenho: uma torre ou, ao longe, várias. */
+class Layer {
+  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private readonly data: InstancedBufferAttribute[];
+
+  constructor(material: ShaderMaterial, most: number, order: number) {
+    const g = new InstancedBufferGeometry();
+    const box = new BoxGeometry().translate(0.5, 0.5, 0.5);
+    g.setIndex(box.index).setAttribute('position', box.attributes.position);
+    this.data = ['aAt', 'aSea', 'aHit'].map((name) => {
+      const data = new InstancedBufferAttribute(new Float32Array(most * 4), 4);
+      g.setAttribute(name, data);
+      return data;
+    });
+    this.mesh = new Mesh(g, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = turn(order);
+  }
+
+  show(all: readonly Tower[]): void {
+    const towers = all.filter((t) => t.age < FADE);
+    this.mesh.visible = towers.length > 0;
+    this.mesh.geometry.instanceCount = towers.length;
+    const [at, level, hit] = this.data;
+    towers.forEach(({ gate, shape, flip, wide, sea, blow, age }, i) => {
+      at.setXYZW(i, flip ? -wide : wide, gate.y, -gate.z, shape);
+      level.setXYZ(i, ...sea);
+      hit.setXYZW(i, blow.x, blow.y, blow.z, age);
+    });
+    for (const a of this.data) a.needsUpdate = true;
+  }
+}
+
+const AMBER = /* glsl */ `
+/** O ar cobre uma torre distante mais do que o resto: a que aparece dentro do vão de outra não se confunde com ela. */
+vec3 hazed(vec3 ray) { return ray * (1.2 + 1.2 * smoothstep(55.0, 115.0, length(ray))); }
+/** A cor sai da claridade: a sombra puxa para o castanho e a luz cheia para o amarelo, como no quadro-alvo. */
+vec3 amber(float l) {
+  float k = smoothstep(0.12, 0.36, l), q = smoothstep(0.6, 1.8, l);
+  return l * vec3(1.0, 0.405 - 0.055 * k + 0.07 * q, 0.178 - 0.09 * k + 0.015 * q);
+}`;
+
+/** O miolo de uma torre golpeada encolhe até o lugar do golpe, e a sombra dela com ele. Na tela ele some na hora: dali em diante se vê através. */
+const SHRINK = (screen: boolean) => /* glsl */ `
+uniform vec4 uBreak[${RUINS}]; uniform vec3 uBlow[${RUINS}];
+vec3 shrink(vec3 p) {
+  float id = getIndirectIndex(gl_DrawID);
+  for (int i = 0; i < ${RUINS}; i++)
+    if (uBreak[i].y >= 0.0 && abs(uBreak[i].x - id) < 0.5) p = ${screen ? 'vec3(0.0)' : `mix(p, uBlow[i], smoothstep(0.0, ${num(FADE)}, uBreak[i].y))`};
+  return p;
+}`;
+
+/** O miolo opaco, um palmo para dentro da nuvem, da cor da sombra dela: onde o olhar gasta os passos antes de chegar, é ele que se vê. Rente à câmera a nuvem se abre, e ele dá passagem. */
+const core = (uniforms: RockUniforms, air: Air) =>
+  new ShaderMaterial({
+    uniforms: { ...uniforms, ...air.uniforms },
+    vertexShader: /* glsl */ `
+    #include <common>
+    #include <batching_pars_vertex>
+    ${SHRINK(true)}
+    varying vec3 vRay;
+    void main() {
+      #include <batching_vertex>
+      vec4 p = modelMatrix * batchingMatrix * vec4(shrink(position), 1.0);
+      vRay = p.xyz - cameraPosition;
+      gl_Position = projectionMatrix * viewMatrix * p;
+    }`,
+    fragmentShader: /* glsl */ `
+    varying vec3 vRay;
+    ${AIR_GLSL}
+    ${AMBER}
+    void main() {
+      if (gl_FragCoord.w > 0.14) discard;
+      gl_FragColor = vec4(throughAir(amber(0.3), hazed(vRay), 4.0), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
   });
 
-  const shadow = new MeshDepthMaterial();
-  shadow.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms, maps);
+function shade(uniforms: RockUniforms): MeshDepthMaterial {
+  const material = new MeshDepthMaterial();
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vP;')
-      .replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${HIT_VERTEX}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;\nmelt(transformed);');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vP; uniform sampler2D uFlake;\n${HIT_FRAGMENT}`)
-      .replace('#include <map_fragment>', 'if (left(vP) < 0.5) discard;');
+      .replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${SHRINK(false)}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = shrink(transformed);');
   };
-  shadow.customProgramCacheKey = () => 'torre-sombra';
-  return [material, shadow];
+  material.customProgramCacheKey = () => 'torre-sombra';
+  return material;
 }
 
-/** Tufos de névoa: ao pé de cada torre, em volta do vão quando a câmera passa, e voando de uma que se desmancha. Um desenho só. */
-class Mist {
-  readonly mesh: InstancedMesh<PlaneGeometry, ShaderMaterial>;
-  private readonly foot: number;
-  private readonly veil: number;
-  private readonly crest: number;
-  /** Por tufo: desenho (0 a 3), quando nasceu (0 = não some, -1 = só de perto), claridade, e a altura do mar ali. */
-  private readonly card: InstancedBufferAttribute;
-  private readonly matrix = new Matrix4();
-  private readonly free: number;
-  private turn = 0;
+const VERTEX = /* glsl */ `
+attribute vec4 aAt, aSea, aHit;
+varying vec3 vRay; flat varying vec3 vFrom; flat varying vec4 vAt; flat varying vec3 vSea; flat varying vec4 vHit;
+void main() {
+  vec3 lo = ${vec(LO)}, hi = ${vec(HI)};
+  // No vão mais alto o pé fica no ar: o volume se estende para baixo até o mar.
+  lo.y = min(lo.y, min(aSea.x, min(aSea.y, aSea.z)) - 1.0);
+  vec3 at = vec3(0.0, aAt.yz), p = at + mix(lo, hi, position) * vec3(abs(aAt.x), 1.0, 1.0);
+  vRay = p - cameraPosition;
+  vFrom = cameraPosition - at;
+  vAt = aAt;
+  vSea = aSea.xyz;
+  vHit = aHit;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}`;
 
-  constructor({ tier, assets, air, mist }: TowersOptions, private readonly time: Clock) {
-    this.foot = TUFTS[tier];
-    this.veil = VEIL[tier];
-    this.crest = CREST[tier];
-    this.free = SLOTS * (this.foot + this.veil + this.crest);
-    const count = this.free + RUINS * SPLASH;
-    this.card = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
-    const geometry = new PlaneGeometry();
-    geometry.setAttribute('card', this.card);
-    this.load = async () => {
-      this.mesh.material.uniforms.uTuft.value = await assets.texture('portal-nevoa.webp');
-    };
-    this.mesh = new InstancedMesh(
-      geometry,
-      new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        uniforms: { ...air.uniforms, uTuft: { value: null }, uTime: time, uColor: { value: mist } },
-        vertexShader: /* glsl */ `
-        attribute vec4 card;
-        uniform float uTime;
-        varying vec2 vUv; varying vec3 vRay; varying vec4 vCard;
-        void main() {
-          vUv = (vec2(mod(card.x, 2.0), floor(card.x * 0.5)) + vec2(uv.x, 1.0 - uv.y)) * 0.5;
-          float born = step(0.001, card.y), veil = step(card.y, -0.5);
-          float age = born * (uTime - card.y) / ${FADE.toFixed(1)};
-          float sway = sin(uTime * 0.35 + instanceMatrix[3].x + instanceMatrix[3].z);
-          float size = mix(1.0 + 0.05 * sway, (0.35 + 1.1 * (1.0 - exp(-5.0 * age))) * step(age, 1.0), born);
-          vec4 at = modelMatrix * instanceMatrix * vec4(position.xy * size, 0.0, 1.0);
-          // A terceira coluna, que um cartão não usa, diz para onde o tufo é soprado.
-          at.xyz += instanceMatrix[2].xyz * (1.0 - exp(-3.0 * age)) * born + vec3(0.25 * sway * (1.0 - born), 0.0, 0.0);
-          vRay = at.xyz - cameraPosition;
-          float far = length(vRay);
-          float solid = mix(0.85, 0.9 * (1.0 - age) * smoothstep(0.0, 0.06, age), born) * smoothstep(3.0, 9.0, far);
-          // Os do vão só aparecem depois que a nave passou: são a maciez da nuvem vista de dentro.
-          vCard = vec4(card.z, mix(solid, smoothstep(1.5, 4.0, far) * (1.0 - smoothstep(14.0, 24.0, far)), veil), at.y - card.w, max(born, veil));
-          vec4 eye = viewMatrix * at;
-          gl_Position = projectionMatrix * eye;
-          // Para o teste de profundidade ele está um pouco mais perto: nenhuma bolota da torre corta o tufo ao meio.
-          vec4 front = projectionMatrix * vec4(eye.xy, min(eye.z + 4.0, -0.5), 1.0);
-          gl_Position.z = front.z / front.w * gl_Position.w;
-        }`,
-        fragmentShader: /* glsl */ `
-        uniform sampler2D uTuft; uniform vec3 uColor;
-        varying vec2 vUv; varying vec3 vRay; varying vec4 vCard;
-        ${AIR_GLSL}
-        ${AMBER}
-        void main() {
-          vec4 tuft = texture2D(uTuft, vUv);
-          float cover = tuft.a * vCard.y * smoothstep(-0.2, 1.0, vCard.z);
-          if (cover < 0.004) discard;
-          // Ao pé da torre, meio a meio com a névoa do mar; os outros são da cor dela.
-          vec3 color = mix(uColor * tuft.r, amber(vCard.x * tuft.r), 0.45 + 0.55 * vCard.w);
-          gl_FragColor = vec4(throughAir(color, vRay, 4.0), cover);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-      }),
-      count,
-    );
-    this.mesh.frustumCulled = false;
-    this.reset();
-  }
-
-  load: () => Promise<void>;
-
-  /** Assenta os tufos ao pé da torre, os do meio mais perto da parede, em volta do vão e no alto, a `top` metros dele. */
-  settle(g: Gate, ground: (x: number, z: number) => number, top: number): void {
-    const rand = rng(g.look * 2 ** 31);
-    let i = this.base(g);
-    for (let k = 0; k < this.foot; k++, i++) {
-      const x = ((k + rand()) / this.foot - 0.5) * 36;
-      const z = 3 + 4.5 * Math.min(1, Math.abs(x) / 9) + 1.5 * rand();
-      const sea = ground(x, z - g.z);
-      const wide = 6 + 4 * rand();
-      this.put(i, x, sea + 0.3 + 0.9 * rand(), z - g.z, wide, wide * 0.7, [0, 0, 0]);
-      this.card.setXYZW(i, Math.floor(rand() * 4), 0, 1.2 + 1.2 * rand(), sea);
+const fragment = (tier: Tier) => /* glsl */ `
+precision highp sampler3D;
+uniform sampler3D uVolume, uBumps; uniform mat4 projectionMatrix;
+varying vec3 vRay; flat varying vec3 vFrom; flat varying vec4 vAt; flat varying vec3 vSea; flat varying vec4 vHit;
+${AIR_GLSL}
+const vec3 LO = ${vec(LO)}, HI = ${vec(HI)}, SUN = ${vec(SUN_DIR.toArray())};
+${AMBER}
+/** 1 na borda do vão, no caminho da nave: ali a nuvem não se desfaz nem se mexe. */
+float lane(vec3 p) { return (1.0 - smoothstep(2.6, 3.8, abs(p.x))) * (1.0 - smoothstep(0.4, 1.2, abs(abs(p.y) - 2.66))); }
+/** Bolotas: um ladrilho de 7 m e, de perto, outro de 2 m. */
+float bumps(vec3 p) { return textureLod(uBumps, vec3(p.x * 0.8 - p.z * 0.6, p.y, p.x * 0.6 + p.z * 0.8) * 0.13, 0.0).r; }
+float specks(vec3 p) { return textureLod(uBumps, p.zxy * 0.47 + 0.3, 0.0).r - 0.6; }
+void main() {
+  vec3 dir = normalize(vRay), wide = vec3(abs(vAt.x), 1.0, 1.0);
+  vec3 from = vFrom / wide, go = dir / wide;
+  vec3 lo = LO; lo.y = min(lo.y, min(vSea.x, min(vSea.y, vSea.z)) - 1.0);
+  vec3 a = (lo - from) / go, b = (HI - from) / go, near = min(a, b), far = max(a, b);
+  float t = max(max(near.x, near.y), max(near.z, 0.3)), end = min(far.x, min(far.y, far.z));
+  // Cada ponto da tela começa um pouco antes ou depois: os passos não aparecem como degraus.
+  float luck = fract(52.983 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+  float age = max(vHit.w, 0.0);
+  float clear = 1.0, light = 0.0, mid = 0.0, mist = 0.0, first = 1e4, left = 1e4;
+  for (int i = 0; i < ${STEPS[tier]}; i++) {
+    if (t > end || clear < 0.02) break;
+    vec3 p = from + go * t;
+    // O golpe empurra a nuvem para longe dele.
+    vec3 away = p - vHit.xyz;
+    float burst = length(away * vec3(0.85, 1.0, 0.5));
+    if (age > 0.0) p -= away * 0.4 * (1.0 - exp(-7.0 * age)) * exp(-burst * 0.16);
+    vec3 at = (p * vec3(sign(vAt.x), 1.0, 1.0) - LO) / (HI - LO);
+    at.z = (vAt.w + clamp(at.z, ${num(0.5 / slices(tier))}, ${num(1 - 0.5 / slices(tier))})) * ${num(1 / SHAPES)};
+    vec4 s = textureLod(uVolume, at, 0.0);
+    float gap = -${num(SPAN)} * log(max(1.0 - s.r, 0.004) * ${num(1 / (1 - ZERO))});
+    float hold = age > 0.0 ? 0.0 : lane(p), soft = mix(mix(0.9, 0.3, smoothstep(6.0, 40.0, t)), 0.2, hold), n = 0.6, fine = 0.0, mass = 0.5;
+    float rim = length(max(abs(p.xy) - vec2(3.2, 0.0), 0.0)) - 2.65;
+    float close = smoothstep(110.0, 40.0, t) * smoothstep(5.0, 12.0, t);
+    // Mais longe que isto, nem o maior lobo chega aqui.
+    if (gap < 0.9) {
+      // Lobos de 5 m: sem eles a frente da torre é uma parede. Fora do caminho da nave, onde a borda e o alto ficam no lugar.
+      mass = textureLod(uBumps, p.yzx * 0.045 + vAt.w * 0.37, 0.0).r;
+      gap += (0.5 - mass) * smoothstep(0.8, 3.0, rim) * smoothstep(2.5, 5.0, abs(p.x));
+      n = bumps(p);
+      gap += (0.6 - n) * 0.6 * (1.0 - hold);
+${tier ? `      if (gap < 0.3 && close > 0.0) {
+        fine = close * 0.5 * specks(p);
+        gap -= fine * 0.6 * (1.0 - hold);
+      }
+` : ''}    }
+    if (age > 0.0) {
+      // Abre-se um rombo, e o que sobra em volta fica ralo e some aos farrapos.
+      gap = max(gap, 4.5 * (1.0 - exp(-12.0 * age)) + 5.0 * age - burst + 4.0 * (0.6 - n)) + age * (3.4 - 4.0 * n);
+      soft += 0.9 * age;
     }
-    for (let k = 0; k < this.veil; k++, i++) {
-      const a = ((k + rand()) / this.veil) * 2 * Math.PI;
-      const size = 4 + 2.5 * rand();
-      const out = size * 0.14;
-      const [x, y] = [Math.cos(a), Math.sin(a)];
-      this.put(i, x * (6 + out), g.y + Math.sign(y) * Math.min(1, 1.4 * Math.abs(y)) * (2.7 + out), 3.5 * rand() - 2.3 - g.z, size, size * 0.8, [0, 0, 0]);
-      // O lado do vão que olha para o sol é claro, e o outro fica em sombra.
-      this.card.setXYZW(i, Math.floor(rand() * 4), -1, 1.4 - 0.8 * (x * SUN_DIR.x + y * SUN_DIR.y), -99);
+    // Nada encosta no lado da caixa, que se veria como um corte reto.
+    vec3 side = min(HI - p, p - lo);
+    gap += 1.5 * smoothstep(1.2, 0.0, side.x);
+    float high = p.y - mix(vSea.y, p.x < 0.0 ? vSea.x : vSea.z, min(1.3, abs(p.x) * ${num(1 / ASIDE)})), foam = 0.0;
+    // Rente ao mar ela se desfaz.
+    float damp = smoothstep(3.0, 0.0, high) * (1.0 - hold);
+    soft += 1.6 * damp;
+    float cloud = clamp(0.5 - gap / soft, 0.0, 1.0);
+    float pace = max(gap * 0.75 - 0.25 * soft, soft * 0.4);
+    // No pé ela se espalha em névoa baixa e rala, que começa a estes metros daqui.
+    float skirt = high + 0.55 * max(gap, 0.0) - 2.6 * n;
+    pace = min(pace, max(skirt * 0.7, 0.5));
+    if (high < 3.0) {
+      float above = smoothstep(-0.2, 1.2, high);
+      foam = clamp(-skirt * 0.5, 0.0, 1.0) * (1.0 - cloud) * smoothstep(0.0, 3.5, min(side.x, side.z)) * above;
+      cloud *= above;
     }
-    for (let k = 0; k < this.crest; k++, i++) {
-      // De perto e de baixo, quem faz o contorno do alto é a frente da torre, que é mais baixa que o topo.
-      const size = 6 + 2 * rand();
-      const z = 3.5 * rand();
-      this.put(i, ((k + rand()) / this.crest - 0.5) * 17, g.y + top - 2.2 - 0.43 * z + rand(), z - g.z, size, size * 0.8, [0, 0, 0]);
-      this.card.setXYZW(i, Math.floor(rand() * 4), -1, 1.7, -99);
+    // Rente à câmera a nuvem toda se abre.
+    float open = smoothstep(0.8, 5.0, t) * (1.0 - smoothstep(${num(FADE * 0.5)}, ${num(FADE)}, age));
+    if (i == 0) pace *= 0.6 + 0.4 * luck;
+    float thick = (cloud * 3.5 / soft + foam * 1.5) * open;
+    if (thick > 0.01) {
+      float k = 1.0 - exp(-thick * pace);
+      float l = ${num(BRIGHT)} * pow(vAt.x < 0.0 ? s.b : s.g, ${num(CURVE + 0.8)});
+      // Em volta do vão a parede é funda e fica à sombra, mais ainda de longe: é por esse anel que se mira.
+      l *= mix(mix(0.42, 0.16, smoothstep(25.0, 60.0, t)), 1.0, smoothstep(0.2, 3.5, rim)) * (0.72 + 0.4 * mass);
+      // A bolota clareia do lado do sol, e a fresta entre duas é funda.
+      vec3 lit = p + SUN * 0.35;
+      float slope = n - bumps(lit) + ${tier > 1 ? 'fine - (close > 0.0 ? close * 0.5 * specks(lit) : 0.0)' : 'fine'};
+      l *= clamp(1.0 + 1.3 * slope, 0.5, 1.6) * mix(0.75, 1.15, clamp((n + fine) * 1.3 - 0.15, 0.0, 1.0));
+      // O lado da torre que dá as costas ao sol é mais fundo.
+      l *= clamp(1.0 + 0.065 * dot(p.xy, SUN.xy), 0.35, 1.6);
+      // Numa que se desmancha o sol chega a cada farrapo.
+      l = mix(l, max(0.05, 0.6 * l + 0.3 + 1.6 * slope), smoothstep(0.0, 0.3, age));
+      l += 0.07;
+      light += clear * k * l / sqrt(1.0 + l * l * 0.2);
+      mist += clear * k * foam;
+      mid += clear * k * t;
+      // Da superfície, e não de onde o passo caiu: senão a sorte de cada ponto viraria pontilhado onde o mar o corta.
+      first = min(first, t + clamp(gap, -soft, soft) - 1.5 * damp);
+      clear *= 1.0 - k;
     }
-    this.sync();
+    left = gap + 2.0 * (hold + damp);
+    t += pace;
   }
+  // Os passos acabaram rente a ela, numa fresta: o que falta é sombra, e não o céu de trás. Na borda do vão não, que mudaria de lugar.
+  if (t < end && age == 0.0) {
+    float k = clear * smoothstep(0.45, 0.1, left);
+    light += k * 0.35;
+    mid += k * t;
+    first = k > 0.0 ? min(first, t) : first;
+    clear -= k;
+  }
+  float cover = 1.0 - clear;
+  if (cover < 0.012) discard;
+  light /= cover;
+  mist /= cover;
+  vec3 ray = dir * mid / cover;
 
-  /** A névoa em volta da torre vai embora com ela, e do ponto do golpe saem tufos para todo lado. */
-  splash(g: Gate, at: Vector3): void {
-    for (let k = 0; k < this.veil + this.crest; k++) this.mesh.setMatrixAt(this.base(g) + this.foot + k, this.matrix.makeScale(0, 0, 0));
-    const rand = rng(this.time.value * 1000);
-    const first = this.free + this.turn * SPLASH;
-    this.turn = (this.turn + 1) % RUINS;
-    for (let i = 0; i < SPLASH; i++) {
-      const a = (i + rand()) * 2.4;
-      const r = 1.2 + 2.2 * rand();
-      const size = 3.5 + 3.5 * rand();
-      this.put(first + i, at.x + Math.cos(a) * r, at.y + Math.sin(a) * r, at.z + 2 * rand() - 1, size, size, [Math.cos(a) * 5 + 1.5, Math.sin(a) * 4 + 0.8, -3 * rand()]);
-      this.card.setXYZW(first + i, Math.floor(rand() * 4), this.time.value + 0.001, 1.8, -99);
-    }
-    this.sync();
-  }
-
-  reset(): void {
-    for (let i = this.free; i < this.mesh.count; i++) this.mesh.setMatrixAt(i, this.matrix.makeScale(0, 0, 0));
-    this.sync();
-  }
-
-  /** O primeiro tufo de um portal. */
-  private base(g: Gate): number {
-    return (g.index % SLOTS) * (this.foot + this.veil + this.crest);
-  }
-
-  private put(i: number, x: number, y: number, z: number, wide: number, tall: number, [u, v, w]: [number, number, number]): void {
-    this.mesh.setMatrixAt(i, this.matrix.set(wide, 0, u, x, 0, tall, v, y, 0, 0, w, z, 0, 0, 0, 1));
-  }
-
-  private sync(): void {
-    this.mesh.instanceMatrix.needsUpdate = this.card.needsUpdate = true;
-  }
-}
+  gl_FragColor = vec4(throughAir(mix(amber(light), vec3(1.5, 0.95, 0.62) * (0.35 + 0.5 * light), 0.7 * mist), hazed(ray), 4.0), min(1.0, cover * 1.03));
+  // A profundidade é a de onde a nuvem começa: a nave passa na frente, e o mar só cobre o que está mesmo embaixo dele. A névoa
+  // do pé já some sozinha rente ao mar: vem mais para cá, para ele não a cortar.
+  vec4 seen = projectionMatrix * viewMatrix * vec4(cameraPosition + dir * max(0.5, first - 5.0 * mist), 1.0);
+  gl_FragDepth = 0.5 + 0.5 * seen.z / seen.w;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;

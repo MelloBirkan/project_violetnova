@@ -124,7 +124,7 @@ export class Arches implements Part {
   /** A geometria que faz a sombra de cada uma. */
   private readonly shadeOf: number[] = [];
   private slots: Slot[] = [];
-  private readonly arches: Arch[] = [];
+  protected readonly arches: Arch[] = [];
   private readonly stones: Stones[] = [];
   private readonly uniforms = {
     uNext: { value: 0 },
