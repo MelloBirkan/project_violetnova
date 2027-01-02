@@ -882,6 +882,59 @@ def torn(p, q):
     return np.isin(w, e[n == 1])
 
 
+@nb.njit(cache=True)
+def depth(p, q, whole, y, z, step, wide, tall):
+    """
+    O que vê uma câmera no meio do vão, `y` metros acima do centro e `z` antes dele: a distância até a nuvem em cada ponto da tela, infinita onde não
+    há, e quanto ela cobre ali, de 0 a 1. Onde cobre pouco ela não conta.
+    """
+    out, cover = np.full((2 * tall, 2 * wide), np.inf, np.float32), np.zeros((2 * tall, 2 * wide), np.float32)
+    for t in range(len(q)):
+        d = z - p[q[t], 2]
+        if d.min() < 0.3:
+            continue
+        a, b, c = p[q[t], 0] / d / step + wide, (y - p[q[t], 1]) / d / step + tall, whole[q[t]]
+        # De costas ele não aparece.
+        area = (a[1] - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (b[1] - b[0])
+        if area > -1e-9:
+            continue
+        for i in range(max(0, int(np.ceil(b.min()))), min(2 * tall - 1, int(b.max())) + 1):
+            for j in range(max(0, int(np.ceil(a.min()))), min(2 * wide - 1, int(a.max())) + 1):
+                v = ((j - a[0]) * (b[2] - b[0]) - (a[2] - a[0]) * (i - b[0])) / area
+                w = ((a[1] - a[0]) * (i - b[0]) - (j - a[0]) * (b[1] - b[0])) / area
+                if v >= 0 and w >= 0 and v + w <= 1:
+                    k = c[0] + v * (c[1] - c[0]) + w * (c[2] - c[0])
+                    l = d[0] + v * (d[1] - d[0]) + w * (d[2] - d[0])
+                    if k > 0.43 and l < out[i, j]:
+                        out[i, j], cover[i, j] = l, k
+    return out, cover
+
+
+def skyline(p, q):
+    """Quanto cada vértice cobre, de 0 a 1, para a câmera que se aproxima e passa: no contorno contra o céu e o mar a nuvem se desfaz, sem aresta."""
+    whole, v, step, wide, tall = np.ones(len(p)), np.unique(q), 0.004, 280, 170
+    # A borda do vão no caminho da nave continua nítida. No alto, o que se desfaz descobre outro contorno atrás: na segunda e na terceira volta é a vez dele.
+    for where, soft in (((np.abs(p[:, 0]) > 3.6) | (np.abs(p[:, 1]) > 5), 1.2), (p[:, 1] > 5, 0.8), (p[:, 1] > 5, 0.8)):
+        edge = np.full(len(p), 9.0)
+        for y in (0, 2.3, 4.6):
+            for z in (5, 7, 9, 12, 16, 20):
+                D, cover = depth(p, q, whole, float(y), float(z), step, wide, tall)
+                # Um furo pequeno não faz contorno: desfeito, só ficaria maior.
+                _, part, stats, _ = cv2.connectedComponentsWithStats(np.isinf(D).astype(np.uint8), connectivity=4)
+                void = ((stats[part, cv2.CC_STAT_AREA] * (step * z) ** 2 > 3) & np.isinf(D)).astype(np.uint8)
+                near = distance_transform_edt((cv2.dilate(void, np.ones((3, 3))) == void) | (cover < 0.8)) * step
+                d = z - p[v, 2]
+                front = d > 0.3
+                i = np.full((2, len(v)), -1)
+                i[:, front] = np.round([(y - p[v[front], 1]) / d[front] / step + tall, p[v[front], 0] / d[front] / step + wide])
+                on = front & (i >= 0).all(0) & (i[0] < 2 * tall) & (i[1] < 2 * wide)
+                # O que está pouco atrás conta junto: dele sai o pedaço de contorno que aparece por trás de outra bolota.
+                on[on] = d[on] < cv2.erode(D, np.ones((5, 5)))[tuple(i[:, on])] + 2.5
+                edge[v[on]] = np.minimum(edge[v[on]], near[tuple(i[:, on])] * d[on])
+        whole = np.where(where, np.minimum(whole, smooth(0, soft, edge)), whole)
+    return whole
+
+
 def clipped(c, box):
     """A parte de um polígono que fica dentro de uma caixa."""
     for axis, (lo, hi) in enumerate(box):
@@ -974,7 +1027,7 @@ def glow(p, q, uv, E):
     (x, y), at = (mixed(uv, q, t, b) * E.shape[1::-1]).astype(int).T, np.round((mixed(p, q, t, b) - LO) / h).astype(int) + 5
     dim = np.ceil((HI - LO) / h).astype(int) + 11
     at = np.ravel_multi_index(at.T, dim)
-    S = [gaussian_filter(np.bincount(at, w, dim.prod()).reshape(dim), 0.35 / h) for w in (np.ones(len(at)), *E[y, x].T)]
+    S = [gaussian_filter(np.bincount(at, w, dim.prod()).reshape(dim), 0.7 / h) for w in (np.ones(len(at)), *E[y, x].T)]
     return lambda p: np.stack([map_coordinates(s, ((p - LO) / h + 5).T, order=1) for s in S[1:]], 1) / np.maximum(map_coordinates(S[0], ((p - LO) / h + 5).T, order=1), 1e-6)[:, None]
 
 
@@ -1135,10 +1188,11 @@ def export(data):
             rest = far | ~torn(p[u], q)
             p = press(rein(swell(p[u], q, n[u]), far), q)
             c = np.zeros((len(u), 4), np.uint8)
-            # A luz lisa, a da torre espelhada, a curva (1 na de longe, 0 no miolo), e zero onde a casca acaba.
+            # A luz lisa, a da torre espelhada, a curva (1 na de longe, 0 no miolo), e zero onde a casca acaba, meio onde ela faz contorno de perto.
             c[:, :2] = soft[u] * 255
             c[:, 2] = 1 if far else np.where(n[u, 3] < 0, 0, np.clip(n[u, 3] / BEND * 255, 2, 255))
-            c[:, 3] = 255 * rest
+            core = n[u[q], 3].min(1) < 0
+            c[:, 3] = (128 + 127 * (1 if far else np.minimum(skyline(p, q[core]), skyline(p, q[~core])))) * rest
             meshes.append((f'portal{k}' + '-longe' * far, p, n[u, :3], uv[u], c, q))
         raw = WORK / f'portais-{tier}.glb'
         glb(raw, meshes)

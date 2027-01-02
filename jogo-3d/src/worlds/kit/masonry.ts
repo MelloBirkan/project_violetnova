@@ -1,9 +1,12 @@
-import { Box3, BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, MathUtils, Vector3 } from 'three';
 
 /**
  * Formações montadas peça por peça: os blocos de uma muralha e os ramos da hera que a cobre. Cada peça já é um pedaço, e o
  * arquivo não precisa dizer qual é qual: peça é o que não encosta no resto da malha.
  */
+
+/** Metros que o fundo de um bloco passa da beirada da frente. */
+const FLARE = 0.06;
 
 /** O grupo de cada número menor que `size`, se os três de cada triângulo andam sempre juntos, e quantos grupos há. */
 function join(index: ArrayLike<number>, size: number): { of: Uint16Array; count: number } {
@@ -48,6 +51,41 @@ function wide(index: number[], at: readonly Vector3[]): number[] {
   return index.filter((i) => area[of[i]] > 0.07 * rim[of[i]]);
 }
 
+interface Side {
+  out: Vector3;
+  middle: Vector3;
+  points: Vector3[];
+  box: Box3;
+}
+
+/** O bloco de cada lado: são dele os que dividem pontos e, na malha leve, em que eles já não se tocam, os que fazem uma quina. */
+function blocks(sides: readonly Side[], index: readonly number[], ids: ArrayLike<number>, side: ArrayLike<number>): Uint16Array {
+  const first = new Map<number, number>();
+  const pairs: number[] = [];
+  for (const i of index) {
+    if (!first.has(ids[i])) first.set(ids[i], side[i]);
+    pairs.push(side[i], side[i], first.get(ids[i])!);
+  }
+  const reach = ({ points }: Side, way: Vector3) => {
+    const at = points.map((v) => v.dot(way));
+    return [Math.min(...at), Math.max(...at)];
+  };
+  const [near, along] = [new Box3(), new Vector3()];
+  sides.forEach((p, i) => {
+    near.copy(p.box).expandByScalar(0.1);
+    for (let j = i + 1; j < sides.length; j++) {
+      const q = sides[j];
+      if (!near.intersectsBox(q.box) || Math.abs(p.out.dot(q.out)) > 0.5) continue;
+      // Quina para fora: cada lado acaba no plano do outro. A de dentro é o encontro com o bloco de cima ou o do lado.
+      if ([[p, q], [q, p]].some(([one, two]) => Math.abs(reach(two, one.out)[1] - one.middle.dot(one.out)) > 0.12)) continue;
+      along.crossVectors(p.out, q.out).normalize();
+      const [[a, b], [c, d]] = [reach(p, along), reach(q, along)];
+      if (Math.min(b, d) - Math.max(a, c) > 0.5 * Math.min(b - a, d - c)) pairs.push(i, i, j);
+    }
+  });
+  return join(pairs, sides.length).of;
+}
+
 /**
  * Uma muralha dividida nos blocos dela. Do arquivo só vêm os lados à vista: aqui cada bloco ganha os outros, para voar
  * inteiro. `columns` e `rows` são os do atlas de faces. O que tem alfa cheio é o miolo escuro atrás das juntas, que só
@@ -58,16 +96,15 @@ export function bricks(g: BufferGeometry, [columns, rows]: readonly [number, num
   const at = spots(g);
   const ids = weld(at);
   const index = wide(Array.from(g.index!.array).filter((_, i, all) => color.getW(all[i - (i % 3)]) < 0.9), at);
-  const block = join(index.map((i) => ids[i]), at.length).of;
   // Os pontos da quina se repetem de um lado do bloco para o outro: ligados só pelo índice, eles separam os lados.
-  const { of: side, count } = join(index, at.length);
+  const { of: loop } = join(index, at.length);
   const used = [...new Set(index)];
-  const members = new Map<number, Vector3[]>();
-  for (const i of used) members.set(block[ids[i]], [...(members.get(block[ids[i]]) ?? []), at[i]]);
+  const names = [...new Set(used.map((i) => loop[i]))];
+  const side = loop.map((k) => names.indexOf(k));
 
   const uvOf = (i: number) => [faceUv.getX(i), faceUv.getY(i)];
   const [a, b] = [new Vector3(), new Vector3()];
-  const sides = Array.from({ length: count }, () => ({ out: new Vector3(), middle: new Vector3(), uv: [0, 0], scale: [0, 0], area: 0, n: 0, floor: 0, alone: false }));
+  const sides = names.map(() => ({ out: new Vector3(), middle: new Vector3(), points: [] as Vector3[], box: new Box3(), uv: [0, 0], scale: [0, 0], area: 0, floor: 0, alone: false }));
   for (let t = 0; t < index.length; t += 3) {
     const [i, j, k] = index.slice(t, t + 3);
     const s = sides[side[i]];
@@ -85,24 +122,27 @@ export function bricks(g: BufferGeometry, [columns, rows]: readonly [number, num
   for (const i of used) {
     const s = sides[side[i]];
     s.middle.add(at[i]);
+    s.points.push(at[i]);
     s.uv[0] += faceUv.getX(i);
     s.uv[1] += faceUv.getY(i);
-    s.n++;
   }
-  const boxes = new Map(Array.from(members, ([k, points]) => [k, new Box3().setFromPoints(points)]));
-  for (const i of used) {
-    const s = sides[side[i]];
-    if (!s.n) continue;
+  for (const s of sides) {
     s.out.normalize();
-    s.middle.divideScalar(s.n);
-    s.uv = s.uv.map((v) => v / s.n);
-    s.n = 0;
-    const heights = members.get(block[ids[i]])!.map((v) => v.dot(s.out));
+    s.middle.divideScalar(s.points.length);
+    s.uv = s.uv.map((v) => v / s.points.length);
+    s.box.setFromPoints(s.points);
+  }
+  const block = blocks(sides, index, ids, side);
+  const members = new Map<number, typeof sides>();
+  sides.forEach((s, k) => members.set(block[k], [...(members.get(block[k]) ?? []), s]));
+  const boxes = new Map(Array.from(members, ([k, own]) => [k, own.reduce((all, { box }) => all.union(box), new Box3())]));
+  sides.forEach((s, k) => {
+    const heights = members.get(block[k])!.flatMap(({ points }) => points.map((v) => v.dot(s.out)));
     // De um bloco que só mostra a frente não se sabe a fundura: ganha uma qualquer, e um fundo.
     s.alone = Math.max(...heights) - Math.min(...heights) < 0.4;
     s.floor = s.alone ? Math.max(...heights) - 0.55 - 0.45 * rand() : Math.min(...heights);
-    boxes.get(block[ids[i]])!.expandByPoint(a.copy(s.middle).addScaledVector(s.out, s.floor - s.middle.dot(s.out)));
-  }
+    boxes.get(block[k])!.expandByPoint(a.copy(s.middle).addScaledVector(s.out, s.floor - s.middle.dot(s.out)));
+  });
 
   const cores = new Map(Array.from(boxes, ([k, box]) => [k, [...box.getCenter(a).toArray(), rand()]]));
   const out: Record<string, number[]> = { position: [], normal: [], sheetUv: [], color: [], faceUv: [], piece: [] };
@@ -113,7 +153,7 @@ export function bricks(g: BufferGeometry, [columns, rows]: readonly [number, num
     out.sheetUv.push(...(inner ? [0, -1] : [sheetUv.getX(i), sheetUv.getY(i)]));
     for (let k = 0; k < 4; k++) out.color.push(color.array[i * 4 + k]);
     out.faceUv.push(...uv);
-    out.piece.push(...cores.get(block[ids[i]])!);
+    out.piece.push(...cores.get(block[side[i]])!);
     return out.piece.length / 4 - 1;
   };
   const once = <T>(make: (i: number) => T) => {
@@ -126,10 +166,12 @@ export function bricks(g: BufferGeometry, [columns, rows]: readonly [number, num
   const skin = once((i) => push(i, at[i], uvOf(i), false));
   const rim = once((i) => push(i, at[i], uvOf(i)));
   const bottom = (i: number, v: Vector3) => v.clone().addScaledVector(sides[i].out, sides[i].floor - v.dot(sides[i].out));
+  // O fundo passa uns dedos da beirada: as paredes de dois vizinhos se cruzam atrás da junta, e por ela não se vê o céu.
   const foot = once((i) => {
     const s = sides[side[i]];
     const p = bottom(side[i], at[i]);
-    return s.alone ? p.lerp(bottom(side[i], s.middle), 0.12 * rand()) : p;
+    for (const k of ['x', 'y', 'z'] as const) p[k] += FLARE * (1 - Math.abs(s.out[k])) * MathUtils.clamp((at[i][k] - s.middle[k]) * 10, -1, 1);
+    return p;
   });
   // A parede nova é a face escaneada dobrada na beirada: entra por ela tantos metros quantos o bloco tem de fundo.
   const deep = [0, 1].map((k) =>
@@ -155,7 +197,11 @@ export function bricks(g: BufferGeometry, [columns, rows]: readonly [number, num
     const s = sides[side[i]];
     const [du, dv] = uvOf(i).map((v, k) => Math.abs(uvOf(j)[k] - v) / s.scale[k]);
     const low = deep[du > dv ? 1 : 0];
-    triangles.push(rim(j), rim(i), low(i), rim(j), low(i), low(j));
+    // Para onde a parede nova olharia. Se o bloco já tem esse lado, as duas ficariam uma por cima da outra.
+    a.subVectors(at[j], at[i]).cross(s.out).normalize();
+    b.addVectors(at[i], at[j]).multiplyScalar(0.5);
+    const had = members.get(block[side[i]])!.some((q) => q.out.dot(a) > 0.7 && q.box.distanceToPoint(b) < 0.12);
+    if (!had) triangles.push(rim(j), rim(i), low(i), rim(j), low(i), low(j));
     if (!s.alone) return;
     if (!hub.has(side[i])) hub.set(side[i], push(i, bottom(side[i], s.middle), s.uv));
     triangles.push(rear(j), rear(i), hub.get(side[i])!);

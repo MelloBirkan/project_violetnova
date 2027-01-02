@@ -27,7 +27,7 @@ describe('muralha que se parte nos próprios blocos', () => {
   test('cada bloco anda inteiro, e o miolo escuro e as tiras ficam de fora', () => {
     const owners = new Map<string, Set<number>>();
     for (const i of broken.index!.array) {
-      const near = spots.find((x) => Math.abs(position.getX(i) - x) < 0.61);
+      const near = spots.find((x) => Math.abs(position.getX(i) - x) < 0.67);
       expect(near).toBeDefined();
       const key = [0, 1, 2, 3].map((k) => piece.getComponent(i, k)).join();
       owners.set(key, (owners.get(key) ?? new Set()).add(near!));
@@ -44,6 +44,25 @@ describe('muralha que se parte nos próprios blocos', () => {
           expect(hits.length).toBeGreaterThan(0);
         }
   });
+});
+
+test('no instante do golpe, com os blocos ainda no lugar, não se vê o outro lado por uma junta', () => {
+  const pair = bricks(mergeGeometries([block(0, [FRONT]), block(1.26, [FRONT])]), [1, 1], rng(5));
+  const ray = new Raycaster(new Vector3(0.63, 0.1, 3), new Vector3(0, 0, -1));
+  expect(ray.intersectObject(new Mesh(pair, new MeshBasicMaterial({ side: DoubleSide }))).length).toBeGreaterThan(0);
+});
+
+test('na malha leve os lados de um bloco não se tocam: a quina para fora os junta, a de dentro não', () => {
+  const pieces = (...parts: BufferGeometry[]) => {
+    const { piece } = bricks(mergeGeometries(parts), [1, 1], rng(5)).attributes;
+    return new Set(Array.from({ length: piece.count }, (_, i) => piece.getW(i))).size;
+  };
+  const top = block(0, [TOP]).translate(0, 0.03, -0.03);
+  expect(pieces(block(0, [FRONT]), top)).toBe(1);
+  // O bloco de cima, recuado 60 cm: a frente dele nasce do meio do topo do de baixo.
+  expect(pieces(block(0, [FRONT]), top, block(0, [FRONT]).translate(0, 0.53, -0.6))).toBe(2);
+  // O do lado, na mesma fiada.
+  expect(pieces(block(0, [FRONT]), top, block(1.23, [FRONT]))).toBe(2);
 });
 
 test('as folhas soltas nascem em cima dos ramos, e o sorteio diz quem é quem', () => {

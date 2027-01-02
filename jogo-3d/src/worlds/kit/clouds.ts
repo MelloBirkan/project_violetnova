@@ -111,7 +111,8 @@ export class Weather {
   }
 }
 
-const TONES_GLSL = /* glsl */ `
+/** `vec3 cloud(float tone, float light)`: a cor da nuvem na tabela do mundo. Precisa dos uniformes de `Weather`. */
+export const TONES_GLSL = /* glsl */ `
 uniform sampler2D uTones; uniform float uTime;
 vec3 cloud(float tone, float light) { return texture2D(uTones, vec2(tone, light) * ${vec([63 / 64, 31 / 32])} + ${vec([0.5 / 64, 0.5 / 32])}).rgb; }
 `;
@@ -129,13 +130,20 @@ export interface SeaOptions {
   veil: { height: number; run: readonly [number, number]; tone: number; cover: readonly [number, number] };
   /** Quanto o tom muda à esquerda e à direita do voo. */
   lean: readonly [number, number];
+  /** Quanto escurece para quem olha de cima, de 0 a 1: através da névoa fina se vê o fundo; rente a ela, só o topo claro. */
+  deep?: number;
+  /** Ao longe o topo do mar clareia: de quantos a quantos metros da câmera, e quanto o tom sobe. */
+  bleach?: readonly [number, number, number];
+  /** GLSL de `float shade(vec2 p)`: quanto sol chega ao ponto (x, z) do mundo, se algo fora da cena faz sombra no mar. */
+  shade?: string;
 }
 
 /** O topo de um mar de nuvens: relevo suave, desenho e luz prontos de casa, e uma camada rala por cima que anda noutro passo. */
 export class CloudSea implements Part {
   readonly root = new Group();
   private land?: Land;
-  private readonly uniforms = {
+  /** Quem nasce do mar lê daqui o desenho e a luz dele, para sumir na mesma cor. */
+  readonly uniforms = {
     uDrawing: { value: null as Texture | null },
     uBaked: { value: null as Texture | null },
     uSwirl: { value: null as Texture | null },
@@ -146,7 +154,7 @@ export class CloudSea implements Part {
     uShip: { value: new Vector2() },
   };
 
-  constructor(private readonly weather: Weather, private readonly options: SeaOptions) {
+  constructor(private readonly weather: Weather, readonly options: SeaOptions) {
     const { veil, lean } = options;
     this.uniforms.uVeil.value.set(veil.height, veil.tone, options.detail[1], options.swirl);
     this.uniforms.uWide.value.set(...veil.cover, ...lean);
@@ -252,6 +260,7 @@ uniform sampler2D uDrawing, uBaked, uDetail;
 uniform vec4 uVeil, uWide; uniform vec2 uRun, uShip;
 ${TONES_GLSL}
 ${SEA_MAP(options)}
+${options.shade ?? ''}
 
 /**
  * Sombra de portal e de nave. Na nuvem a luz vaza para dentro da sombra: a beirada tem metros, e o desenho miúdo a esgarça.
@@ -292,18 +301,21 @@ vec3 sea(vec3 ray) {
       : 'float tone = texture2D(uDrawing, onMap(p)).r;'
   }
   // A sombra das nuvens já vem assada; a dos portais e a da nave saem do mapa de sombra.
-  float dark = vPlace.x;
+  float dark = vPlace.x${options.shade ? ' * shade(vGround)' : ''};
 #ifdef USE_SHADOWMAP
   dark *= 0.3 + 0.7 * hidden(directionalShadowMap[0], p, 0.5 + fine);
 #endif
   float light = texture2D(uBaked, onMap(p)).r * (1.0 + fine * uVeil.z) * (0.22 + 0.78 * dark);
-  vec3 c = cloud(clamp(tone + mix(uWide.z, uWide.w, lie) + 0.1 * vPlace.y + 0.1 * fine, 0.0, 1.0), light);
+  ${options.deep ? `float thin = 1.0 - ${options.deep.toFixed(3)} * smoothstep(0.02, 0.5, -ray.y / length(ray));
+  light *= thin;` : 'const float thin = 1.0;'}
+  ${options.bleach ? `float pale = smoothstep(${options.bleach[0].toFixed(1)}, ${options.bleach[1].toFixed(1)}, length(ray)) * ${options.bleach[2].toFixed(3)};` : 'const float pale = 0.0;'}
+  vec3 c = cloud(clamp(tone + pale + mix(uWide.z, uWide.w, lie) + 0.1 * vPlace.y + 0.1 * fine, 0.0, 1.0), light);
 
   // A camada rala: o ponto dela que está na frente deste, visto da câmera. Os flocos são o ladrilho miúdo, visto grande.
   vec2 v = vGround - slant * uVeil.x - uRun * uTime;
   float puff = texture2D(uDetail, v * ${(0.27 / options.detail[0]).toFixed(6)}).r - 0.5;
   float veil = smoothstep(0.0, 0.5, mix(uWide.x, uWide.y, lie) + puff + 0.55 * vPlace.y + 0.25 * fine + 0.3 * (tone - 0.45) - 0.6 * vSwirl.b);
-  return mix(c, cloud(uVeil.y, (0.5 + 0.8 * puff + 0.45 * fine) * (0.4 + 0.6 * dark)), veil * 0.85);
+  return mix(c, cloud(uVeil.y + pale, (0.5 + 0.8 * puff + 0.45 * fine) * (0.4 + 0.6 * dark) * thin), veil * 0.85 * thin);
 }
 `;
 

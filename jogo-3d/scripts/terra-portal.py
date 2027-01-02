@@ -20,6 +20,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.spatial import Delaunay
 
 WORK = Path(sys.argv[1])
 SRC = WORK / 'fontes'
@@ -673,35 +674,28 @@ def light_stone(D, tier):
     return visible(np.concatenate(P), np.concatenate(Q), np.concatenate(O))
 
 
-def steps(wall):
-    """A muralha de frente em quadrados de 25 cm: até onde a pedra avança com certeza em cada um."""
-    n = len(wall) // 5
-    return cv2.erode(cv2.morphologyEx(wall, cv2.MORPH_CLOSE, np.ones((9, 9))), np.ones((3, 3)))[: n * 5, : n * 5].reshape(n, 5, n, 5).min((1, 3))
-
-
-def panes(todo, near):
-    """Cobre os quadrados de `todo` com poucos retângulos, que podem entrar em `near`. Devolve x e y, em metros, das pontas de cada um."""
-    todo = todo.copy()
-    while todo.any():
-        y, x = np.argwhere(todo)[0]
-        x1 = x
-        while x1 < near.shape[1] and near[y, x1]:
-            x1 += 1
-        while x > 0 and near[y, x - 1]:
-            x -= 1
-        y1 = y
-        while y1 < len(near) and near[y1, x:x1].all():
-            y1 += 1
-        todo[y:y1, x:x1] = False
-        yield GRID[0] - 0.025 + 0.25 * np.array([x, x1, y, y1])
-
-
 def shade(wall):
-    """O vulto da muralha, que basta para a sombra no chão: o contorno em três folhas, da frente para o fundo. Elas passam até
-    40 cm à frente da pedra, que é menos do que o jogo se afasta dela ao ler o mapa de sombra."""
-    deep = steps(wall) + 0.4
-    P = np.array([[[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]] for z in (1.5, 0.0, -1.5) for x0, x1, y0, y1 in panes(deep >= z, deep >= z)])
-    return P.reshape(-1, 3), (np.array([0, 1, 2, 0, 2, 3]) + np.arange(len(P))[:, None] * 4).reshape(-1, 3)
+    """O vulto da muralha, que basta para a sombra no chão: o contorno em duas folhas, a 1,5 m do meio para a frente e para trás
+    (o par deste número está em `clearOf`, src/worlds/kit/rock.ts). O mapa de sombra é torto e só acerta nos vértices: nenhum
+    triângulo passa de uns 4 m."""
+    wall = cv2.morphologyEx(wall, cv2.MORPH_CLOSE, np.ones((9, 9)))
+    P, Q, n = [], [], 0
+    for z in (1.5, -1.5):
+        # Só contam os vãos: por um bloco que falta a luz não passa.
+        loops = [a for a in cv2.findContours((wall >= z).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)[0] if cv2.contourArea(a) > 3000]
+        solid = cv2.drawContours(np.zeros(wall.shape, np.uint8), loops, -1, 1, cv2.FILLED)
+        rim = []
+        for a in (cv2.approxPolyDP(loop, 4, True)[:, 0].astype(float) for loop in loops):
+            for p, q in zip(a, np.roll(a, -1, 0)):
+                rim.append(p + (q - p) * np.linspace(0, 1, int(np.hypot(*(q - p)) / 70) + 1, endpoint=False)[:, None])
+        inner = np.stack(np.meshgrid(np.arange(35, len(wall), 65), np.arange(35, len(wall), 65)), -1).reshape(-1, 2)
+        p = np.concatenate([*rim, inner[cv2.distanceTransform(solid, cv2.DIST_L2, 5)[inner[:, 1], inner[:, 0]] > 25]])
+        q = Delaunay(p).simplices
+        x, y = np.round(p[q].mean(1)).astype(int).T
+        q = q[solid[y, x] > 0]
+        P.append(np.column_stack([GRID[0] + 0.05 * p, np.full(len(p), z)])), Q.append(q + n)
+        n += len(p)
+    return np.concatenate(P), np.concatenate(Q)
 
 
 def dark_core(D, plan, wall):
@@ -714,14 +708,33 @@ def dark_core(D, plan, wall):
         quad[:, axis], quad[:, u], quad[:, v] = level, (u0, u1, u1, u0), (v0, v0, v1, v1)
         P.append(quad if np.cross(quad[1] - quad[0], quad[2] - quad[0]) @ OUTWARD[side] > 0 else quad[::-1])
 
-    # De frente, na fundura que cabe atrás da pedra.
-    deep = steps(wall) - 0.12
+    # De frente: a muralha em quadrados de 25 cm, cada um na fundura que cabe atrás da pedra, juntados em retângulos.
+    fine = cv2.erode(cv2.morphologyEx(wall, cv2.MORPH_CLOSE, np.ones((9, 9))), np.ones((3, 3)))[: len(wall) // 5 * 5, : len(wall) // 5 * 5] - 0.12
+    deep = fine.reshape(len(fine) // 5, 5, -1, 5).min((1, 3))
     last = np.zeros(deep.shape, bool)
     for level in (1.45, 0.45, -0.55, -1.5):
         on = deep >= level
         # Cada pano passa um pouco por trás do que fica à frente dele.
-        for u in panes(on & ~last, on & cv2.dilate((on & ~last).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)):
-            pane(5, level, *u)
+        todo, near = on & ~last, on & cv2.dilate((on & ~last).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+        while todo.any():
+            y, x = np.argwhere(todo)[0]
+            x1 = x
+            while x1 < on.shape[1] and near[y, x1]:
+                x1 += 1
+            while x > 0 and near[y, x - 1]:
+                x -= 1
+            y1 = y
+            while y1 < len(on) and near[y1, x:x1].all():
+                y1 += 1
+            todo[y:y1, x:x1] = False
+            # Na beirada da muralha, o pano ainda avança até onde houver pedra à frente dele.
+            a, b, c, d = 5 * x, 5 * x1, 5 * y, 5 * y1
+            for _ in range(4):
+                a -= (fine[c:d, a - 1] >= level).all()
+                b += (fine[c:d, b] >= level).all()
+                c -= (fine[c - 1, a:b] >= level).all()
+                d += (fine[d, a:b] >= level).all()
+            pane(5, level, *(GRID[0] - 0.025 + 0.05 * np.array([a, b, c, d])))
         last |= on
     # Em volta do vão, um pano por lado; nos tocos acima da crista, um por fiada.
     inside = (0.15 - FACE, FACE - 0.25)
@@ -1818,11 +1831,12 @@ def export(tiers=(2, 1, 0)):
         clear.append(cached(f'claro-{name}', lambda: dict(L=light_cards(load(stage), cards)))['L'])
         for j, c in enumerate(cs):
             sheet[c.y : c.y + c.size[1], c.x : c.x + c.size[0]] = packed(fill(L[f'a{j}'], L[f'm{j}'], 24))
-    sheet[: 2 * DARK, : 2 * DARK] = [0.07, 0.07, 0.3]
     orders = [ranked(p[4], L) for p, L in zip(pieces, clear)]
     for tier in tiers:
         (width, loss), side = SHEETS[tier], ATLAS[tier]
         small = lambda a: cv2.resize(a, (side, side // 2), interpolation=cv2.INTER_AREA)
+        # O canto do miolo. No nível 0, sem suavização, uma junta é um risco de um ponto só: escura assim, pareceria tinta.
+        sheet[: 2 * DARK, : 2 * DARK] = [0.07, 0.07, 0.3] if tier else [0.2, 0.2, 0]
         jpeg(OUT / f'folha-{tier}.jpg', planes(cv2.resize(sheet, (width, width // 2), interpolation=cv2.INTER_AREA)), loss)
         Image.fromarray(srgb(small(faces))).save(OUT / f'faces-{tier}.webp', quality=72, method=6)
         picks = [order[: round(SHARE[tier] * len(order))] for order in orders]

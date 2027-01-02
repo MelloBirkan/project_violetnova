@@ -1,7 +1,7 @@
 import { DoubleSide, MeshLambertMaterial, type Material, type Texture } from 'three';
 import { softSun, SUN_DIR } from '../../render/stage';
 import type { Tier } from '../../render/types';
-import { breakGlsl, type RockUniforms } from '../kit/rock';
+import { breakGlsl, clearOf, type RockUniforms } from '../kit/rock';
 import type { Air } from '../kit/sky';
 
 /** Quanto o ar freia uma folha, por segundo: com a gravidade daqui, ela desce a uns 2 m/s. */
@@ -47,7 +47,7 @@ export function ivy(tier: Tier, photo: Texture, uniforms: RockUniforms & { uTime
         if (piece.w >= 1.0 && spun.w <= 0.0) transformed = vec3(0.0);`,
       )
       // A muralha já faz sombra na hera pela luz assada: o mapa de sombra só traz a de fora.
-      .replace('#include <shadowmap_vertex>', `worldPosition.xyz += ${SUN} * 0.8;\n#include <shadowmap_vertex>`);
+      .replace('#include <shadowmap_vertex>', `worldPosition.xyz += ${SUN} * ${clearOf('spun.w')};\n#include <shadowmap_vertex>`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D uPhoto; varying vec2 vPhoto; varying vec3 vTint; varying float vGone;')
       .replace(

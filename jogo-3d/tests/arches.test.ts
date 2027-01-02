@@ -49,8 +49,8 @@ for (const path of [...new Glob('*/portais-*.glb').scanSync(folder)].sort()) {
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await Bun.file(`${folder}/${path}`).arrayBuffer(), '');
   const arches = (scene.children as Mesh[]).filter((m) => /^portal\d$/.test(m.name));
   const { x: foot, lowest } = FEET[path.split('/')[0]] ?? { x: 13, lowest: -3 };
-  // Onde há folhagem, a borda que se vê é a dela: quem confere é o teste do próprio mundo.
-  const bare = !scene.children.some((m) => m.name.endsWith('-folhas'));
+  // Onde há folhagem no caminho da nave, a borda que se vê é a dela: quem confere é o teste do próprio mundo.
+  const bare = !scene.children.some((m) => m.name.endsWith('-folhas') && corridor(unpack(m as Mesh)).index!.count);
 
   describe(path, () => {
     test('há forma para qualquer altura de vão, sem repetir as duas anteriores', () => {

@@ -95,7 +95,7 @@ export function rockShader(shader: WebGLProgramParametersWithUniforms, tier: Tie
       vPieceSun = breakUp(transformed);`,
     )
     // A pedra não faz sombra em si mesma pelo mapa de sombra: essa já está na folha.
-    .replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP\nworldPosition.xyz += ${SUN} * 0.8;\n#endif\n#include <shadowmap_vertex>`);
+    .replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP\nworldPosition.xyz += ${SUN} * ${skin.faces ? clearOf('vPieceSun.w') : '0.8'};\n#endif\n#include <shadowmap_vertex>`);
   shader.fragmentShader = shader.fragmentShader
     .replace(
       '#include <common>',
@@ -110,6 +110,12 @@ export function rockShader(shader: WebGLProgramParametersWithUniforms, tier: Tie
     .replace('#include <normal_fragment_maps>', fragmentGlsl(tier, skin))
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${skin.shade ?? 'reflectedLight.indirectDiffuse *= rockBounce;'}`);
 }
+
+/**
+ * Metros que um ponto de uma muralha anda para o sol antes de ler o mapa de sombra: até passar da malha `-sombra` dela, que vai
+ * a 1,5 m do meio (`shade`, em scripts/terra-portal.py). `loose` diz se o pedaço já se soltou.
+ */
+export const clearOf = (loose: string) => `mix(max(0.8, (2.0 - position.z) / ${SUN_DIR.z.toFixed(4)}), 0.8, ${loose})`;
 
 /**
  * O voo dos pedaços, calculado na placa de vídeo a partir do tempo desde o golpe. `breakUp` move o ponto e devolve de onde

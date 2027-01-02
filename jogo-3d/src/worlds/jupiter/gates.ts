@@ -196,8 +196,9 @@ async function cloud({ tier, assets, air }: TowersOptions, uniforms: RockUniform
           // Na malha de longe, o relevo só diz onde há nuvem e onde não há.
           if (abs(vColor.b * 255.0 - 1.0) < 0.5) rim = ${((DEPTHS[0] + DEPTHS[1]) / 2).toFixed(3)} - deep;
           float cover = rim / mix(clamp(2.0 * fwidth(rim), 0.17, 0.35), 0.7, thin) + 0.5 * (1.0 - thin);
-          // O pé se desfaz no mar, e a casca, onde ela acaba.
-          cover = min(cover, min((vSheet.z + 1.2 - 2.4 * flake) * 1.2, mix(4.0, 1.4, thin) * (2.0 * vColor.a - flake)));
+          // O pé se desfaz no mar, e a casca, onde ela acaba e, de perto, também onde faz contorno.
+          float whole = mix(min(1.0, 1.5 * vColor.a), max(0.0, 2.0 * vColor.a - 1.0), thin);
+          cover = min(cover, min((vSheet.z + 1.2 - 2.4 * flake) * 1.2, mix(4.0, 1.4, thin) * (2.0 * whole - flake)));
           cover = min(cover, left(vP));
           // A que se desmancha some primeiro na cara da câmera, onde mostraria os triângulos.
           if (vHit.x >= 0.0) {
@@ -217,7 +218,7 @@ async function cloud({ tier, assets, air }: TowersOptions, uniforms: RockUniform
           /* glsl */ `#include <lights_fragment_end>
           float shade = reflectedLight.directDiffuse.g / (directionalLights[0].color.g * RECIPROCAL_PI);
           // De perto, o que a folha tem a mais ou a menos que a luz lisa é contido: ali os recortes dela apareceriam.
-          float detail = texture2D(uSheet, vSheet.xy).r - vColor.r, most = clamp(0.0085 * vViewPosition.z - 0.02, 0.05, 0.4);
+          float detail = texture2D(uSheet, vSheet.xy).r - vColor.r, most = clamp(0.012 * vViewPosition.z - 0.06, 0.05, 0.4);
           float light = ${BRIGHT.toFixed(1)} * pow(vColor.r + detail / sqrt(1.0 + detail * detail / (most * most)), ${CURVE.toFixed(1)}) * vSheet.w;
           // A sombra que vem de fora é rala: dentro da nuvem a luz se espalha por baixo dela.
           light *= 0.55 + 0.45 * shade;
@@ -352,7 +353,7 @@ class Mist {
       // De perto e de baixo, quem faz o contorno do alto é a frente da torre, que é mais baixa que o topo.
       const size = 6 + 2 * rand();
       const z = 3.5 * rand();
-      this.put(i, ((k + rand()) / this.crest - 0.5) * 17, g.y + top - 1.5 - 0.43 * z + rand(), z - g.z, size, size * 0.8, [0, 0, 0]);
+      this.put(i, ((k + rand()) / this.crest - 0.5) * 17, g.y + top - 2.2 - 0.43 * z + rand(), z - g.z, size, size * 0.8, [0, 0, 0]);
       this.card.setXYZW(i, Math.floor(rand() * 4), -1, 1.7, -99);
     }
     this.sync();

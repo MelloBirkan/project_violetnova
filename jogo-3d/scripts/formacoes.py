@@ -88,6 +88,38 @@ class World:
     rays: int = 48
     # Pedras encostadas umas nas outras: a peça distante leva também o fundo das frestas, senão o claro de trás vaza por elas.
     sealed: bool = False
+    # (nível, peças assadas) -> outras malhas para o mesmo arquivo, como `glb` as recebe: a folhagem presa à pedra.
+    more: Callable | None = None
+    # Aresta mais comprida, em metros, na beirada do vão por onde a nave passa: numa pedra de faces lisas a redução deixaria
+    # ali um triângulo só, esticado, e a borda que se vê não seria a que bate.
+    lip: float | None = None
+    # Voltas de triângulos escondidos que ficam em volta dos que se veem. Nas frestas fundas entre faces grandes há lascas finas que
+    # escapam da conta do que se vê, e sem elas o céu aparece por trás.
+    spare: int = 0
+    # Cristais de faces exatas cravados no portal: (k, pontos, triângulos da rocha) -> Gems. Entram na luz e na folha, mas
+    # não na simplificação, que comeria as quinas.
+    gems: Callable | None = None
+
+
+@dataclass
+class Gems:
+    """Cada face tem os próprios vértices, com a normal dela."""
+
+    p: np.ndarray
+    n: np.ndarray
+    q: np.ndarray
+    # Coordenadas na folha, em metros, e a que recorte cada vértice pertence.
+    uv: np.ndarray
+    chart: np.ndarray
+    # RGBA de cada vértice, no lugar de tinta e pó.
+    color: np.ndarray
+    # De longe e no nível 0 ficam só os triângulos que não são de quina (`fine`), com os vértices em `far`.
+    far: np.ndarray
+    fine: np.ndarray
+    # Quanto cada triângulo clareia a rocha em volta.
+    fire: np.ndarray
+    # (pontos, normais, triângulo de cada um) -> o que se vê lá dentro, de 0 a 1: vai no canal B da folha.
+    look: Callable
 
 
 began = time.time()
@@ -477,9 +509,11 @@ def heap(seed, names, odds):
 # ---------------------------------------------------------------- luz
 
 
-def scene(p, q):
+def scene(p, q, gems=None):
     s = EmbreeScene()
     TriangleMesh(s, p.astype(np.float32)[q])
+    if gems:
+        TriangleMesh(s, gems.p.astype(np.float32)[gems.q])
     return s
 
 
@@ -504,10 +538,10 @@ def mixed(A, q, t, b):
     return sum(A[q[t, k]] * (w[:, k : k + 1] if A.ndim > 1 else w[:, k]) for k in range(3))
 
 
-def bounce(world, p, q, sc, N, S):
-    """Luz que o chão, o céu e a própria rocha devolvem, em um salto."""
+def bounce(world, p, q, sc, N, S, gems=None):
+    """Luz que o chão, o céu e a própria rocha devolvem, em um salto, e a que vem dos cristais."""
     rng = np.random.default_rng(0)
-    out = np.zeros((len(p), 2), np.float32)
+    out, fire = np.zeros((len(p), 2), np.float32), np.zeros(len(p), np.float32)
     X = unit(np.cross(N, np.where(np.abs(N[:, :1]) > 0.7, [[0, 1, 0]], [[1, 0, 0]])))
     Y = np.cross(N, X)
     for k in range(world.rays):
@@ -515,26 +549,29 @@ def bounce(world, p, q, sc, N, S):
         a = 2 * np.pi * ((k * 0.618034 + rng.random(len(N)) * 0.9) % 1)
         D = X * (np.sqrt(g) * np.cos(a))[:, None] + Y * (np.sqrt(g) * np.sin(a))[:, None] + N * np.sqrt(1 - g)[:, None]
         r = hit(sc, p + N * 0.03, D)
-        t = r['primID']
-        m = t >= 0
+        t, gem = r['primID'], r['geomID'] == 1
+        m, air = (t >= 0) & ~gem, t < 0
         down = D[:, 1] < -0.02
-        out[~m & down] += world.ground * SUN[1] * 1.4
-        out[~m & ~down] += world.sky
+        out[air & down] += world.ground * SUN[1] * 1.4
+        out[air & ~down] += world.sky
+        if gems:
+            fire[gem] += gems.fire[t[gem]]
         b = np.c_[r['u'][m], r['v'][m]]
         for c in (0, 1):
             out[m, c] += world.rock * mixed(S[c], q, t[m], b)
-    return out / world.rays / world.full
+    return out / world.rays / world.full, fire / world.rays
 
 
 def dense(world, k):
     """Peça densa com tudo o que não depende da folha."""
     p, q = world.arch(k) if k < world.arches else world.stones(k)
     log('esculpiu', k, len(p))
-    a, sc = links(len(p), q), scene(p, q)
+    gems = world.gems(k, p, q) if world.gems and k < world.arches else None
+    a, sc = links(len(p), q), scene(p, q, gems)
     N = normals(p, q)
     hollow = np.einsum('ni,ni->n', blur(a, p, 12) - p, N) / 0.05
-    light = blur(a, bounce(world, p, q, sc, N, [sunlight(sc, p, N, s) for s in SUNS]), 2)
-    return dict(p=p, q=q, N=N, M=mass(N, a, 14), hollow=hollow.astype(np.float32), light=light.astype(np.float32))
+    light, fire = (blur(a, x, 2).astype(np.float32) for x in bounce(world, p, q, sc, N, [sunlight(sc, p, N, s) for s in SUNS], gems))
+    return dict(p=p, q=q, N=N, M=mass(N, a, 14), hollow=hollow.astype(np.float32), light=light, **(dict(fire=fire) if gems else {}))
 
 # ---------------------------------------------------------------- malha leve e recortes
 
@@ -587,11 +624,32 @@ def thin(p, q, n):
     return p, q
 
 
-def light_mesh(p, q, tris, low, cams=NEAR_CAMS, suns=SUNS, go=thin):
+def light_mesh(p, q, tris, low, cams=NEAR_CAMS, suns=SUNS, go=thin, spare=0):
     """Malha leve sem o que ninguém vê."""
     a, b = go(p, q, int(tris * 1.35))
     a, b = go(p, q, int(tris / seen(a, b, cams, low, suns).mean()))
-    return compact(a, b[seen(a, b, cams, low, suns)])
+    return compact(a, b[grown(b, seen(a, b, cams, low, suns), spare)])
+
+
+def refine(p, q, dense, most):
+    """Parte ao meio as arestas compridas da beirada do vão, no caminho da nave, e encosta cada ponto novo na malha densa."""
+    tree = cKDTree(dense)
+    for _ in range(5):
+        e, at = np.unique(np.sort(np.vstack([q[:, [0, 1]], q[:, [1, 2]], q[:, [2, 0]]]), 1), axis=0, return_inverse=True)
+        mid = (p[e[:, 0]] + p[e[:, 1]]) / 2
+        x, y, z = np.abs(mid).T
+        cut = np.flatnonzero((x < 2.6) & (np.abs(y - 2.7) < 0.6) & (z < 2.3) & (np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) > most))
+        new = np.full(len(e), -1)
+        new[cut] = len(p) + np.arange(len(cut))
+        p, m, out = np.vstack([p, dense[tree.query(mid[cut])[1]]]), new[at.reshape(3, -1)].T, []
+        for t, h in zip(q, m):
+            # Gira o triângulo até a aresta partida ser a primeira ou, se forem duas, a inteira ser a última.
+            n = (h >= 0).sum()
+            turn = {1: h.argmax(), 2: h.argmin() + 1}.get(n, 0)
+            (a, b, c), (u, v, w) = np.roll(t, -turn), np.roll(h, -turn)
+            out += [[(a, b, c)], [(a, u, c), (u, b, c)], [(u, b, v), (a, u, v), (a, v, c)], [(a, u, w), (u, b, v), (w, v, c), (u, v, w)]][n]
+        q = np.array(out, np.int32)
+    return p, q
 
 
 _simplify = meshoptimizer.simplifier.lib.meshopt_simplifyWithAttributes
@@ -754,8 +812,9 @@ def pack(parts, padding=6):
         uv = np.c_[(u[j, 0] * at.width / PAGE + page[j]) / PAGES, u[j, 1] * at.height / PAGE]
         # O encaixe pode espelhar um recorte inteiro; dentro dele, triângulo ao contrário é dobra e não pinta.
         (a, b, c), of = (uv[q[:, i]] * [PAGES, 1] for i in range(3)), connected_components(links(len(vm), q), directed=False)[1][q[:, 0]]
-        spin = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
-        out.append((v[vm], q.astype(np.int32), uv, (spin * np.bincount(of, spin)[of] > 0) & (page[q] < PAGES).all(1)))
+        # Quem ficou fora do encaixe não vota: com os cantos espalhados pela folha, um só viraria o recorte do avesso.
+        spin = ((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])) * (page[q] < PAGES).all(1)
+        out.append((v[vm], q.astype(np.int32), uv, spin * np.bincount(of, spin)[of] > 0))
     log('folha:', round(lo, 1), 'texels por metro, uso', round(at.utilization, 2))
     return out
 
@@ -780,11 +839,11 @@ def raster(uv, q, paint, w, h, ox, oy):
     return T, B
 
 
-def bake(world, k, D, p, q, uv, paint, flat, sheet, done):
+def bake(world, k, D, p, q, uv, paint, flat, sheet, done, gems=None):
     """Assa a peça na folha: R = sol e sombra, G = o mesmo com a peça espelhada, B = claridade da rocha."""
     H, W = done.shape
     dp, dq = D['p'], D['q']
-    sc, n, out, tree, corner = scene(dp, dq), normals(p, q), faces(dp, dq)[1], cKDTree(dp), np.empty(len(dp), int)
+    sc, n, out, tree, corner = scene(dp, dq, gems), normals(p, q), faces(dp, dq)[1], cKDTree(dp), np.empty(len(dp), int)
     corner[dq.ravel()] = np.arange(dq.size)
     light, count = np.zeros((H * W, 2), np.float32), np.zeros(H * W, np.float32)
     for s in range(4):
@@ -795,10 +854,10 @@ def bake(world, k, D, p, q, uv, paint, flat, sheet, done):
         if flat:
             # De longe só conta o que se vê de frente.
             tries = [hit(sc, P * [1, 1, 0] + [0, 0, 30], np.tile([0.0, 0, -1], (len(P), 1)))]
-            d = [np.where(tries[0]['primID'] >= 0, 0, 9)]
+            d = [np.where((tries[0]['primID'] >= 0) & (tries[0]['geomID'] != 1), 0, 9)]
         else:
             tries = [hit(sc, P - N * g * 1e-3, N * g) for g in (1, -1)]
-            d = [np.where(r['primID'] >= 0, r['tfar'], 9) for r in tries]
+            d = [np.where((r['primID'] >= 0) & (r['geomID'] != 1), r['tfar'], 9) for r in tries]
             if world.sealed:
                 # Numa fresta há duas pedras à mesma distância: vale a que olha para o mesmo lado.
                 d = [x + 0.3 * ((out[r['primID']] * N).sum(1) < 0) for x, r in zip(d, tries)]
@@ -823,32 +882,62 @@ def bake(world, k, D, p, q, uv, paint, flat, sheet, done):
     sheet.reshape(-1, 3)[m, :2] = light[m] / count[m, None]
 
 
+def bake_gems(D, gems, v, q, uv, paint, sheet, done):
+    """Assa os cristais: sol e sombra como na rocha, e em B o que se vê dentro deles."""
+    H, W = done.shape
+    sc, out, count = scene(D['p'], D['q'], gems), np.zeros((H * W, 3), np.float32), np.zeros(H * W, np.float32)
+    for s in range(4):
+        t, b = raster(uv * [W, H], q, paint, W, H, (s % 2 + 0.5) / 2, (s // 2 + 0.5) / 2)
+        at = np.flatnonzero(t >= 0)
+        t, b = t.ravel()[at], b.reshape(-1, 2)[at]
+        P, N = mixed(gems.p[v], q, t, b), gems.n[v[q[t, 0]]]
+        for c, sun in enumerate(SUNS):
+            S = sunlight(sc, P, N, sun)
+            out[at, c] += np.where(S > 0, 0.28 + 0.72 * S, 0.22)
+        out[at, 2] += gems.look(P, N, t)
+        count[at] += 1
+    m = count > 0
+    sheet.reshape(-1, 3)[m], done.ravel()[m] = out[m] / count[m, None], True
+
+
 def build(world):
     """Malhas com as coordenadas da folha, e a folha."""
-    parts = []
+    parts, gems = [], []
+    # A peça densa ocupa muita memória: fica no disco, e só uma por vez é aberta.
+    load = lambda k: cached(f'densa-{k}', lambda: dense(world, k))
     for k in range(world.arches + world.rubble):
-        D, stone = cached(f'densa-{k}', lambda: dense(world, k)), k >= world.arches
+        D, stone = load(k), k >= world.arches
+        gems.append(world.gems(k, D['p'], D['q']) if world.gems and not stone else None)
         # As pedras do pé têm a origem no chão; a câmera passa uns 6 m acima.
         low = 6 if stone else 0
         P, Q, go = D['p'], D['q'], thin
         if world.soft:
             P, go = blur(links(len(P), Q), P, world.soft), lambda p, q, n: compact(p, reduce(p, q, n, True))
-        p, q = light_mesh(P, Q, NEAR[2][stone], low, go=go)
-        parts.append((k, False, D, (p, *unwrap(p, q, 0.12 if stone else 0.5))))
+        p, q = light_mesh(P, Q, NEAR[2][stone], low, go=go, spare=world.spare)
+        if world.lip and not stone:
+            p, q = refine(p, q, D['p'], world.lip)
+        parts.append((k, False, (p, *unwrap(p, q, 0.12 if stone else 0.5))))
         if world.far:
             p, q = light_mesh(P, Q, world.far[2][stone], low, FAR_CAMS, (), go)
         else:
             p, q = compact(p, q[grown(q, seen(p, q, FAR_CAMS, low, ()), 4 * world.sealed)])
             p, q = compact(p, reduce(p, q, FAR[2][stone], True))
         # A distante é um recorte só, visto de frente.
-        parts.append((k, True, D, (p, np.arange(len(p)), q, p[:, :2] * 0.6, np.zeros(len(p), int))))
-        log('malha', k, [len(x[3][2]) for x in parts[-2:]], 'recortes', parts[-2][3][4].max() + 1)
+        parts.append((k, True, (p, np.arange(len(p)), q, p[:, :2] * 0.6, np.zeros(len(p), int))))
+        log('malha', k, [len(x[2][2]) for x in parts[-2:]], 'recortes', parts[-2][2][4].max() + 1)
     H, W = PAGE, PAGE * PAGES
     sheet, done, out = np.zeros((H, W, 3), np.float32), np.zeros((H, W), bool), {}
-    for i, ((k, far, D, (p, *_)), (v, q, uv, paint)) in enumerate(zip(parts, pack([x[3] for x in parts]))):
-        bake(world, k, D, p[v], q, uv, paint, far, sheet, done)
+    packed = pack([x[2] for x in parts] + [(g.p, np.arange(len(g.p)), g.q, g.uv, g.chart) for g in gems if g])
+    for k, (v, q, uv, paint) in enumerate(packed[len(parts):]):
+        g = gems[k]
+        bake_gems(load(k), g, v, q, uv, paint, sheet, done)
+        out |= {f'g{k}-{name}': x for name, x in dict(p=g.p[v], n=g.n[v], uv=uv, c=g.color[v], q=q, far=g.far[v], fine=g.fine).items()}
+        log('assou os cristais', k)
+    for i, ((k, far, (p, *_)), (v, q, uv, paint)) in enumerate(zip(parts, packed)):
+        D = load(k)
+        bake(world, k, D, p[v], q, uv, paint, far, sheet, done, gems[k])
         near = cKDTree(D['p']).query(p)[1]
-        d = world.albedo(p, D['M'][near], D['N'][near], D['hollow'][near], k)[1]
+        d = D['fire'][near] if gems[k] else world.albedo(p, D['M'][near], D['N'][near], D['hollow'][near], k)[1]
         n = D['M'][near] if far else normals(p, v[q])
         color = np.clip(np.c_[world.tint(p, d, k) / 1.4, d] * 255 + 0.5, 0, 255).astype(np.uint8)
         for name, x in dict(p=p[v], n=n[v], uv=uv, c=color[v], q=q).items():
@@ -909,7 +998,10 @@ def glb(path, meshes):
 def mend(p, n, uv, c, full, q):
     """Triângulo simplificado que, na folha, passou por cima do recorte vizinho: fica com um ponto só, o da pedra dele."""
     W, H = 4096, 2048
-    t, b = raster(uv * [W, H], full, np.ones(len(full), bool), W, H, 0.5, 0.5)
+    # Quem não coube no encaixe tem os cantos espalhados pela folha: pintado, cobriria os recortes dos outros.
+    side = lambda a: np.linalg.norm(a[full] - a[full[:, [1, 2, 0]]], axis=2).max(1)
+    wide = side(uv * [W, H]) / (side(p) + 0.1)
+    t, b = raster(uv * [W, H], full, wide < 3 * np.median(wide), W, H, 0.5, 0.5)
     w = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [3, 1, 3], [1, 3, 3]], float)
     w /= w.sum(1)[:, None]
     P, (x, y) = w @ p[q], np.clip((w @ uv[q] * [W, H]).astype(int), 0, [W - 1, H - 1]).transpose(2, 0, 1)
@@ -921,6 +1013,15 @@ def mend(p, n, uv, c, full, q):
     q = q.copy()
     q[bad] = np.arange(k, k + len(i)).reshape(-1, 3)
     return *(np.concatenate([a, a[i]]) for a in (p, n)), np.concatenate([uv, np.repeat(uv[full[near]].mean(1), 3, 0)]), np.concatenate([c, c[i]]), q
+
+
+def studded(data, k, tier, far, mesh):
+    """Junta os cristais à rocha já simplificada."""
+    p, n, uv, c, q, flat, fine = [data[f'g{k}-{x}'] for x in ('p', 'n', 'uv', 'c', 'q', 'far', 'fine')]
+    if far or not tier:
+        p, q = flat, q[~fine]
+    u, q = np.unique(q, return_inverse=True)
+    return *(np.concatenate([a, b[u]]) for a, b in zip(mesh, (p, n, uv, c))), np.concatenate([mesh[4], q.reshape(-1, 3) + len(mesh[0])])
 
 
 def export(world, data):
@@ -935,7 +1036,7 @@ def export(world, data):
             k, far = divmod(i, 2)
             p, n, uv, c, q = [data[f'{i}-{x}'] for x in ('p', 'n', 'uv', 'c', 'q')]
             full, q = q, reduce(p, q, ((world.far or FAR) if far else NEAR)[tier][k >= world.arches], far, far and tier and world.far)
-            if world.sealed and not far:
+            if (world.sealed or world.spare) and not far:
                 p, n, uv, c, q = mend(p, n, uv, c, full, q)
             u, q = np.unique(q, return_inverse=True)
             p, n, uv, c, q = p[u], n[u], uv[u], c[u], q.reshape(-1, 3)
@@ -944,8 +1045,11 @@ def export(world, data):
                 p[:, 1] = np.where(p[:, 1] < -11.2, -13, p[:, 1])
             # O pé desce mais um pouco, para alcançar o chão também onde o terreno cai para os lados.
             p[:, 1] -= 2.5 * smooth(11.5, 12.9, -p[:, 1])
+            if world.gems and k < world.arches:
+                p, n, uv, c, q = studded(data, k, tier, far, (p, n, uv, c, q))
             name = f'portal{k}' if k < world.arches else f'pedras{k - world.arches}'
             meshes.append((name + '-longe' * far, p, n, uv, c, q))
+        meshes += world.more(tier, data) if world.more else []
         raw = WORK / f'portais-{tier}.glb'
         glb(raw, meshes)
         subprocess.run(['npx', '--yes', '@gltf-transform/cli@4.5.1', 'meshopt', str(raw), str(out / raw.name), '--level', 'high'], check=True, stdout=subprocess.DEVNULL)

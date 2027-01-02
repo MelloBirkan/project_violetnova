@@ -59,6 +59,11 @@ interface Stony {
 interface Airy {
   /** O que não é pedra traz os próprios materiais, o da tela e o do mapa de sombra, e se desfaz neles, sem se partir em pedaços. */
   body: (uniforms: RockUniforms) => Promise<[Material, Material]>;
+  /**
+   * A não ser que traga também como se parte: recebe a malha maciça e devolve o que dela se vê de perto, uma versão leve para o
+   * mapa de sombra e os pedaços, com o atributo `piece`.
+   */
+  split?: (solid: BufferGeometry, rand: () => number) => { near: BufferGeometry; shade: BufferGeometry; broken: BufferGeometry };
 }
 
 export type ArchesOptions = Site & (Stony | Airy);
@@ -161,14 +166,16 @@ export class Arches implements Part {
     const loose = foliage && unpack(meshes.get('soltas')!);
     for (const [name, mesh] of meshes) {
       if (/^soltas$|-(longe|folhas|sombra)$/.test(name)) continue;
-      const fine = whole(unpack(mesh));
+      const solid = whole(unpack(mesh));
+      const own = 'split' in options ? options.split?.(solid, rng(this.arches.length + 1)) : undefined;
+      const fine = own?.near ?? solid;
       const [twig, veil] = [foliageOf(name), foliageOf(`${name}-longe`)];
       if (twig) cards(twig, rng(twigs.length + 1));
       const near = both(fine, twig);
       const coarse = whole(unpack(meshes.get(`${name}-longe`)!));
       const far = both(coarse, veil && whole(veil));
       const shade = (by: Pair, of: Pair) => of.forEach((id, flip) => (this.shadeOf[id] = by[flip]));
-      const bulk = meshes.has(`${name}-sombra`) ? both(whole(unpack(meshes.get(`${name}-sombra`)!))) : farShade && far;
+      const bulk = own ? both(own.shade) : meshes.has(`${name}-sombra`) ? both(whole(unpack(meshes.get(`${name}-sombra`)!))) : farShade && far;
       if (bulk) for (const of of [near, far]) shade(bulk, of);
       if (name.startsWith('pedras')) {
         this.stones.push({ near, far, base: footing(fine) });
@@ -186,7 +193,7 @@ export class Arches implements Part {
         if (lean && tier === 2) shade(both(fracture(coarse, cores, rand, luck)), broken);
         return broken;
       };
-      this.arches.push({ near, far, broken: stony ? split() : near, top: crown(fine), flip: 0 });
+      this.arches.push({ near, far, broken: stony ? split() : own ? both(own.broken) : near, top: crown(fine), flip: 0 });
     }
     const body = this.draw(geometries, material);
     body.castShadow = true;
