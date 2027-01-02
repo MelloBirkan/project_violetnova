@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { breath, hold } from '../src/pace';
-import { transparent } from '../src/worlds/kit/worker';
+import { reliefOf } from '../src/worlds/kit/away';
+import { transparent } from '../src/worlds/kit/jobs';
+import { relief, type Heightfield } from '../src/worlds/lua/heightfield';
 
 /** Uma tela de mentira: os quadros só andam quando o teste pede. */
 let waiting: FrameRequestCallback[] = [];
@@ -69,4 +71,30 @@ test('imagem com transparência é aberta pela página, e as outras fora do fio 
   expect(clear('terra')).not.toContain('ceu-1.webp');
   expect(clear('lua')).toEqual([]);
   expect(transparent(readFileSync(`${folder}/lua/folha-1.jpg`).subarray(0, 32))).toBe(false);
+});
+
+describe('sem o ajudante, o relevo é feito na própria página', () => {
+  const { Worker } = globalThis;
+  afterEach(() => void (globalThis.Worker = Worker));
+  const made = async () => {
+    const field = reliefOf<Heightfield>('lua', 128);
+    let done = false;
+    void field.finally(() => (done = true));
+    while (!done) await frame();
+    return field;
+  };
+
+  test('o navegador não deixa criar', async () => {
+    globalThis.Worker = class { constructor() { throw new Error('SecurityError'); } } as never;
+    expect((await made()).h).toEqual(relief(128).h);
+  });
+
+  test('o arquivo dele não chega', async () => {
+    globalThis.Worker = class {
+      onerror?: () => void;
+      postMessage() { setTimeout(() => this.onerror!()); }
+      terminate() {}
+    } as never;
+    expect((await made()).h).toEqual(relief(128).h);
+  });
 });

@@ -1,7 +1,7 @@
 import { rng } from '../../sim/rng';
 import type { Relief } from '../kit/land';
 
-/** A mesma conta do three.js, que aqui não entra: este arquivo também roda no `kit/worker.ts`. */
+/** A mesma conta do three.js, que aqui não entra: este arquivo também roda fora da página (`kit/jobs.ts`). */
 const smoothstep = (x: number, low: number, high: number) => {
   const t = Math.min(1, Math.max(0, (x - low) / (high - low)));
   return t * t * (3 - 2 * t);
