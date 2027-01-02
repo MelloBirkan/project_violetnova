@@ -2,169 +2,100 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Overview
+## Two games, one repository
 
-Project Violetnova is an educational space-themed arcade game that teaches players about astronomy, space physics, and the gravitational differences between celestial bodies in our solar system. Players control a spacecraft navigating through obstacles while adapting to the unique gravity of each planet, from Mercury to Neptune.
+VioletNova is an educational arcade game: a ship flies through gaps in obstacles on nine worlds, each with its own gravity, while the assistant NOVA-22 teaches astronomy. It exists twice, and the two share no code:
 
-## Commands
+- **Root (`main.py`, `src/`, `assets/`)**: the original, Python + Pygame, 2D.
+- **`jogo-3d/`**: the full 3D remake for the browser. TypeScript, Three.js, Vite and Bun; no UI framework, no physics engine, no backend. It deploys to Vercel from `main`, with `jogo-3d` as Root Directory.
 
-### Setup and Installation
+The Python game is the reference for the 3D one: rules, numbers and texts come from it. Every intentional difference is listed in `jogo-3d/README.md` under "O que é diferente"; update that list when a rule diverges.
+
+## Directives for both
+
+- UI text, code comments and docs are in Brazilian Portuguese. Identifiers are in English, except ids such as `terra` and `facil` in the 3D game.
+- Educational content must be scientifically accurate. In the 3D game every fact needs its source in `jogo-3d/docs/ciencia.md`, and a test checks that.
+- Keep colour choices and text accessible.
+- World order: Terra, Mercúrio, Vênus, Marte, Júpiter, Saturno, Lua, Urano, Netuno. The Moon comes after Saturn.
+
+## Python game
 
 ```bash
-# Install dependencies
 pip install -r requirements.txt
-
-# Run the game
-python main.py
+python main.py          # run from the repository root: asset paths are relative
 ```
 
-### Development
+There are no tests and no linter. To check that it starts without a display:
 
-The main development files are located in the `/src` directory. There are no specific lint or test commands defined in the project.
+```bash
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 10 python main.py
+```
 
-## Code Architecture
+### Architecture
 
-### Core Game Loop
+`src/main.py` runs the 60 fps loop: `input_handler.handle_events()`, `game.update()`, `game.draw()`. `Game` (`src/game.py`) owns all the mutable state, and each manager (`state_manager`, `input_handler`, `ui_manager`, `game_mechanics`, `collision_manager`, `weapon_system`, `visual_effects`) takes the `Game` instance and reads and writes its attributes directly. States are integer constants in `src/config.py`. Gravity, quiz questions, hints and score goals per planet are in `src/planet_data.py`; planets are keyed by English name and translated with `PLANET_NAME_PT`.
 
-- `main.py`: Entry point that checks dependencies and starts the game
-- `src/main.py`: Contains the main game loop initialization
-- `src/game.py`: Contains the `Game` class that manages game states, game mechanics, and rendering
+Cycle of a world: reach the goal in `LEVEL_PROGRESSION_THRESHOLDS` → `QUIZ` → right answer → `TRANSITION` (welcome voice) → `game.reset(new_planet=True)` → `PLAYING`. A wrong answer goes through `QUIZ_FAILURE` and back to `PLAYING`.
 
-### Game States
+### Things that bite
 
-The game uses a state-based architecture with these primary states:
-- `SPLASH`: Initial splash screen
-- `MENU`: Title screen
-- `PLAYING`: Active gameplay
-- `GAME_OVER`: End screen showing score
-- `TRANSITION`: Screen when moving between planets
-- `QUIZ`: Educational quizzes about each planet
-- `QUIZ_FAILURE`: Cooldown period when player fails a quiz
-- `DIALOGUE`: Character dialogue sequences
+- Change state with `state_manager.change_state()`. Assigning `game.state` alone does not update `state_manager.current_state` or its timers.
+- Use `import src.config as config` and read `config.GAME_FONT`. The fonts are `None` until `src/main.py` creates them, so `from src.config import *` copies `None`.
+- `Game.update()` catches `AttributeError`, prints `Error in update: ...` and carries on. A typo looks like a frozen game: read the console.
+- Reaching the goal is handled in three places that behave differently: `GameMechanics.check_progression` (passing an obstacle), `CollisionManager._check_level_progression` (collectibles) and `WeaponSystem.update` (shots). `GameMechanics.handle_collectible_effect` is not called by anyone; the live one is in `CollisionManager`.
+- Difficulty changes lives, item chances and the time between obstacles, not their speed. Speed grows 10% per planet.
+- `PlanetTracker.save` in `src/highscore.py` has its own planet list, with the Moon in a different position from `create_planet_data()`.
+- Playing on Easy rewrites `planet_progress.json`, which is tracked by git. Don't commit that change by accident.
 
-### Key Components
+## 3D game
 
-1. **Player Character**
-   - `spacecraft.py`: Implements the player-controlled spacecraft with physics, visualization, and animation
-   - `violet.py`: The main character (a cat astronaut)
+Run everything from `jogo-3d/`:
 
-2. **Level Elements**
-   - `obstacle.py`: Implements game obstacles with different themes (asteroid, debris, storm)
-   - `collectible.py`: Items that give power-ups, points, or educational facts
-   - `planet.py`: Defines planets with unique gravity, visuals, and educational content
-   - `planet_data.py`: Contains planet data constants and progression thresholds
+```bash
+bun install
+bun run dev                                  # http://localhost:5173
+bun run typecheck
+bun run build                                # typecheck + static site in dist/
+bun test                                     # everything, about 90 s
+bun test tests/flow.test.ts                  # one file
+bun test tests/flow.test.ts -t "volta curta" # tests whose name matches
+```
 
-3. **Educational Elements**
-   - `quiz.py`: Interactive quiz system about space facts
-   - `nova_ai.py`: AI assistant character that provides educational information
-   - `dialogue_manager.py`: Handles character interactions and educational dialogue
+There is no linter; `tsconfig.json` is strict and rejects unused locals and parameters.
 
-4. **Game Management**
-   - `game.py`: Core game state management and orchestration
-   - `state_manager.py`: Handles game state transitions and state-specific logic
-   - `input_handler.py`: Processes user input for different game states
-   - `ui_manager.py`: Handles UI drawing responsibilities
-   - `game_mechanics.py`: Manages obstacles, collectibles, and game physics
-   - `weapon_system.py`: Handles weapon functionality and targeting
+### Architecture
 
-5. **Support Systems**
-   - `highscore.py`: Manages game score persistence
-   - `sound_manager.py`: Handles audio playback
-   - `visual_effects.py`: Manages visual effects and animations
-   - `collision_manager.py`: Manages collision detection and handling
-   - `portal.py`: Handles transitions between planets
+`App` (`src/app.ts`) is the only place where everything meets. Each frame (`App.step`):
 
-### Physics and Mechanics
+1. **`src/flow/`** decides which screen comes next, lives, progress and when NOVA-22 speaks. `Flow` knows nothing about rendering, sound or clocks: it takes `Action`s and simulation events, changes `state`, and queues `FlowEvent`s that `App.handle` carries out.
+2. **`src/sim/`** is the physics, gates, items and weapon, with no drawing. Fixed step of 1/120 s and seeded randomness, so the same seed gives the same course. It reports `SimEvent`s.
+3. **`src/flight.ts`** joins one `Sim` to the ship, camera, sound and world, and builds the `Frame` that every visual `Part` reads (`src/render/types.ts`).
+4. **`src/scenes/`** (menu, cabin, dialogue, victory) cover the flight; **`src/ui/`** is plain DOM drawn from `state`.
 
-The game implements a simplified physics system where:
-- Each planet has a different gravity factor (relative to Earth's 1.0g)
-- The spacecraft has thrust capabilities to counteract gravity
-- Collision detection uses hitboxes for more accurate interactions
-- Obstacle movement creates the game challenge
-- Weapons can be used to destroy obstacles when power-ups are collected
+Because flow and simulation are pure, most behaviour is tested without a browser. Put new rules there, not in the UI or in `App`.
 
-### Progression System
+- **Tuning**: every number that changes the feel is in `src/config.ts`. `CFG.original` holds the Pygame values in pixels per frame, converted to metres.
+- **Content**: worlds, levels, facts, dialogue, songs and credits are data in `src/data/`.
+- **Worlds**: `src/worlds/<id>/index.ts` exports `make(tier)`, which returns a `WorldScene` (light, parts and how formations react to hits). Each one is a separate chunk loaded on demand, and only the current and the next world stay in memory. Shared pieces are in `src/worlds/kit/`. The sun and the camera direction are the same in every world, so light and shadow are baked into the textures.
+- **Quality**: `Tier` 0, 1 or 2 (weak device, phone, computer) picks geometry and files, often with a `-0`, `-1` or `-2` suffix. `AutoQuality` (`src/quality.ts`) then lowers sharpness, lens and shadows if the frame rate drops. Heavy work on the main thread must call `breath()` (`src/pace.ts`) between pieces, so loading the next world does not stall the flight.
 
-Players progress through the solar system by:
-1. Achieving a score threshold specific to each planet
-2. Successfully answering quiz questions about astronomy
-3. Moving to planets with increasingly complex gravitational and obstacle patterns
+### Trying things out
 
-## File Structure
+URL parameters open a flight directly and never touch the saved progress: `?mundo=marte&nivel=medio&controle=toque&piloto&semente=7&q=0`. The README explains them, and these are missing there:
 
-- `/assets`: Contains images and sounds
-  - `/images`: Game sprites and visual assets
-    - `/nova_expressions`: Expression images for NOVA AI assistant
-    - `/planets_sprites`: Planet-specific background and obstacle sprites
-  - `/musics`: Background music for different planets
-  - `/sounds`: Sound effects and welcome messages
-- `/src`: Main game code
-  - Core gameplay files (main.py, game.py, spacecraft.py, obstacle.py)
-  - Educational content (planet.py, planet_data.py, quiz.py, nova_ai.py)
-  - Game managers (state_manager.py, input_handler.py, ui_manager.py, game_mechanics.py, weapon_system.py)
-  - Support systems (highscore.py, sound_manager.py, visual_effects.py, collision_manager.py)
-  - Configuration (config.py)
+- `?parado`: time only advances with `jogo.step(1 / 60)` in the console (`window.jogo` is the `App`).
+- `?tela=pausa&mundo=marte` (dev server only): one UI screen, without the game. `?cena=viagem&mundo=marte`: the whole game already on that screen. The names are in `src/ui/gallery.ts`.
 
-## Game Controls
+`scripts/fotos.cjs` takes repeatable flight screenshots with Playwright, with the dev server running.
 
-- **SPACE**: Thrust spacecraft upward
-- **W**: Use weapon (when available)
-- **C**: Change spacecraft color (in menu) or control mode (during gameplay)
-- **ESC**: Exit game
+### Generated files
 
-## Control Modes
+Almost everything in `public/` comes from `scripts/`, and the top of each script says which originals and packages it needs; the originals are not in the repository. Terrain heights live in TypeScript (`heightfield.ts` or `relief.ts` in the Moon, Mercury, Mars and Venus folders) and the ground textures are baked from them: changing the heights or the sun means baking again. New third-party assets go into `public/licencas.txt`.
 
-The game supports two control modes:
-- **HOLD**: Hold the SPACE key for continuous thrust (default mode)
-- **FLAPPY**: Tap the SPACE key for burst thrust (similar to Flappy Bird mechanics)
+### Product decisions
 
-## Translation Support
-
-The game supports Brazilian Portuguese with translation dictionaries for planet names and other text elements. Translation mappings are defined in `src/planet_data.py` and `src/config.py`, and passed to various components.
-
-## Development Directives
-
-- UI and comments in the code should be maintained in Brazilian Portuguese
-- New educational content should be scientifically accurate
-- Accessibility considerations should be maintained for color choices and text presentation
-
-## Planet Configuration
-
-Each planet in the game has:
-- Unique gravity factor (relative to Earth's 1.0g)
-- Custom background and obstacle sprites
-- Educational quiz questions and facts (with explanations)
-- Specific progression thresholds
-
-## Game Difficulty Settings
-
-The game has three difficulty levels (Easy, Medium, Hard) defined in `src/config.py`:
-- Easy: 3 lives (max 5), checkpoints enabled, slower obstacles, higher chance of power-ups
-- Medium: 1 life (max 3), no checkpoints, standard obstacle speed, moderate power-up chance
-- Hard: 1 life, no checkpoints, no power-ups, faster obstacles
-
-## Save System
-
-The game uses a simple JSON-based save system to track:
-- Last played planet (for resuming)
-- Furthest planet reached (for progression)
-- Checkpoints (when enabled in easy mode)
-
-The save file is located at `planet_progress.json` in the root directory.
-
-## Development Environment
-
-- Python 3.8+ is required
-- Pygame is the only external dependency
-- The game is designed to run on Windows, macOS, and Linux
-
-## Recent Development History
-
-Recent work has focused on:
-- Adding explanations to quiz questions to enhance educational value
-- Translating UI elements and comments to Brazilian Portuguese
-- Refining graphics and animations for improved visual appeal
-- Implementing the complete solar system progression system
-- Adding weapon system functionality for destroying obstacles
-- Enhancing the difficulty settings and planet progression mechanics
-- Implementing character dialogue for educational storytelling
+- Hold to thrust is the default; one impulse per tap is the alternative.
+- No quiz in this version: its explanations became facts told by NOVA-22.
+- Violet, the cat astronaut, appears only in scenes outside the flight.
+- The HUD is minimal: no boxes, at most three text sizes per screen, white plus a single alert colour. The rule is at the top of `src/ui/base.css`.
+- Frame rate comes before looks when the two conflict.
