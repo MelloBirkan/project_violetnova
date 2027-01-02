@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, type Material, type Mesh, type Object3D, type Texture } from 'three';
+import { type Material, type Mesh, type Object3D, type Texture } from 'three';
 import type { State } from '../flow/types';
 import type { Ship } from '../render/ship';
 import type { Stage } from '../render/stage';
@@ -30,9 +30,6 @@ export interface Scene {
   /** Devolve tudo. */
   dispose(): void;
 }
-
-/** O triângulo que cobre a tela, para os desenhos de tela cheia. */
-export const FULL = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 
 /** Devolve geometrias e materiais de uma árvore. */
 export function release(root: Object3D): void {

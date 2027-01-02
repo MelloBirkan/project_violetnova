@@ -12,8 +12,8 @@ import {
   type BufferGeometry,
   type Color,
 } from 'three';
+import { SCREEN } from '../render/screen';
 import { T } from './framing';
-import { FULL } from './kit';
 
 /** Uma estrela: onde está, a cor, o raio na tela em pontos de CSS e, se tiver, o tamanho do brilho em cruz. */
 export interface Star {
@@ -156,7 +156,7 @@ void main() {
 export class Backdrop extends Mesh<BufferGeometry, ShaderMaterial> {
   constructor(base: Color, haze: Color, from: Vector3, cloud: Color) {
     super(
-      FULL,
+      SCREEN,
       new ShaderMaterial({
         blending: NoBlending,
         depthTest: false,

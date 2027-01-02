@@ -203,6 +203,7 @@ export class CloudSea implements Part {
   }
 
   update(f: Frame): void {
+    this.weather.update(f);
     this.land!.update(f);
     this.uniforms.uShip.value.set(f.ship.y * CAST.side, f.ship.z - f.ship.y * CAST.ahead);
   }
@@ -377,6 +378,11 @@ export interface Flock {
   /** Cor do relâmpago que de vez em quando acende uma delas por dentro, ao longe. */
   readonly storm?: RGB;
 }
+
+/** Desenhos de nuvem para cada lado do voo: o esquerdo mostra a face em sombra (`-e`), o direito a face ao sol (`-d`). */
+export const left = (...names: string[]) => ({ left: names.map((n) => `${n}-e`), right: [] });
+export const right = (...names: string[]) => ({ left: [], right: names.map((n) => `${n}-d`) });
+export const both = (...names: string[]) => ({ ...left(...names), right: right(...names).right });
 
 /** Metros até a fila de nuvens se repetir: mais que um voo inteiro. */
 export const ROUND = 2048;

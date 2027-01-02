@@ -1,9 +1,8 @@
 import {
   AdditiveBlending,
-  BufferGeometry,
+  type BufferGeometry,
   Camera,
   CustomBlending,
-  Float32BufferAttribute,
   LinearFilter,
   Mesh,
   NoBlending,
@@ -21,6 +20,7 @@ import {
   type ShaderMaterialParameters,
   type WebGLRenderer,
 } from 'three';
+import { SCREEN } from './screen';
 
 /** Camada do que fica na frente da lente, como a mira: sem clarão, sem grão e com a cor exata. */
 export const FRONT = 1;
@@ -44,14 +44,12 @@ float grain(vec2 p) {
 }
 `;
 
-/** Um triângulo que cobre a tela. */
-const screen = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 function pass(params: ShaderMaterialParameters): Mesh<BufferGeometry, ShaderMaterial> {
-  const mesh = new Mesh(screen, new ShaderMaterial({ depthTest: false, depthWrite: false, blending: NoBlending, vertexShader: VERTEX, ...params }));
+  const mesh = new Mesh(SCREEN, new ShaderMaterial({ depthTest: false, depthWrite: false, blending: NoBlending, vertexShader: VERTEX, ...params }));
   mesh.frustumCulled = false;
   return mesh;
 }

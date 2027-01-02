@@ -3,7 +3,7 @@ import { physicsFor } from '../../config';
 import { worldOf } from '../../data/worlds';
 import type { MakeWorld } from '../types';
 import { Assets } from '../kit/assets';
-import { CloudBanks, CloudSea, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
+import { both, CloudBanks, CloudSea, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
 import { Air, PlateSky } from '../kit/sky';
 import { AmberGates } from './gates';
 import { SEA_SHADE } from './rings';
@@ -17,8 +17,6 @@ const TONES: Tone[] = [
 ];
 
 export const SEED = 296;
-/** O lado esquerdo do voo mostra a face em sombra das nuvens (`-e`), o direito a face ao sol (`-d`). */
-const both = (...names: string[]) => ({ left: names.map((n) => `${n}-e`), right: names.map((n) => `${n}-d`) });
 const veils = { left: ['veu-1', 'veu-2', 'veu-3'], right: ['veu-1', 'veu-2', 'veu-3'] };
 /** Poucas nuvens, baixas e compridas: o céu e as faixas do mar têm que aparecer. */
 export const FLOCKS: Flock[] = [
@@ -65,7 +63,7 @@ export const make: MakeWorld = (tier) => {
     },
     assets,
     parts: [
-      { root: sea.root, load: () => sea.load(), update: (f) => (weather.update(f), sea.update(f)) },
+      sea,
       new CloudBanks(weather),
       gates,
       spray,

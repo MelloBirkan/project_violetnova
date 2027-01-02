@@ -2,7 +2,7 @@ import { Color, Vector3 } from 'three';
 import { physicsFor } from '../../config';
 import { worldOf } from '../../data/worlds';
 import { Assets } from '../kit/assets';
-import { CloudBanks, CloudSea, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
+import { both, CloudBanks, CloudSea, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
 import { Air, PlateSky } from '../kit/sky';
 import type { MakeWorld } from '../types';
 import { iceArches } from './ice';
@@ -27,9 +27,6 @@ const TONES: Tone[] = [
 ];
 
 export const SEED = 7;
-const left = (...names: string[]) => ({ left: names.map((n) => `${n}-e`), right: [] });
-const right = (...names: string[]) => ({ left: [], right: names.map((n) => `${n}-d`) });
-const both = (...names: string[]) => ({ ...left(...names), right: right(...names).right });
 const METHANE = ['fiapo-1', 'fiapo-2', 'fiapo-3'];
 export const FLOCKS: Flock[] = [
   { ...both('torre-2'), every: 150, away: [52, 130], width: [40, 84], base: [-9, -4], tone: [0.7, 0.84], light: 0.72, cover: 1, near: [20, 50] },
@@ -75,7 +72,7 @@ export const make: MakeWorld = (tier) => {
     },
     assets,
     parts: [
-      { root: sea.root, load: () => sea.load(), update: (f) => (weather.update(f), sea.update(f), fire.value.set(f.ship.x, f.ship.y, f.ship.z + 2.6)) },
+      { root: sea.root, load: () => sea.load(), update: (f) => (sea.update(f), fire.value.set(f.ship.x, f.ship.y, f.ship.z + 2.6)) },
       banks,
       arches,
       mist,

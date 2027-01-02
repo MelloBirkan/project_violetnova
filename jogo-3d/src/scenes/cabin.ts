@@ -1,6 +1,7 @@
 import { Color, CustomBlending, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector4, type BufferGeometry, type Texture } from 'three';
+import { SCREEN } from '../render/screen';
 import type { Assets } from '../worlds/kit/assets';
-import { FULL, type Kit } from './kit';
+import type { Kit } from './kit';
 import type { Box } from './room';
 import { UNFILM } from './violet';
 
@@ -99,7 +100,7 @@ export class Cabin extends Mesh<BufferGeometry, ShaderMaterial> {
 
   constructor(private readonly kit: Kit, private readonly assets: Assets, private readonly size?: readonly [number, number]) {
     super(
-      FULL,
+      SCREEN,
       new ShaderMaterial({
         transparent: true,
         depthTest: false,

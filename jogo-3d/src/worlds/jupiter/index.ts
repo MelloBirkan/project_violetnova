@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import type { MakeWorld } from '../types';
 import { Assets } from '../kit/assets';
-import { CloudBanks, CloudSea, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
+import { both, CloudBanks, CloudSea, left, right, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
 import { Air, PlateSky } from '../kit/sky';
 import { AMONG, Towers } from './gates';
 import { HI } from './volume';
@@ -16,10 +16,6 @@ const TONES: Tone[] = [
 
 /** De 400 que tentei, uma das que deixam mais redemoinhos à mostra entre as nuvens. */
 export const SEED = 296;
-/** O lado esquerdo do voo mostra a face em sombra das nuvens (`-e`), o direito a face ao sol (`-d`). */
-const left = (...names: string[]) => ({ left: names.map((n) => `${n}-e`), right: [] });
-const right = (...names: string[]) => ({ left: [], right: names.map((n) => `${n}-d`) });
-const both = (...names: string[]) => ({ ...left(...names), right: right(...names).right });
 /** À esquerda as nuvens se amontoam; à direita o tapete fica aberto, com os redemoinhos à mostra, e elas voltam mais longe. */
 export const FLOCKS: Flock[] = [
   // Torres de cúmulo, longe. De vez em quando um relâmpago acende uma delas por dentro.
@@ -66,7 +62,7 @@ export const make: MakeWorld = (tier) => {
     },
     assets,
     parts: [
-      { root: sea.root, load: () => sea.load(), update: (f) => (weather.update(f), sea.update(f)) },
+      sea,
       banks,
       towers,
       spray,

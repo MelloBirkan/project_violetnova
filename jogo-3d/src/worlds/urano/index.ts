@@ -2,7 +2,7 @@ import { Color } from 'three';
 import { physicsFor } from '../../config';
 import { worldOf } from '../../data/worlds';
 import { Assets } from '../kit/assets';
-import { CloudBanks, CloudSea, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
+import { both, CloudBanks, CloudSea, Spray, Weather, type Flock, type Tone } from '../kit/clouds';
 import { Air, PlateSky } from '../kit/sky';
 import type { Tier } from '../../render/types';
 import type { MakeWorld } from '../types';
@@ -20,10 +20,6 @@ const TONES: Tone[] = [
 export const SEED = 12;
 /** Metros em que o ar já cobriu tudo de azul, por nível. */
 const GONE: Record<Tier, number> = { 0: 330, 1: 410, 2: 410 };
-/** O lado esquerdo do voo mostra a face em sombra das nuvens (`-e`), o direito a face ao sol (`-d`). */
-const left = (...names: string[]) => ({ left: names.map((n) => `${n}-e`), right: [] });
-const right = (...names: string[]) => ({ left: [], right: names.map((n) => `${n}-d`) });
-const both = (...names: string[]) => ({ ...left(...names), right: right(...names).right });
 /** O tapete fica aberto: os cúmulos de gelo só se levantam ao longe, dos lados. Perto passam fiapos de névoa. */
 export const FLOCKS: Flock[] = [
   { ...both('torre-1', 'torre-2'), every: 95, away: [90, 170], width: [30, 48], base: [-5, -2.5], tone: [0.9, 1], light: 1.05, cover: 1, near: [30, 70] },
@@ -62,7 +58,7 @@ export const make: MakeWorld = (tier) => {
     },
     assets,
     parts: [
-      { root: sea.root, load: () => sea.load(), update: (f) => (weather.update(f), sea.update(f)) },
+      sea,
       new CloudBanks(weather),
       crystals,
       spray,

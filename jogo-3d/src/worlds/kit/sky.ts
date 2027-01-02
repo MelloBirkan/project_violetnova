@@ -1,7 +1,6 @@
 import {
-  BufferGeometry,
+  type BufferGeometry,
   ClampToEdgeWrapping,
-  Float32BufferAttribute,
   LinearMipmapLinearFilter,
   MathUtils,
   Mesh,
@@ -12,6 +11,7 @@ import {
   type Texture,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { SCREEN } from '../../render/screen';
 import { softSun } from '../../render/stage';
 import type { Part, Tier } from '../../render/types';
 import type { PaintOptions } from '../types';
@@ -118,8 +118,6 @@ vec3 throughAir(vec3 color, vec3 ray, float blur) {
 }
 `;
 
-const screen = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-
 export interface PlateOptions {
   air: Air;
   /** GLSL de `vec2 drift(vec2 uv)`: para onde e com que pressa as nuvens andam, em larguras do céu por segundo. */
@@ -154,7 +152,7 @@ export class PlateSky implements Part {
           #include <colorspace_fragment>
         }`,
     });
-    this.root = new Mesh(screen, material);
+    this.root = new Mesh(SCREEN, material);
     this.root.frustumCulled = false;
     this.root.renderOrder = 5;
   }
