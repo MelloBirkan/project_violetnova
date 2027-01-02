@@ -9,7 +9,7 @@ O [VioletNova](../README.md) inteiro em 3D realista, para jogar no navegador do 
 | Espaço, seta para cima, clique ou toque | Liga o motor |
 | W | Atira, com a arma ativa |
 | C | Troca o modo de controle: segurar, ou um impulso por toque |
-| Esc | Pausa. Ali se regulam os volumes da música, dos efeitos e das vozes, com o dedo, o mouse ou as setas para os lados |
+| Esc | Pausa. Ali se regulam os volumes da música, dos efeitos e das vozes, com o dedo, o mouse ou as setas para os lados. Na viagem, volta ao menu |
 | M | Liga e desliga o som |
 
 ## Rodar
@@ -58,9 +58,14 @@ O que é diferente:
 
 - **Não há quiz.** Com os pontos do mundo completos, a nave viaja direto para o seguinte. As explicações das perguntas viraram curiosidades, que o módulo de dados azul faz a NOVA-22 contar.
 - **A força do motor mudou em quatro mundos.** Em Mercúrio, em Marte e na Lua ela é menor, porque um toque curto levava a nave quase de uma borda à outra. Em Júpiter também: com a força original, segurar um instante a mais já jogava a nave na rocha.
-- **Os vãos são sempre possíveis.** No original, alguns nasciam encostados no chão ou no teto.
+- **Os vãos são sempre possíveis.** No original, alguns nasciam encostados no chão ou no teto, e a altura era sorteada sem olhar a do vão anterior. Aqui cada um fica ao alcance de quem sai do outro: no Médio e no Difícil, o sobe e desce é menor.
+- **Atravessar o vão é mais rápido.** A altura livre é a mesma, mas a rocha é menos comprida. Na Terra a nave passava 0,8 s lá dentro, e aqui passa 0,4; em Netuno, 0,5 e 0,3. No Difícil a nave ainda corre mais, para uma rocha não colar na outra, e passa em 0,3 e 0,15. O tempo entre um obstáculo e outro não mudou.
+- **Os itens são maiores e sempre dá para buscá-los.** No original eles podiam nascer em cima da rocha ou longe demais.
+- **Cada mundo espera o primeiro aperto.** No original a nave já começava caindo.
 - **Encostar no teto não tira vida.**
 - **A rocha em que a nave bate, com vida de sobra, se desfaz.**
+- **O jogo lembra mais coisas:** o nível, o modo de controle, os volumes e o recorde de cada mundo. O mundo mais distante e as músicas que ele abre valem em qualquer nível; o lugar onde a pessoa parou, só no Fácil, como no original.
+- **Há pausa, e o menu tem música.** A do Player continua tocando para quem sai dele.
 
 ## Publicar na Vercel
 

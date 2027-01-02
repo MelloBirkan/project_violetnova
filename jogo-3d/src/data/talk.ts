@@ -20,11 +20,11 @@ const toward = ({ to, name }: World) => `para ${to === 'à' ? 'a ' : ''}${name}`
  * para quem joga no toque.
  */
 export const TALK = {
-  control: (control: Control) => talk('normal', `Modo de controle: ${control === 'segurar' ? 'Segurar' : 'Toque'}`),
+  control: (control: Control) => talk('normal', `Modo de controle: ${control === 'segurar' ? 'Segurando' : 'Toque'}`),
 
   /** Na chegada a cada mundo. */
   travel: (world: World) => talk('excited', `Entrando na órbita ${of(world)}!`),
-  /** Fora da Terra o número é arredondado. */
+  /** Fora da Terra o número é arredondado. Nela, dizer só "100% da Terra" não ensinaria nada. */
   gravity: (world: World) =>
     talk('alert', `Gravidade ${at(world)}: ${world.id === 'terra' ? '100%. É com ela que vamos comparar as outras.' : `cerca de ${Math.round(world.factor * 100)}% da Terra`}`),
   /** De volta ao mesmo mundo depois do fim de jogo. */
