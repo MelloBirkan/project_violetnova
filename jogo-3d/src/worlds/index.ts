@@ -13,7 +13,7 @@ const MODULES: Partial<Record<WorldId, () => Promise<{ make: MakeWorld }>>> = {
   marte: () => import('./marte'),
   jupiter: () => import('./jupiter'),
   saturno: () => import('./saturno'),
-  urano: () => import('./_teste').then((m) => ({ make: m.stub('urano') })),
+  urano: () => import('./urano'),
   netuno: () => import('./_teste').then((m) => ({ make: m.stub('netuno') })),
 };
 
