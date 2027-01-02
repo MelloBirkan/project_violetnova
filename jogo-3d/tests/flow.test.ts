@@ -633,7 +633,9 @@ describe('viagem', () => {
     const slow = new Game({ load: 5 });
     slow.send('confirm').pick('play').wait(2).send('confirm');
     expect(slow.on('travel').ready).toBe(false);
-    slow.wait(3.1).send('back').on('flight');
+    // O toque de quem pediu cedo demais vale: a partida começa assim que o mundo chega.
+    slow.wait(2.8).on('travel');
+    slow.wait(0.3).on('flight');
   });
 
   test('se o mundo não chega, dá para voltar ao menu e pedir de novo', () => {

@@ -220,9 +220,11 @@ export class Flow {
         return;
       case 'leaving': return this.travel(screen.to);
       case 'travel':
-        if (!screen.ready) return;
         this.events.push({ type: 'hush' });
-        return this.launch(screen);
+        if (screen.ready) return this.launch(screen);
+        // O pedido fica: a partida começa assim que o mundo chegar.
+        this.until = 0;
+        return;
       case 'over':
         if (!screen.retry) return this.mission('terra');
         this.lives = this.level.lives;
