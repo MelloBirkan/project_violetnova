@@ -63,7 +63,7 @@ def craters(n, side, largest):
     scans = stamps(rng)
     big = [np.roll(scan(t, n // 2), rng.integers(0, n // 2, 2), (0, 1)) for t in ('moon_04', 'moon_02')]
     # O chão entre as crateras é pó assentado: o áspero do escaneamento entra fraco, para não virar casca de laranja.
-    h = 0.017 * quilt(rng, n, [np.tile(t, (2, 2)) for t in big])
+    rough, h = 0.017 * quilt(rng, n, [np.tile(t, (2, 2)) for t in big]), np.zeros((n, n), 'f4')
     warp = warps(rng, n, *(int(side / m) for m in (2.7, 1.3, 0.65, 0.33)))
     fresh, spots = [], []
     wanted = [(rng.uniform(0, n), rng.uniform(0, n), r, rng.uniform()) for r in sizes(rng, int(1100 * area), 0.2, largest, 1.6)]
@@ -74,22 +74,32 @@ def craters(n, side, largest):
             x, z = x + math.cos(a) * 1.7 * r / cell, z + math.sin(a) * 1.7 * r / cell
     for x, z, r, age in sorted(wanted, key=lambda c: -c[2]):
         new = smooth(0.45, 0.95, age)
-        crater(h, x, z, r / cell, new, 0.35 + 0.5 * age ** 1.5, cell, warp)
+        # Mais funda do que isso, ela fica quase toda na sombra e se lê como um disco preto, e não como um buraco.
+        crater(h, x, z, r / cell, new, (0.25 + 0.43 * age ** 1.5) * (1 - 0.12 * smooth(0.8, 2.3, r)), cell, warp)
+        # O choque refaz o chão, e a parede desmorona em línguas: lisa, a beira da sombra seria uma elipse perfeita.
+        at, dx, dz = patch(h, x, z, r * 1.5 / cell)
+        d = np.hypot(dx, dz) * cell / r
+        rough[at] *= 1 - (0.5 + 0.1 * new) * (1 - smooth(0.9, 1.45, d))
+        slump = min(warp, key=lambda w: abs(math.log(w[0] * cell / (0.6 * r))))[1][0]
+        h[at] += 0.055 * r * new * slump[at] * smooth(0.15, 0.6, d) * (1 - smooth(0.9, 1.4, d))
         if new > 0.4 and r > 0.3:
             fresh.append((x, z, r))
         spots.append((x * cell, z * cell, r))
+    h += rough
     tone = 1 + 0.07 * waves(rng, n, 5) + 0.05 * waves(rng, n, 17)
     for x, z, r in fresh:
         at, dx, dz = patch(h, x, z, r * 3 / cell)
         d = np.hypot(dx, dz) * cell / r
-        tone[at] += 0.3 * (1 - smooth(0.9, 3, d)) * np.where(d < 0.8, 0.5, 1)
+        tone[at] += 0.3 * (1 - smooth(0.9, 3, d)) * (0.5 + 0.5 * smooth(0.3, 0.85, d))
     for x, z, r in fresh:
         for s in sizes(rng, int(1 + 13 * r), 0.045, 0.12 + 0.09 * r, 1.9):
             a, d = rng.uniform(0, 6.3), r * (0.5 + 2.2 * rng.uniform() ** 1.3) / cell
             stone(h, tone, rng, x + math.cos(a) * d, z + math.sin(a) * d, s / cell, cell, scans)
     for s in sizes(rng, int(1500 * area), 0.045, 0.26, 2.0):
         stone(h, tone, rng, *rng.uniform(0, n, 2), s / cell, cell, scans)
-    e = soft(light(h, cell) * facing(h, cell, 0.06), 0.4, cell) * tone
+    e = light(h, cell) * facing(h, cell, 0.06) * tone
+    # A parede acesa clareia a outra, de perto e de longe.
+    e = 0.84 * e + sum(back * gaussian_filter(np.minimum(e, 1.4), reach / cell, mode='wrap') for back, reach in ((0.07, 0.12), (0.16, 0.45), (0.05, 1.3)))
     return e / e.mean(), spots
 
 

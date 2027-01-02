@@ -46,11 +46,13 @@ export class MercuryArches extends Arches {
           rockBounce = mix(rockBounce, 0.9, smoothstep(0.35, -0.3, rockN.z)) * clamp(1.0 + 1.8 * g.y, 0.3, 2.0);
           // O sol bate quase de frente e achataria a pedra: a face que se afasta dele escurece mais depressa, e o volume aparece.
           sun *= mix(0.4, 1.3, smoothstep(0.1, 0.95, sun));
-          // No pé, a rocha some debaixo do pó do chão.
-          float foot = (1.0 - inner) * (1.0 - smoothstep(0.0, 0.55, vRockY + 0.9 * (m - 0.5)));
-          tone = mix(tone, 0.034, foot);
-          sun = mix(sun, 0.44 * smoothstep(0.0, 0.2, sun), foot * 0.85);
-          rockN = mix(rockN, vec3(0.0, 1.0, 0.0), foot * 0.8);
+          // No pé, o pó do chão se junta nas dobras da pedra. Os caroços furam o pó, e a beira dele sobe e desce: liso, viraria uma faixa.
+          float heap = 0.5 + 0.5 * sin(1.1 * vRockP.x + 2.2 * sin(0.53 * vRockP.x + 1.0) + 0.8 * vRockP.z);
+          // Onde o chão afunda e a pedra aparece mais embaixo, ela volta a ser pedra.
+          float foot = (1.0 - inner) * smoothstep(-1.3, -0.3, vRockY + 0.6 * (m - 0.5)) * (1.0 - smoothstep(-0.2, 0.35, vRockY - 0.5 * heap + 1.5 * (m - 0.45) - 0.5 * g.y));
+          tone = mix(tone, 0.018 + 0.036 * m, foot);
+          sun = mix(sun, 0.44 * smoothstep(0.0, 0.2, sun) * (0.7 + 0.6 * m), foot * 0.7);
+          rockN = mix(rockN, vec3(0.0, 1.0, 0.0), foot * 0.45);
           diffuseColor.rgb = tone * mix(vColor.rgb * vec3(1.4, 1.41, 1.55), vec3(1.14, 0.9, 0.82), foot);
           // Os portais depois do próximo desbotam para o cinza-claro: o vão é sempre uma janela clara numa moldura escura.
           pale = (1.0 - vPieceSun.w) * step(uWindow.x, vViewPosition.z) * mix(uWindow.z, 1.0, step(uWindow.y, vViewPosition.z));
