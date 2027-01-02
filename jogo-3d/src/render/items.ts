@@ -133,7 +133,7 @@ export class Items implements Part {
     this.pose.position.set(0, y + 0.12 * Math.sin((f.time + id * 2.3) * 1.7) - bendDrop(far), -z);
     this.draw(kind, id, f.time, size, 0);
     // A contraluz some de perto, quando a peça já fala por si.
-    const halo = smoothstep(far, 15, 34);
+    const halo = smoothstep(far, 12, 24);
     if (halo) this.auras.put(kind, this.pose.matrix, halo, 0);
   }
 

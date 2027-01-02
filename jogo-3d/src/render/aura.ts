@@ -104,10 +104,13 @@ void main() {
   } else {
     float d = vLook.x < 0.5 ? heart(vP) : vLook.x < 1.5 ? star(vP) : hexagon(vP);
     // Contraluz: um fio de luz rente à peça a recorta de qualquer fundo, mais forte do lado do sol, e se desfaz na cor dela.
-    float away = max(d, 0.0), thin = fwidth(d), sun = 0.7 + 0.3 * dot(normalize(vP), vec2(-0.6, 0.8));
-    float edge = smoothstep(2.6 * thin, 0.6 * thin, d) * sun;
+    // Carmesim em cinza é igual a pedra e a hera: na estrela o fio é quase branco e a cor em volta, funda. É por esse par de
+    // claro e escuro que a acha quem não distingue as cores.
+    float steel = vLook.x == 1.0 ? 1.0 : 0.0;
+    float away = max(d, 0.0), thin = fwidth(d), sun = 0.85 + 0.15 * dot(normalize(vP), vec2(-0.6, 0.8));
+    float edge = smoothstep((2.6 + 0.6 * steel) * thin, (0.6 + 0.6 * steel) * thin, d) * sun;
     cover = max(0.9 * edge, (0.5 * exp(-away * 16.0) + 0.3 * exp(-away * 5.0)) * smoothstep(0.55, 0.0, d));
-    light = mix(light * 0.5, light * 0.45 + 0.45, edge) * cover;
+    light = mix(light * (0.45 - 0.15 * steel), light * 0.4 + 0.45 + 0.35 * steel, edge) * cover;
   }
   light *= vLook.y;
   cover *= vLook.y;

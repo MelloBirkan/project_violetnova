@@ -89,22 +89,25 @@ void main() {
   // fim murcha de volta.
   float born = uAge - (vP.z + 2.2) * ${(CLOSE / 4.4).toFixed(4)}, dies = uLeft - luck * ${(OPEN - 0.12).toFixed(2)};
   float whole = smoothstep(0.0, 0.07, born) * smoothstep(0.0, 0.12, dies), edge = c.w - (1.0 - whole) * 0.3;
-  if (edge < 0.0) discard;
+  float pixel = length(fwidth(vP)), solid = smoothstep(-0.5 * pixel, 0.5 * pixel, edge);
+  if (solid == 0.0) discard;
+  edge = max(edge, 0.0);
   // Acende e apaga a cada 0,2 s, como no original: 2,5 vezes por segundo, abaixo do que incomoda quem é sensível a luz piscando.
   float pulse = mix(0.6, 1.0, smoothstep(-0.5, 0.5, cos(uAge * ${(5 * Math.PI).toFixed(4)})));
 
   // Como numa bolha de sabão, o que se vê é a beirada; de frente a película quase some. A câmera pega o dorso e as asas
-  // quase de raspão: a borda só acende bem no limite, para a nave aparecer por dentro.
-  float facing = abs(dot(normalize(vN), normalize(vView))), rim = max(1.0 - facing * 3.6, 0.0);
-  rim *= rim;
-  float pixel = length(fwidth(vP));
+  // quase de raspão: a borda só acende bem no limite, para a nave aparecer por dentro. Onde a pele vira depressa esse limite
+  // caberia num ponto só da tela e sairia pontilhado: ali ele alarga, e vale a média do quadrado dentro do ponto.
+  float facing = abs(dot(normalize(vN), normalize(vView))), turn = max(fwidth(facing), 0.01), sharp = min(3.6, 0.6 / turn);
+  vec2 ends = vec2(max(facing - 0.5 * turn, 0.0), facing + 0.5 * turn), left = max(1.0 - ends * sharp, 0.0);
+  float rim = (left.x * left.x * left.x - left.y * left.y * left.y) / (3.0 * sharp * (ends.y - ends.x));
   float line = smoothstep(0.01 + pixel, 0.0, edge) * min(1.0, 0.015 / pixel), haze = exp(-edge * 20.0);
   // Uma onda de energia corre pela pele e mostra as células por onde passa.
   float wave = pow(0.5 + 0.5 * sin(vP.z * 2.2 - uAge * 9.0 + luck), 4.0), spark = 1.0 - whole;
 
-  float glow = 0.05 + rim * 2.4 + line * (0.2 + 0.7 * wave) + haze * (0.03 + 0.2 * wave) + spark * 0.5;
-  float cover = min(0.1 + rim * 1.6 + line * 0.5 + haze * 0.2 + spark * 0.3, 0.9) * pulse;
-  // Azul do original, 100 100 255; só o que é muito forte clareia.
-  vec3 light = mix(vec3(0.03, 0.14, 1.0), vec3(0.32, 0.64, 1.3), smoothstep(0.3, 1.2, glow)) * glow * pulse;
+  float glow = 0.018 + rim * 2.0 + line * (0.16 + 0.6 * wave) + haze * (0.02 + 0.12 * wave) + spark * 0.5;
+  float cover = min(0.07 + rim * 2.6 + line * 0.7 + haze * 0.2 + spark * 0.3, 0.9) * pulse * solid;
+  // Azul do original, um passo para o ciano: com menos verde ele vira lilás em cima do laranja de Júpiter. Só o que é muito forte clareia.
+  vec3 light = mix(vec3(0.0, 0.32, 1.0), vec3(0.25, 0.72, 1.3), smoothstep(0.3, 1.2, glow)) * glow * pulse * solid;
   ${GLOW_OUT}
 }`;

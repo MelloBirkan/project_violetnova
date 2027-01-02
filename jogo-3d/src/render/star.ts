@@ -101,8 +101,8 @@ void main() {
   vec3 away = vTurn * reflect(view, n);
   float f = 0.05 + 0.95 * fresnel(-dot(n, view));
   if (vKind < 0.5) {
-    // Aço escuro polido: o aro recorta a estrela do céu claro, e a luz corre por ele em fios.
-    color = mix(vec3(0.3, 0.31, 0.34), vec3(1.0), f) * shine(away, 0.5, 160.0);
+    // Aço claro polido: a luz corre por ele em fios, e nunca apaga de todo, para o aro separar o esmalte escuro da pedra e da hera.
+    color = mix(vec3(0.56, 0.57, 0.6), vec3(1.0), f) * shine(away, 0.5, 160.0) + 0.08;
   } else if (vKind < 2.5) {
     // Esmalte translúcido: a luz bate no metal riscado em raios embaixo dele e volta tinta. Ele é mais grosso perto do aro.
     float edge = vKind - 1.0, turn = atan(vP.y, vP.x);

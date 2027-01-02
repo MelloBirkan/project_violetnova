@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   Color,
   DepthTexture,
+  DoubleSide,
   Group,
   LessEqualCompare,
   LinearFilter,
@@ -46,6 +47,9 @@ const NOSE = new Vector3(0, -0.345, -2.1);
 /** Segundos que o clarão de uma peça leva do bico à cauda. */
 export const SWEEP = 0.34;
 
+/** Força do motor um quadro depois. O jato é a resposta ao dedo: no primeiro quadro já está quase todo lá, e ao soltar encolhe em uns dois décimos. */
+export const throttle = (burst: number, thrust: boolean, dt: number) => (thrust ? damp(Math.max(burst, 0.7), 1, 14, dt) : damp(burst, 0, 10, dt));
+
 export const modelUrl = (name: string, tier: Tier) => `${import.meta.env.BASE_URL}models/${name}${['-leve', '-media', ''][tier]}.glb`;
 
 /** NOVA-22. A raiz fica no centro da caixa de colisão. */
@@ -55,7 +59,7 @@ export class Ship implements Part {
   armed = 0;
   /** Inclinação de voo: a raiz é do jogo, que gira a nave na batida. */
   private readonly body = new Group();
-  private readonly flames: Flames;
+  private readonly flames = new Flames();
   private readonly shield = new Shield();
   private readonly shade: SelfShade;
   private readonly glow = { value: 0 };
@@ -71,10 +75,11 @@ export class Ship implements Part {
   private readonly tail = { value: 0 };
   private readonly pitch = new Spring(8, 0.55);
   private readonly stick = new Spring(16, 0.6);
+  /** Força do motor, de 0 a 1, e o estouro do primeiro instante de cada aperto. */
   private burst = 0;
+  private flare = 0;
 
   constructor(private readonly tier: Tier) {
-    this.flames = new Flames(tier);
     this.shade = new SelfShade(tier);
     this.body.add(this.flames, this.shield);
     this.root.add(this.body);
@@ -90,8 +95,9 @@ export class Ship implements Part {
     hull.updateMatrix();
     hull.material = hullMaterial(hull, this.tier, { ...this.mirror, uGlow: this.glow, uFlash: this.flash, uGun: this.gun }, this.tail, this.shade);
     hull.receiveShadow = true;
-    // Contorno com poucos triângulos: não aparece, só faz sombra no chão.
-    outline.material = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    // Contorno com poucos triângulos: não aparece, só faz sombra no chão. Os dois lados contam: ele é aberto nos motores e fino
+    // nas asas, e só com o lado de trás a sombra sai furada.
+    outline.material = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: DoubleSide });
     outline.castShadow = true;
     this.body.add(hull, outline);
     this.shade.add(hull, this.tail);
@@ -108,12 +114,12 @@ export class Ship implements Part {
 
   /** Chama dos motores e um tranco no nariz. */
   press(): void {
-    this.burst = 1;
+    this.flare = 1;
     this.pitch.v += 0.7;
   }
 
   hit(): void {
-    this.burst = 0;
+    this.burst = this.flare = 0;
   }
 
   /** Onde está a ponta do bico no mundo. Feita na hora da leitura: vale também para quem se atualiza antes da nave. */
@@ -134,7 +140,7 @@ export class Ship implements Part {
   }
 
   reset(): void {
-    this.burst = this.armed = 0;
+    this.burst = this.flare = this.armed = 0;
     this.pitch.set(0);
     this.stick.set(0);
     this.kick.set(0);
@@ -143,12 +149,12 @@ export class Ship implements Part {
   }
 
   update(f: Frame): void {
-    // A chama fica enquanto o motor está ligado e some em meio segundo depois.
-    this.burst = f.thrust ? 1 : damp(this.burst, 0, 7, f.dt);
+    this.burst = throttle(this.burst, f.thrust, f.dt);
+    this.flare = damp(this.flare, 0, 8, f.dt);
     const dead = f.phase === 'dead';
     this.flames.visible = !dead;
-    this.flames.set(this.burst, f.time);
-    this.glow.value = dead ? 0 : 0.12 + 0.88 * this.burst;
+    this.flames.set(this.burst, this.flare, f.time);
+    this.glow.value = dead ? 0 : this.burst + 0.4 * this.flare;
     const pitch = this.pitch.to(dead ? 0 : clamp(f.vy * 0.03 + (f.thrust ? 0.05 : 0), -0.2, 0.22), f.dt);
     this.tail.value = this.stick.to(dead ? 0 : clamp((f.thrust ? 0.12 : -0.02) - f.vy * 0.01, -0.07, 0.11), f.dt);
     this.body.rotation.set(clamp(pitch, -0.26, 0.3), 0, Math.sin(f.time * 0.9) * 0.022);
@@ -166,7 +172,7 @@ type Mirror = Record<'uZenith' | 'uHorizon' | 'uGround' | 'uFill', { value: Colo
 type Lights = { uGlow: { value: number }; uFlash: { value: Vector4 }; uGun: { value: Vector2 } };
 
 /**
- * Sombra da nave nela mesma. O mapa do cenário tem 6 cm por ponto, grosso demais para a cauda
+ * Sombra da nave nela mesma. O mapa do cenário tem de 1 a 5 cm por ponto, grosso demais para a cauda
  * riscar a asa; este tem 1 cm ou menos e só enxerga a nave.
  */
 class SelfShade {
@@ -251,11 +257,12 @@ function hullMaterial(hull: Mesh<BufferGeometry, MeshStandardMaterial>, tier: Ti
     Object.assign(shader.uniforms, uniforms, { uShade: shade.map, uShadeMatrix: shade.matrix });
     turnTail(shader, hull.matrix, tail);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform mat4 uShadeMatrix; varying vec4 vKind; varying vec3 vShade, vJet, vShip; varying vec2 vTilt;')
+      .replace('#include <common>', '#include <common>\nuniform mat4 uShadeMatrix; varying vec4 vKind; varying vec3 vShade, vJet, vShip, vLook; varying vec2 vTilt;')
       // Chapa quase de lado para o sol se riscaria sozinha no mapa: quanto mais de lado, mais o ponto medido se afasta dela.
       .replace('#include <project_vertex>', `#include <project_vertex>
   vKind = color;
   vShip = transformed * ${hull.scale.x.toFixed(5)} + ${v(hull.position)};
+  vLook = mvPosition.xyz * mat3(modelViewMatrix);
   vec3 lit = normalize(mat3(uShadeMatrix) * objectNormal);
   vTilt = lit.xy / max(-lit.z, 0.2);
   vShade = (uShadeMatrix * vec4(transformed + objectNormal * length(lit.xy) * ${drift.toFixed(5)}, 1.0)).xyz * 0.5 + 0.5;
@@ -269,7 +276,8 @@ function hullMaterial(hull: Mesh<BufferGeometry, MeshStandardMaterial>, tier: Ti
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = max(max(vKind.g, vKind.a * 0.94), 0.5);')
       .replace('#include <normal_fragment_maps>', NORMAL)
       .replace('#include <emissivemap_fragment>', GLOW)
-      .replace('#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', '$&\n directLight.color *= selfShade() * saturate(vKind.r * 3.0);'))
+      // Poeira lunar é escura como asfalto, e a tinta devolve mais do dobro: sem essa diferença a nave some no chão da Lua e de Mercúrio.
+      .replace('#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', '$&\n directLight.color *= selfShade() * saturate(vKind.r * 3.0) * (1.0 + 0.5 * night());'))
       .replace('#include <lights_fragment_maps>', AROUND);
   };
   return material;
@@ -282,7 +290,7 @@ uniform vec2 uGun;
 uniform vec3 uZenith, uHorizon, uGround, uFill;
 uniform highp sampler2DShadow uShade;
 varying vec4 vKind;
-varying vec3 vShade, vJet, vShip;
+varying vec3 vShade, vJet, vShip, vLook;
 varying vec2 vTilt;
 
 // Cada leitura se compara com a altura que a própria chapa tem ali.
@@ -308,7 +316,8 @@ vec3 around(vec3 dir, float rough) {
   vec3 d = transformNormalByInverseViewMatrix(dir, viewMatrix);
   float ridge = 0.05 + 0.03 * sin(atan(d.x, d.z) * 7.0) + 0.02 * sin(atan(d.x, d.z) * 17.0);
   float wide = 0.02 + rough * 0.9;
-  vec3 light = uGround;
+  // A barriga faz sombra no chão que ela mesma vê: é por isso que, de baixo, todo avião é escuro contra o céu.
+  vec3 light = uGround * 0.6;
   // No que é liso como o vidro aparecem também as manchas do chão.
   if (rough < 0.5) {
     vec2 p = d.xz / (0.15 + abs(d.y)) * 3.0;
@@ -316,6 +325,18 @@ vec3 around(vec3 dir, float rough) {
   }
   vec3 sky = mix(uHorizon, uZenith, smoothstep(-0.3 * rough, 0.6 + 0.3 * rough, d.y));
   return mix(sky, light * (1.0 - 0.45 * dot(d.xz, SUN.xz)), smoothstep(wide, -wide, d.y - ridge));
+}
+
+// Metal cinza continua cinza num mundo colorido: com a cor inteira da luz a nave vira areia em Vênus e nuvem em Júpiter.
+// E, por claro que seja o céu, o sol ganha dele: sem isso não há lado de sombra na Terra nem em Marte.
+vec3 calm(vec3 light) {
+  float bright = dot(light, vec3(0.25, 0.65, 0.1));
+  return mix(vec3(bright), light, 0.6) / (1.0 + 0.3 * bright);
+}
+
+// Quão escuro é o céu no horizonte, de 0 a 1: 1 na Lua e em Mercúrio, 0,6 em Netuno e quase nada nos outros.
+float night() {
+  return 1.0 / (1.0 + pow4(3.0 * dot(uHorizon, vec3(0.25, 0.65, 0.1))));
 }
 `;
 
@@ -335,20 +356,35 @@ const NORMAL = /* glsl */ `
 #endif
 `;
 
-// O fogo acende o duto: branco na garganta, azul nas paredes, riscado pela textura. Fora dele, um clarão azul nas chapas que olham para o jato.
+// Dentro do bocal, e o clarão azul nas chapas que olham para o jato.
 const GLOW = /* glsl */ `
 {
-  float heat = vKind.b * vKind.b;
-  vec3 fire = mix(vec3(0.045, 0.075, 0.165), vec3(0.65, 1.05, 1.95), uGlow) * heat + mix(vec3(0.34, 0.36, 0.42), vec3(3.0, 3.7, 4.5), uGlow) * heat * heat * heat;
-  totalEmissiveRadiance += fire * min(diffuseColor.g * diffuseColor.g * 60.0, 2.5);
+  if (vKind.b > 0.004) {
+    // Do lado de fora para o fundo: a boca a 1,62 m, a garganta a 1 m.
+    vec3 p = vec3(abs(vShip.x) - ${JET.x}, vShip.y - (${JET.y}), vShip.z);
+    float deep = saturate((1.62 - p.z) / 0.62), wall = exp((1.0 - p.z) * 6.0), back = step(p.z, 1.004);
+    // Queimador: dois anéis ovais em volta de um miolo.
+    float r = length(p.xy / vec2(0.098, 0.052)), ring = exp(-pow2((r - 0.72) * 5.0)) + exp(-r * r * 9.0);
+    // Ripas da chapa, riscadas pela textura.
+    float slats = min(diffuseColor.g * diffuseColor.g * 60.0, 2.5);
+    // Motor em marcha lenta: metal em brasa no fundo, e a chapa que a reflete.
+    vec3 ember = vec3(1.0, 0.24, 0.05) * (back * (0.4 + 1.3 * ring) + wall * sqrt(slats) * 0.3);
+    // Motor no máximo: o fundo estoura em branco, as paredes acendem em azul, e o gás que enche o duto clareia o que está atrás dele.
+    float gas = deep * (0.4 + deep) / max(-normalize(vLook).z, 0.25) * (1.0 - 0.7 * pow4(p.x / 0.13));
+    vec3 fire = vec3(0.75, 0.92, 1.15) * back * (2.5 + 3.0 * ring) + vec3(0.28, 0.55, 1.25) * wall * slats * 2.0 + vec3(0.42, 0.66, 1.2) * gas * 1.6;
+    totalEmissiveRadiance += ember * saturate(1.0 - 2.5 * uGlow) + fire * uGlow;
+  }
   float far = dot(vJet, vJet) + 0.12;
   float facing = saturate(dot(normal, vJet) * inversesqrt(far) * 0.8 + 0.2);
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.45, 0.72, 1.0) * uGlow * 0.17 * facing * vKind.r / far;
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.45, 0.72, 1.0) * uGlow * 0.25 * facing * vKind.r / far;
 
   // Peça que entrou: uma frente de luz e o rastro dela, mais fortes nas beiradas.
   float ahead = vShip.z - uFlash.w;
   float front = ahead > 0.0 ? exp(-ahead * ahead * 60.0) : exp(ahead * 2.4);
   float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+  // Contraluz: num mundo escuro, o horizonte atrás da nave, ou o chão ao sol onde o céu é preto, escorre pelas quinas e a
+  // solta do fundo, até na sombra de um portal. Onde o dia é claro quem a recorta é o próprio metal.
+  totalEmissiveRadiance += calm(max(uHorizon, uGround * 0.7)) * pow3(edge * edge) * vKind.r * 1.2 * night();
   totalEmissiveRadiance += uFlash.rgb * front * (0.25 + 1.6 * edge * edge + 4.0 * diffuseColor.g) * smoothstep(3.6, 2.0, uFlash.w);
 
   // Arma ligada: luz carmesim nas frestas das portas do compartimento, na barriga, e nas tampas do dorso, que é o que a câmera
@@ -366,7 +402,7 @@ const GLOW = /* glsl */ `
 `;
 
 const AROUND = /* glsl */ `
-// O último termo não existe de verdade: sem ele a nave some na sombra de um portal.
-irradiance = (irradiance + PI * (around(normal, 1.1) * 1.5 + uFill)) * vKind.r;
-radiance = (radiance + around(reflect(-geometryViewDir, normal), material.roughness)) * saturate(vKind.r * 1.4 - 0.2);
+// Os dois últimos termos não existem de verdade: sem um a nave some na sombra de um portal, sem o outro some no mar de Netuno.
+irradiance = calm(irradiance + PI * (around(normal, 1.1) * 1.1 + uFill + uHorizon * 0.45 * night())) * vKind.r;
+radiance = calm(radiance + around(reflect(-geometryViewDir, normal), material.roughness)) * saturate(vKind.r * 1.4 - 0.2);
 `;

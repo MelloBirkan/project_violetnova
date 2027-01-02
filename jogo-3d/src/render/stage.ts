@@ -55,7 +55,7 @@ export const SUN_DIR = (() => {
  * `heart` é onde o mapa é mais fino, na nave, e `knee` até onde continua fino: dali para fora cada ponto
  * cobre cada vez mais chão.
  */
-const SHADOW = { ahead: [-34, 290], side: [-46, 30], depth: [-90, 110], heart: [0, -5], knee: [14, 7] } as const;
+const SHADOW = { ahead: [-34, 290], side: [-46, 30], depth: [-90, 110], heart: [0, -5], knee: [8, 5] } as const;
 /** Pontas de cada eixo, contadas do centro em joelhos. */
 const ENDS = [SHADOW.ahead, SHADOW.side].map((ends, i) => ends.map((v) => (v - SHADOW.heart[i]) / SHADOW.knee[i]));
 /** De -1 a 1 para joelhos: metade e meio de cada eixo. */
@@ -64,7 +64,7 @@ const MIDDLE = ENDS.map(([a, b]) => (a + b) / 2);
 
 /**
  * Mapa de sombra torto. O sol vem de trás, então a cena vista dele é uma tira comprida: perto da nave
- * cada ponto do mapa cobre 2 cm, no horizonte 40 cm, tudo num mapa só e sem nada entrar de repente.
+ * cada ponto do mapa cobre 1 cm, no horizonte 45 cm, tudo num mapa só e sem nada entrar de repente.
  * Troca a leitura de sombra do three.js por uma que desfaz a mesma curva, com a borda lisa e sem chuvisco.
  */
 const SPAN = ENDS.map(([a, b]) => Math.asinh(b) - Math.asinh(a));
