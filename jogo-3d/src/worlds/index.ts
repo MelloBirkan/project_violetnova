@@ -8,7 +8,7 @@ import type { MakeWorld, WorldScene } from './types';
 const MODULES: Partial<Record<WorldId, () => Promise<{ make: MakeWorld }>>> = {
   lua: () => import('./lua'),
   mercurio: () => import('./_teste').then((m) => ({ make: m.stub('mercurio') })),
-  terra: () => import('./_teste').then((m) => ({ make: m.stub('terra') })),
+  terra: () => import('./terra'),
   venus: () => import('./_teste').then((m) => ({ make: m.stub('venus') })),
   marte: () => import('./_teste').then((m) => ({ make: m.stub('marte') })),
   jupiter: () => import('./_teste').then((m) => ({ make: m.stub('jupiter') })),

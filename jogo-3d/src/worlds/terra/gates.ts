@@ -1,0 +1,73 @@
+import { FrontSide, MeshLambertMaterial } from 'three';
+import { physicsFor } from '../../config';
+import { worldOf } from '../../data/worlds';
+import { softSun } from '../../render/stage';
+import type { Frame, Tier } from '../../render/types';
+import { Arches } from '../kit/arches';
+import type { Assets } from '../kit/assets';
+import type { Skin } from '../kit/rock';
+import type { Air } from '../kit/sky';
+import { ivy } from './ivy';
+
+/** Gravidade com que os blocos caem: a da Terra do jogo. */
+export const GRAVITY = physicsFor(worldOf('terra')).gravity;
+
+/** Calcário velho: a face escaneada de cada bloco, com a tinta dele, e musgo nos sulcos e no que olha para cima. */
+const LIMESTONE: Skin = {
+  // O par destes números está em COLS e ROWS, scripts/terra-portal.py.
+  faces: [6, 5],
+  paint: /* glsl */ `
+    // O script não deixa nada mais escuro que isto: abaixo é chuvisco do JPEG em volta da sombra das folhas. Solto no ar, o
+    // bloco recebe a luz do céu e do campo de todo lado.
+    rockBounce = mix(max(rockBounce, 0.25), 0.9, vPieceSun.w);
+    float grey = dot(face, vec3(0.3, 0.6, 0.1));
+    // O terceiro plano da folha é a umidade, e ela aumenta perto do chão: primeiro escurece a pedra, depois vira musgo nos sulcos.
+    float damp = inner > 0.5 ? 0.0 : sheet.b + 0.4 * exp(-1.3 * max(0.0, vRockY));
+    vec3 stone = face * vColor.rgb * 1.7 * mix(vec3(1.0), vec3(0.47, 0.45, 0.4), smoothstep(0.0, 0.6, damp));
+    float moss = smoothstep(0.5, 0.95, damp + (0.16 - grey) * 1.5);
+    vec3 green = mix(vec3(0.022, 0.032, 0.01), vec3(0.075, 0.095, 0.026), clamp(grey * 4.0, 0.0, 1.0));
+    diffuseColor.rgb = mix(stone, green, moss);
+  `,
+  // Uma parede ao sol tem em volta o campo e a própria pedra, que devolvem mais luz do que a conta do céu dá.
+  shade: 'reflectedLight.indirectDiffuse *= 3.6 * rockBounce;',
+};
+
+/** Os portais da Terra: muralhas de calcário em ruínas, tomadas pela hera. */
+export class Ruins extends Arches {
+  private readonly time: { value: number };
+
+  constructor(tier: Tier, assets: Assets, ground: (x: number, z: number) => number, air: Air) {
+    const uTime = { value: 0 };
+    const { x: clear, y: rate } = air.uniforms.uAir.value;
+    super({
+      tier,
+      assets,
+      ground,
+      gravity: GRAVITY,
+      near: [30, 40, 50][tier],
+      gone: clear + 1 / rate,
+      // A sombra da torre mais alta, de uns 20 m, anda 29 para a frente.
+      past: 30,
+      // Pela janela de uma muralha se vê a seguinte, e pela dela, a outra; da quinta em diante é raro sobrar uma fresta.
+      most: [4, 6, Infinity][tier],
+      skin: LIMESTONE,
+      material: (patch) => {
+        const stone = new MeshLambertMaterial({ vertexColors: true, shadowSide: FrontSide });
+        stone.onBeforeCompile = (shader) => {
+          softSun(shader);
+          patch(shader);
+          air.apply(shader, 4);
+        };
+        stone.customProgramCacheKey = () => 'muralha';
+        return stone;
+      },
+      leaves: async (uniforms) => ivy(tier, await assets.texture(`hera-${tier}.webp`, { color: true, anisotropy: [1, 2, 4][tier] }), { ...uniforms, uTime }, GRAVITY, air),
+    });
+    this.time = uTime;
+  }
+
+  override update(f: Frame): void {
+    super.update(f);
+    this.time.value = f.time;
+  }
+}

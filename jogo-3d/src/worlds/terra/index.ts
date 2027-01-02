@@ -1,0 +1,42 @@
+import { Color } from 'three';
+import { Assets } from '../kit/assets';
+import { Air, PlateSky } from '../kit/sky';
+import { heightAt } from '../kit/land';
+import type { MakeWorld } from '../types';
+import { Birds } from './birds';
+import { Bits } from './bits';
+import { Ruins } from './gates';
+import { Ground } from './ground';
+import { Meadow } from './meadow';
+import { makeRelief } from './relief';
+
+/** Terra: um campo florido numa tarde de sol, sob um céu pintado de nuvens pequenas. */
+export const make: MakeWorld = (tier) => {
+  const assets = new Assets('mundos/terra');
+  // O ar só começa a engrossar depois da última touceira: o capim em pé não precisa saber dele.
+  const air = new Air({ clear: 150, gone: 415, curve: 1.4 });
+  const relief = makeRelief();
+  const ground = new Ground(tier, assets, relief, air);
+  const meadow = new Meadow(tier, assets, relief, ground.maps);
+  const ruins = new Ruins(tier, assets, (x, z) => heightAt(relief, x, z), air);
+  const bits = new Bits(tier, assets);
+  return {
+    look: {
+      sun: new Color(12.4, 9.7, 7.1),
+      sky: new Color(0.4, 0.45, 0.52),
+      ground: new Color(0.3, 0.31, 0.13),
+      mirror: { zenith: new Color(0.16, 0.22, 0.34), horizon: new Color(1.4, 1.24, 1.08), ground: new Color(0.2, 0.2, 0.11) },
+      fill: new Color(0.38, 0.355, 0.33),
+      curved: false,
+    },
+    assets,
+    // Sem suavização de bordas, um pássaro longe é só um ponto piscando: no nível 0 não tem.
+    parts: [ground, meadow, ruins, new PlateSky(tier, assets, { air }), bits, ...(tier ? [new Birds()] : [])],
+    graze: (ship, side) => bits.graze(ship, side),
+    burst: (at) => bits.burst(at),
+    shatter: (gate, at) => {
+      ruins.shatter(gate, at);
+      bits.shatter(at);
+    },
+  };
+};
