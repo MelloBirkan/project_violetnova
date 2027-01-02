@@ -1,12 +1,13 @@
 """Portais de Urano: feixes de cristais de gelo, de seis lados e ponta facetada, sobre lajes de gelo escuro.
 
-  NUMBA_NUM_THREADS=2 python urano-portais.py <pasta de trabalho> [formas] [luz] [saida] [gelo]
+  NUMBA_NUM_THREADS=2 python urano-portais.py <pasta de trabalho> [formas] [luz] [saida] [gelo] [ardosia]
 
 Tudo é convexo e exato: cada cristal são três pares de faces paralelas, como no quartzo, e uma ponta de seis facetas. Por isso
 a luz também sai exata: um raio atravessa cada cristal numa conta só, e o que ele andou lá dentro diz quanto perdeu.
 Escreve em public/mundos/urano: portais-<nível>.glb, portal-luz-<nível>.webp, cristais.json (as medidas de cada cristal, com
-que o shader refaz por dentro o caminho do olhar) e gelo-<nível>.webp (o ladrilho de véus, riscos e casca). A etapa `gelo`
-precisa da foto Ice003, da ambientCG (CC0), em <pasta de trabalho>/gelo.
+que o shader refaz por dentro o caminho do olhar), gelo-<nível>.webp (o ladrilho de véus, riscos e casca) e ardosia-<nível>.webp
+(a pedra das lajes, de lado e de cima). A etapa `gelo` precisa da foto Ice003, da ambientCG (CC0), em <pasta de trabalho>/gelo;
+a `ardosia`, das cores e normais de cliff_side e rock_face_03, da Poly Haven (CC0), em <pasta de trabalho>/ardosia.
 """
 import json
 import struct
@@ -19,23 +20,26 @@ import numpy as np
 from numba import njit, prange
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 from nuvens import SOL  # noqa: E402
 
 TRABALHO = Path(sys.argv[1])
-ETAPAS = sys.argv[2:] or ["formas", "luz", "saida", "gelo"]
+ETAPAS = sys.argv[2:] or ["formas", "luz", "saida", "gelo", "ardosia"]
 PASTA = AQUI.parent / "public/mundos/urano"
 
-# Da metade do vão até a borda, em metros (src/config.ts: 5,2 de vão), e a meia largura da janela.
-BORDA, LARGO = 2.65, 5.7
+# Da metade do vão até a borda, em metros (src/config.ts: 5,2 de vão), e a meia largura da janela. O contorno dela é um arco, quase
+# uma elipse: `ARCO` é o expoente, e 2 seria a elipse exata. No caminho da nave a borda continua onde se bate.
+BORDA, LARGO, ARCO = 2.65, 5.7, 2.2
 # Índice de refração, um pouco acima do gelo para os reflexos de dentro aparecerem. O mesmo de src/worlds/urano/crystal.ts.
 VIDRO = 1.38
 # Metros por ponto da folha de luz, e o lado dela. São duas folhas, uma em cima da outra: a de baixo é a peça espelhada.
 PONTO, FOLHA = 0.15, 1536
-# Por nível de qualidade, o raio da menor peça que entra na malha de perto e na de longe.
-PORTE = ((2.8, 4.0), (0.6, 1.5), (0, 0.9))
+# Por nível de qualidade, o raio do menor cristal e da menor laje que entram na malha de perto e na de longe. As lajes fecham o que há
+# debaixo da janela: delas ficam também as menores.
+PORTE = (((3.7, 3.7), (3.7, 3.7)), ((0.6, 0.36), (1.5, 0.9)), ((0, 0), (0.9, 0.54)))
 GELO, LAJE = 0, 1
 
 
@@ -45,7 +49,11 @@ def unit(v):
 
 
 class Peca:
-    """Um sólido convexo: planos (n, d) com n.p <= d."""
+    """Um sólido convexo: planos (n, d) com n.p <= d. `firme`: faz parte da borda e não precisa de outra que a segure.
+    `barriga`: forra a verga por baixo. `canto`: fecha o alto do arco, nesse ângulo do contorno."""
+
+    firme = barriga = False
+    canto = None
 
     def __init__(self, tipo, planos, quadro=None, geada=0.0):
         self.tipo, self.planos, self.quadro, self.geada = tipo, np.asarray(planos, float), quadro, geada
@@ -57,6 +65,15 @@ class Peca:
 
     def dentro(self, p, folga=0.0):
         return ((p @ self.planos[:, :3].T - self.planos[:, 3]) < folga).all(-1)
+
+    def anda(self, t):
+        """A mesma peça em outro lugar."""
+        t = np.asarray(t, float)
+        planos = self.planos.copy()
+        planos[:, 3] += planos[:, :3] @ t
+        nova = Peca(self.tipo, planos, self.quadro and [*(np.array(self.quadro[:3]) + t), *self.quadro[3:]], self.geada)
+        nova.firme, nova.barriga, nova.canto = self.firme, self.barriga, self.canto
+        return nova
 
 
 def faces(planos):
@@ -113,8 +130,8 @@ def cristal(pe, eixo, longo, meia, sorte, lado=None, afila=0.1, bico=1.0, geada=
     return Peca(GELO, planos, [*pe, longo, *a, alto, *u, afila, *d, sorte.uniform(0, 1), *recuos[::2], 0, *recuos[1::2], 0], geada)
 
 
-def laje(meio, rx, rz, grosso, sorte, tomba=(0, 0), lados=9, bisel=(-0.5, 0.25)):
-    """Placa de gelo escuro: polígono torto, mais ou menos deitado, com as beiradas cortadas em bisel."""
+def laje(meio, rx, rz, grosso, sorte, tomba=(0, 0), lados=9, bisel=(-0.5, 0.25), lascas=0):
+    """Placa de gelo escuro: polígono torto, mais ou menos deitado, com as beiradas cortadas em bisel e `lascas` cantos quebrados."""
     c = np.asarray(meio, float)
     cima = unit([np.sin(tomba[0]), 1, np.sin(tomba[1])])
     planos = [(*cima, cima @ c + grosso / 2), (*-cima, -cima @ c + grosso / 2)]
@@ -124,27 +141,36 @@ def laje(meio, rx, rz, grosso, sorte, tomba=(0, 0), lados=9, bisel=(-0.5, 0.25))
         r = sorte.uniform(0.86, 1.0) / np.linalg.norm(n)
         n = unit(unit(n) + [0, sorte.uniform(*bisel), 0])
         planos.append((*n, n @ c + r * np.hypot(n[0], n[2])))
+    for _ in range(lascas):
+        p = Peca(LAJE, planos)
+        n = unit([sorte.normal(0, 0.8), sorte.uniform(-0.1, 1), sorte.uniform(-0.1, 1)])
+        planos.append((*n, n @ p.meio + ((p.pontos - p.meio) @ n).max() * sorte.uniform(0.62, 0.86)))
     return Peca(LAJE, planos)
 
 
 # ---------------------------------------------------------------- as formas
 
 def invade(p):
-    """Algum pedaço da peça entra na janela, de cantos redondos, ou passa da frente da borda no caminho da nave?"""
+    """Algum pedaço da peça entra na janela, que é um arco, ou passa da frente da borda no caminho da nave?"""
     for f in p.faces:
         for i in range(len(f)):
             q = f[i] + (f[(i + 1) % len(f)] - f[i]) * np.linspace(0, 1, 24)[:, None]
             # A face grande pode passar por dentro sem que a beirada dela passe.
             q = np.concatenate([f.mean(0) + k * (q - f.mean(0)) for k in (1, 0.75, 0.5, 0.25)])
             x, y, z = np.abs(q[:, 0]), np.abs(q[:, 1]), q[:, 2]
-            if (((x / LARGO) ** 4 + (y / (BORDA + 0.1)) ** 4 < 1) | ((x < 3.4) & (y < BORDA + 0.1))).any() or ((x < 3.3) & (y < 4.6) & (z > 1.9)).any() or ((x < 4) & (np.abs(z) > 5.2)).any():
+            if (((x / LARGO) ** ARCO + (y / (BORDA + 0.1)) ** ARCO < 1) | ((x < 3.4) & (y < BORDA + 0.1))).any() or ((x < 3.3) & (y < 4.6) & (z > 1.9)).any() or ((x < 4) & (np.abs(z) > 5.2)).any():
                 return True
     return False
 
 
-def fica(p, menor):
-    """A peça entra na malha em que a menor tem raio `menor`? As lajes fecham o que há debaixo da janela: delas ficam também as menores."""
-    return p.raio >= menor * (1 if p.tipo == GELO else 0.6)
+def fica(p, menor, borda):
+    """A peça entra na malha em que as menores são `menor`? Com `borda`, a fila que desenha o vão fica inteira: é nela que a nave bate."""
+    return (borda and p.firme) or p.raio >= menor[p.tipo]
+
+
+def ficantes(pecas, menor, borda):
+    """As peças de uma malha, sem as que perderam o apoio quando as pequenas saíram."""
+    return assenta([p for p in pecas if fica(p, menor, borda)], beirada=False)
 
 
 def eixo(lado, frente=0.0):
@@ -153,38 +179,106 @@ def eixo(lado, frente=0.0):
     return [np.sin(a) * np.cos(b), np.cos(a) * np.cos(b), np.sin(b)]
 
 
-def verga(s):
-    """A borda de cima: cristais grossos deitados, que se cruzam por cima da janela. A face chata de baixo é onde se bate."""
+def encosta(c, para, ate=4.0):
+    """Empurra a peça na direção `para` até ela tocar o contorno da janela: é a fila delas que desenha o arco. Sem toque, não serve."""
+    if invade(c):
+        return None
+    livre, preso = 0.0, None
+    for d in np.arange(0.4, ate, 0.4):
+        if invade(c.anda(para * d)):
+            preso = d
+            break
+        livre = d
+    if preso is None:
+        return None
+    for _ in range(4):
+        meio = (livre + preso) / 2
+        livre, preso = (livre, meio) if invade(c.anda(para * meio)) else (meio, preso)
+    return c.anda(para * livre)
+
+
+def contorno(graus, lado, cima):
+    """Um ponto do arco da janela e para onde fica o lado de fora dele."""
+    c, b = np.cos(np.radians(graus)), np.sin(np.radians(graus))
+    at = np.array([lado * LARGO * c ** (2 / ARCO), cima * (BORDA + 0.1) * b ** (2 / ARCO), 0])
+    return at, unit([lado * c / LARGO, cima * b / BORDA, 0])
+
+
+def quebra(c, s, graus):
+    """O mesmo cristal com o pé quebrado de viés: serrado de través, ele lê como tábua."""
+    a, pe, giro = np.array(c.quadro[4:7]), np.array(c.quadro[:3]), s.uniform(0, 2 * np.pi)
+    u = np.array(c.quadro[8:11])
+    n = unit(-a + np.tan(np.radians(s.uniform(*graus))) * (np.cos(giro) * u + np.sin(giro) * np.cross(a, u)))
+    nova = Peca(GELO, np.vstack([[*n, n @ pe], c.planos[1:]]), c.quadro, c.geada)
+    nova.firme, nova.barriga = c.firme, c.barriga
+    return nova
+
+
+def barriga(s):
+    """O que a câmera vê da verga quando passa por baixo dela: cotos quebrados, lado a lado, da fila da frente até o fundo. Sem eles
+    sobram as faces de baixo dos deitados, lisas e retas de ponta a ponta."""
     out = []
-    grossos = [(1.45, 21, 1.82), (1.25, -23, 1.76)]
-    vira = s.choice([-1, 1])
-    for i, (m, giro, frente) in enumerate(grossos):
-        gira = np.radians(vira * (giro + s.uniform(-3, 3)))
-        a = np.array([np.cos(gira), np.sin(np.radians(s.uniform(-0.8, 0.8))), np.sin(gira)]) * (1 if np.sin(gira) > 0 else -1)
-        # A quina da frente passa por `frente` no meio da janela, e a ponta sai para quem vem.
-        meio = np.array([0, BORDA + s.uniform(-0.03, 0.05) + m, frente - m / np.cos(np.pi / 6) / np.cos(gira)])
-        longo = s.uniform(4.3, 5.6)
-        out.append(cristal(meio - a * 8.2, a, 8.2 + longo, m, s, lado=[0, 1, 0], afila=0.0, bico=s.uniform(0.9, 1.3)))
-    # Atrás, uma fileira deles fecha a borda até o fundo.
-    for z in (-0.6, -2.6):
+    # Na frente o deitado fica logo acima: cotos estreitos e pouco tombados, para a face toda deles passar à frente da dele.
+    for z, grosso, tomba in ((0.55, (0.35, 0.6), (4, 10)), (-0.35, (0.35, 0.6), (4, 10)), (-1.2, (0.35, 0.6), (4, 10)), (-2.3, (0.5, 0.95), (8, 24)), (-3.4, (0.5, 0.95), (8, 24))):
+        x = -5.0 + s.uniform(-0.5, 0.3)
+        while x < 5.1:
+            m = s.uniform(*grosso)
+            a = unit([s.normal(0, 0.09), 1, s.normal(0, 0.09)])
+            c = cristal([x, 3, z + s.uniform(-0.25, 0.25)], a, s.uniform(1.3, 1.7), m, s, afila=s.uniform(0, 0.08), bico=0.6)
+            c.firme = c.barriga = True
+            c = quebra(c, s, tomba)
+            out.append(c.anda([0, BORDA + s.uniform(-0.07, 0.05) - c.pontos[:, 1].min(), 0]))
+            x += m * s.uniform(1.2, 1.6)
+    return out
+
+
+def verga(s, deitados, vies):
+    """A borda de cima: uma fila de cristais grossos de pé, lado a lado, cada um com a altura e o tombo dele. Quem bate, bate no pé
+    quebrado deles. Atrás, dois deitados fecham a borda até o fundo, um palmo acima, e um mais fino tapa os claros entre os de pé.
+    O último, aonde a batida já não chega, fica mais alto: por baixo dele só se veem os cotos da `barriga`.
+    Algumas formas têm também um ou dois `deitados` na frente."""
+    out = [cristal([-5.4, 3.55, 0.75], [1, 0, 0], 10.8, 0.6, s, lado=[0, 1, 0], afila=0.0)]
+    for z, sobe in ((-0.6, 0.08), (-2.6, 0.45)):
         m = s.uniform(0.95, 1.1)
-        out.append(cristal([-7.4, BORDA + 0.06 + m, z], [1, 0, s.uniform(-0.05, 0.05)], 14.8, m, s, lado=[0, 1, 0], afila=0.0))
-    # Um toco grosso em cima do cruzamento, e outros menores em volta.
+        out.append(cristal([-7.4, BORDA + sobe + m, z], [1, s.uniform(-0.008, 0.008), s.uniform(-0.05, 0.05)], 14.8, m, s, lado=[0, 1, 0], afila=0.0))
+    for i in range(deitados):
+        gira, m = np.radians((1 if i else -1) * s.uniform(16, 24)), s.uniform(1.0, 1.35)
+        a = np.array([np.cos(gira), s.uniform(-0.02, 0.02), np.sin(gira)]) * (1 if gira > 0 else -1)
+        meio = np.array([0, BORDA + 0.05 + m, 1.72 - m / np.cos(np.pi / 6) / np.cos(gira)])
+        out.append(cristal(meio - a * 7.4, a, 7.4 + s.uniform(2.6, 5.2), m, s, lado=[0, 1, 0], afila=0.0, bico=s.uniform(0.9, 1.3)))
+    x = -4.6 + s.uniform(-0.3, 0.3)
+    while x < 4.7:
+        m = s.uniform(0.42, 1.0)
+        a = unit([0.05 * x + s.normal(0, 0.11), 1, s.uniform(-0.04, 0.1)])
+        c = cristal([x, 3, 0], a, s.uniform(1.6, 3.2) + 1.6 * m, m, s, afila=s.uniform(-0.04, 0.08), bico=s.uniform(0.8, 1.4))
+        # O canto mais baixo do pé dá a altura, e a quina da frente, o lugar dele: uns mais salientes que os outros.
+        c = quebra(c, vies, (6, 28))
+        perto = c.pontos[c.pontos[:, 1] < 4.6]
+        out.append(c.anda([0, BORDA + s.uniform(-0.07, 0.07) - c.pontos[:, 1].min(), s.uniform(1.45, 1.86) - perto[:, 2].max()]))
+        x += m * s.uniform(0.95, 1.35)
+    for c in out:
+        c.firme = True
+    # Tocos menores em cima, entre os gigantes.
     toco = lambda p: unit([0.1 * p[0] + s.normal(0, 0.3), 0.5 + s.normal(0, 0.2), 0.75])
-    return out + brota(s, 5, lambda: [s.uniform(-4.5, 4.5), s.uniform(4.3, 5.4), s.uniform(-1.0, 0.2)], toco, (2.4, 4.0), (0.6, 1.15))
+    return out + barriga(vies) + brota(s, 4, lambda: [s.uniform(-4.5, 4.5), s.uniform(4.3, 5.4), s.uniform(-1.0, 0.2)], toco, (2.4, 4.0), (0.6, 1.0))
 
 
 def peitoril(s):
-    """A borda de baixo: uma laje larga, com cristais curtos deitados nela, meio enterrados, em touceiras."""
-    out = laminas([0.4, -BORDA - 0.52, -1.3], 9.2, 3.5, 0.85, s, (0, 0))
-    x = -5.8
-    while x < 5.8:
-        m = s.uniform(0.28, 0.5) * s.choice([1, 1, 1.6])
-        gira, longo = np.radians(s.uniform(-65, 65)), s.uniform(1.8, 4.4)
-        a = [np.sin(gira), 0, np.cos(gira)]
-        frente = s.uniform(1.0, 2.3) if abs(x) < 3.4 else s.uniform(1.2, 3.4)
-        out.append(cristal([x - a[0] * longo * 0.6, -BORDA - m + s.uniform(-0.02, 0.06), frente - a[2] * longo], a, longo, m, s, lado=[0, 1, 0], afila=0.0, bico=s.uniform(0.8, 1.4), geada=s.uniform(0, 0.2)))
-        x += m * s.uniform(0.9, 1.7) if s.random() < 0.65 else s.uniform(1.0, 2.2)
+    """A borda de baixo: lajes desencontradas, cada uma na altura dela, e poucos cristais curtos deitados fora do caminho da nave."""
+    out = laminas([0.4, -BORDA - 0.49, -1.3], 9.2, 3.3, 0.85, s, (0, 0))
+    x = -5.2
+    while x < 5.4:
+        rx, rz, grosso = s.uniform(0.8, 1.9), s.uniform(1.3, 2.6), s.uniform(0.22, 0.6)
+        c = laje([x, -3, 0], rx, rz, grosso, s, np.radians([s.normal(0, 1.6), s.uniform(-1.5, 1.5)]), lados=int(s.integers(5, 8)), bisel=(-0.2, 0.6), lascas=1)
+        frente = s.uniform(1.0, 1.9) if abs(x) - rx < 3.5 else s.uniform(1.2, 3.4)
+        out.append(c.anda([0, -BORDA + s.uniform(-0.08, 0.08) - c.pontos[:, 1].max(), frente - c.pontos[:, 2].max()]))
+        x += rx * s.uniform(0.9, 1.5)
+    for lado in (-1, 1):
+        for _ in range(3):
+            m, gira, longo = s.uniform(0.2, 0.42), np.radians(s.uniform(-65, 65)), s.uniform(1.4, 3.2)
+            a = np.array([np.sin(gira), 0, np.cos(gira)])
+            ponta = np.array([lado * s.uniform(3.4, 5.4), -BORDA - m + s.uniform(0.0, 0.08), s.uniform(1.2, 3.0)])
+            out.append(cristal(ponta - a * longo, a, longo, m, s, lado=[0, 1, 0], afila=0.0, bico=s.uniform(0.8, 1.4), geada=s.uniform(0, 0.2)))
     return out
 
 
@@ -192,76 +286,101 @@ def laminas(meio, rx, rz, grosso, s, tomba, curva=0.0):
     """Uma laje de xisto: folhas empilhadas que sobem nas pontas como uma casca (`curva`, em radianos), umas mais saídas que as
     outras. Cada folha são trechos que acompanham a curva e o contorno dela."""
     out, meio = [], np.asarray(meio, float)
-    n = int(s.integers(3, 5))
-    cortes = (np.arange(1, n) + s.uniform(-0.35, 0.35, n - 1)) / n * grosso
+    # Uma grossa, outra fina como telha: folha de espessura igual lê como pilha de tábuas.
+    fatias = s.dirichlet(np.full(int(s.integers(2, 5)), 1.3)) + 0.08
+    cortes = np.cumsum(fatias / fatias.sum())[:-1] * grosso
     for a, b in zip([0, *cortes], [*cortes, grosso]):
-        k = int(np.clip(round(2 * rx / s.uniform(3.2, 5.0)), 2, 5))
+        k = int(np.clip(round(2 * rx / s.uniform(2.8, 5.6)), 2, 5))
         onde = np.linspace(-1, 1, k + 1) + np.r_[0, s.uniform(-0.2, 0.2, k - 1), 0] / k
         solta = meio + [s.uniform(-0.4, 0.4), (a + b) / 2 - grosso / 2, s.uniform(-0.25, 0.05)]
         # Os vizinhos dividem o plano do corte entre eles, e a folha lê inteiriça; o lábio dela pende para a frente ou foge.
-        torto, labio = s.uniform(-0.2, 0.2, k + 1), s.uniform(-0.7, 0.2)
+        torto, labio = s.uniform(-0.55, 0.55, k + 1), s.uniform(-0.9, 0.4)
         for i, (x0, x1) in enumerate(zip(onde, onde[1:])):
             x, meia = (x0 + x1) / 2, (x1 - x0) / 2 * rx
             giro = tomba[0] - curva * x
             cima = unit([np.sin(giro), 1, np.sin(tomba[1])])
             # Um trecho aqui e ali se soltou e afundou um pouco.
             c = solta + [x * rx, (curva * x / 2 - tomba[0]) * x * rx - 0.12 * (curva > 0 and s.random() < 0.15), 0]
-            planos = [(*cima, cima @ c + (b - a) / 2 + 0.01), (*-cima, -cima @ c + (b - a) / 2 + 0.01), (0, 0, -1, rz * 0.9 - c[2])]
+            # Atrás também: quem olha para a frente depois de passar vê essa beirada inteira.
+            atras = unit([s.uniform(-0.25, 0.25), s.uniform(-0.3, 0.3), -1])
+            planos = [(*cima, cima @ c + (b - a) / 2 + 0.01), (*-cima, -cima @ c + (b - a) / 2 + 0.01), (*atras, atras @ c + rz * s.uniform(0.78, 0.95))]
             # A frente segue o contorno da folha, com um canto lascado aqui e ali.
-            frente, cai = rz * (1 - 0.75 * x ** 4) * s.uniform(0.99, 1) - abs(labio) * (b - a) / 2, 3 * x ** 3 * rz / rx
+            frente, cai = rz * (1 - 0.75 * x ** 4) * s.uniform(0.93, 1) - abs(labio) * (b - a) / 2, 3 * x ** 3 * rz / rx
             lados = [([1, 0, torto[i + 1]], meia + 0.01), ([-1, 0, -torto[i]], meia + 0.01), ([cai, labio, 1], frente)]
             # A folha acaba em cunha, não em tábua serrada.
             if i in (0, k - 1):
                 lados.append(([1 if i else -1, s.uniform(0.3, 1.2), 0.5], meia * 0.75))
-            if s.random() < 0.2:
-                corte = s.uniform(0.5, 1.2)
-                lados.append(([cai + s.choice([-1, 1]) * corte, s.uniform(-0.4, 0.4), 1], frente + corte * meia - s.uniform(0.1, 0.35)))
+            for _ in range(int(s.integers(0, 3))):
+                corte = s.uniform(0.4, 1.6)
+                lados.append(([cai + s.choice([-1, 1]) * corte, s.uniform(-0.4, 0.4), 1], frente + corte * meia - s.uniform(0.1, 0.6)))
             for m, d in lados:
                 planos.append((*unit(m), (np.dot(m, c) + d) / np.linalg.norm(m)))
             out.append(Peca(LAJE, planos))
     return out
 
 
-def pedestal(s):
-    """Lajes empilhadas, do peitoril até bem abaixo do mar mais fundo: compridas, cada uma tombada para um lado, mais largas embaixo."""
+def pedestal(s, pende):
+    """Lajes empilhadas, do peitoril até bem abaixo do mar mais fundo, que se alargam para baixo como o pé de um morro. Todas pendem
+    mais ou menos para o mesmo lado (`pende`), como camadas que já foram um leito só."""
     # Um miolo maciço fecha o que sobrar entre uma lâmina e outra; o pé dele, mais largo, está sempre debaixo do mar.
     miolo = lambda y, rx, grosso: laje([0, y, -1.3], rx, 3.1, grosso, s, lados=14, bisel=(0, 0))
-    out, y = [miolo((-BORDA - 18) / 2, 9.5, 17 - BORDA), miolo(-16, 15.5, 5)], -BORDA - 0.75
+    out, y = [miolo((-BORDA - 18) / 2, 9.5, 17 - BORDA), miolo(-16, 17, 5)], -BORDA - 0.75
     while y > -17:
-        grosso = s.uniform(1.0, 2.2)
+        grosso = s.choice([0.8, 1.3, 2.0, 3.0]) * s.uniform(0.85, 1.15)
         fundo = -BORDA - y
-        meia = 8 + 1.1 * max(0, fundo - 5)
+        meia = 8 + 0.9 * max(0, fundo - 1)
         n = 1 if fundo < 1 else int(s.integers(2, 4))
         for i in range(n):
             x = (-1 + (2 * i + 1) / n) * meia + s.uniform(-1.5, 1.5)
-            rx, rz = meia / n * s.uniform(1.3, 1.8 if n > 1 else 1.4), s.uniform(3.3, 4.6)
+            rx, rz = meia / n * s.uniform(1.2, 1.7), s.uniform(3.3, 4.6)
             frente = 1.62 if abs(x) - rx < 3.6 and fundo < 2.4 else 1.95 + min(fundo * 0.24, 2.4) + s.uniform(0, 1.6)
-            out += laminas([x, y - grosso / 2, frente - rz * 0.95], rx, rz, grosso, s, np.radians([(s.uniform(-5, 5) - 9 * np.clip(x / 7, -1, 1)) * (fundo > 1.5), s.uniform(-3, 9)]), curva=s.uniform(0.05, 0.35) * (fundo > 1.5))
+            tomba = (pende * s.uniform(0.3, 1.3) + np.radians(s.uniform(-5, 5))) * (fundo > 1.5)
+            out += laminas([x, y - grosso / 2, frente - rz * 0.95], rx, rz, grosso, s, [tomba, np.radians(s.uniform(-3, 11))], curva=s.uniform(-0.1, 0.15) * (fundo > 1.5))
         y -= grosso * s.uniform(0.6, 0.85)
     return [p for p in out if not invade(p)]
 
 
-def montes(s):
-    """Dos dois lados da janela, ninhos de lâminas de onde os cristais brotam: cada uma sobe para fora e pende para quem vem."""
+def montes(s, pende):
+    """Dos dois lados da janela, os morros de onde os cristais brotam: lâminas que pendem com as do meio e, na encosta de fora,
+    penedos inteiros, cada vez mais longe quanto mais fundo. O mar os corta em qualquer altura, e a base sai dele sempre larga."""
     out = []
     for lado in (-1, 1):
-        y = -s.uniform(1.6, 2.3)
-        while y > -10:
-            fundo, grosso = -1.9 - y, s.uniform(1.0, 2.0)
-            rx, rz = 3.5 + 0.65 * fundo + s.uniform(-0.3, 0.9), s.uniform(2.6, 3.7)
-            x = lado * (6.1 - 1.1 * max(0, fundo - 1.2) + rx + s.uniform(0, 0.7))
-            tomba = np.radians([-lado * s.uniform(1, 15), s.uniform(2, 13)])
-            out += laminas([x, y - grosso / 2, 3.6 + 0.25 * fundo + s.uniform(-0.8, 1.0) - rz], rx, rz, grosso, s, tomba, curva=s.uniform(0.2, 0.4))
+        y = -s.uniform(1.5, 2.3)
+        while y > -11:
+            fundo, grosso = -1.9 - y, s.choice([0.7, 1.2, 1.9, 2.8]) * s.uniform(0.85, 1.15)
+            dentro, fora = 6.1 - 1.1 * max(0, fundo - 1.2) + s.uniform(0, 0.7), 11.5 + 0.95 * max(0, fundo) + s.uniform(-1.2, 1.4)
+            rx, rz = (fora - dentro) / 2, s.uniform(2.6, 3.9)
+            tomba = [pende * s.uniform(0.5, 1.5) + np.radians(s.uniform(-6, 6)), np.radians(s.uniform(0, 15))]
+            out += laminas([lado * (dentro + rx), y - grosso / 2, 3.4 + 0.25 * fundo + s.uniform(-1.0, 1.0) - rz], rx, rz, grosso, s, tomba, curva=s.uniform(-0.12, 0.2))
             y -= grosso * s.uniform(0.7, 1.0)
+        for y in np.linspace(-3.4, -14, 9):
+            rx, grosso = s.uniform(1.6, 3.8), s.uniform(1.2, 3.6)
+            x = lado * (11.2 + 0.95 * (-y - 2.5) + s.uniform(-2.5, 1.0))
+            out.append(laje([x, y - grosso * 0.3, s.uniform(-1.5, 2.2)], rx, s.uniform(1.6, 3.2), grosso, s, [pende * s.uniform(0.5, 2) + s.normal(0, 0.16), s.uniform(-0.1, 0.35)], lados=int(s.integers(5, 8)), bisel=(-0.4, 0.9), lascas=5))
     return [p for p in out if not invade(p)]
 
 
 def cantos(s):
-    """Cristais curtos atravessados nos quatro cantos: sem eles a janela vira uma trave de gol."""
+    """O arco da janela: nos quatro cantos, cristais e lajes inclinados, empurrados até tocar o contorno."""
     out = []
     for lado in (-1, 1):
-        out += brota(s, 4, lambda: [lado * s.uniform(5.6, 7.0), s.uniform(3.0, 4.2), s.uniform(-0.6, 1.4)], lambda p: unit([-lado * s.uniform(0.2, 0.8), -s.uniform(0.4, 0.9), s.uniform(0.3, 0.9)]), (1.8, 3.4), (0.34, 0.62))
-        out += brota(s, 4, lambda: [lado * s.uniform(4.6, 6.4), -3.3, s.uniform(-0.6, 1.4)], lambda p: unit([lado * s.uniform(-0.2, 0.6), 1, s.uniform(0, 0.6)]), (1.3, 2.8), (0.26, 0.5))
+        for cima, n in ((1, 9), (-1, 5)):
+            for i in range(n):
+                for _ in range(12):
+                    at, fora = contorno(15 + 62 * (i + s.random()) / n, lado, cima)
+                    # Uns sobem pela curva, outros pendem dela; embaixo todos brotam para o alto.
+                    sobe = np.array([-fora[1], fora[0], 0]) * (lado if s.random() < 0.6 or cima < 0 else -lado)
+                    a = unit(sobe + 0.3 * s.normal(size=3) + [0, 0, 0.35]) if cima > 0 else unit([lado * s.uniform(-0.1, 0.7), 1, s.uniform(0, 0.6)])
+                    m, longo = s.uniform(0.3, 0.8), s.uniform(1.7, 3.8)
+                    c = encosta(cristal(at + fora * (2.2 + m) - a * longo / 2 + [0, 0, s.uniform(-1.0, 1.5)], a, longo, m, s, afila=s.uniform(0, 0.15), bico=s.uniform(0.9, 1.5)), -fora)
+                    if c:
+                        c.canto = lado * np.degrees(np.arctan2(at[1] / (BORDA + 0.1), abs(at[0]) / LARGO)) if cima > 0 else None
+                        out.append(c)
+                        break
+        for graus in (30, 48, 64):
+            at, fora = contorno(graus + s.uniform(-6, 6), lado, -1)
+            c = encosta(laje(at + 2 * fora + [0, 0, s.uniform(-0.8, 1.0)], s.uniform(1.0, 2.0), s.uniform(1.4, 2.4), s.uniform(0.4, 1.1), s, [-lado * np.radians(s.uniform(4, 30)), s.uniform(-0.05, 0.25)], lados=6, bisel=(-0.3, 0.6)), -fora)
+            out += [c] if c else []
     return out
 
 
@@ -361,6 +480,8 @@ def coroa(s, crista, lista):
         out = [cristal([x + s.uniform(-0.5, 0.5), 3.3, z], eixo(g + s.uniform(-4, 4), s.uniform(-3, 5)), L * s.uniform(0.95, 1.08), m, s, afila=s.uniform(0.04, 0.12), bico=s.uniform(0.95, 1.3)) for x, z, g, L, m in lista]
         v = np.concatenate([p.pontos for p in out])
         alto = min(v[(v[:, 0] >= x) & (v[:, 0] < x + 1), 1].max(initial=0) for x in np.arange(-2.5, 2.5))
+        for p in out:
+            p.firme = True
         tapa = lambda y: [bate(out, np.array([x, y, 60.0]), np.array([0, 0, -1.0])) < np.inf for x in np.arange(-2.6, 2.7, 0.4)]
         if alto > crista and not any(tapa(1.7) + tapa(2.6)) and all(all(tapa(y)) for y in np.arange(4.8, crista, 0.7)):
             return out
@@ -375,20 +496,58 @@ def enraiza(c, pecas):
     pe, a = np.array(c.quadro[:3]), np.array(c.quadro[4:7])
     # Não só o meio do pé: a beirada da frente também, senão ele fura a parede e aparece por baixo.
     frente = unit(np.array([0, 0, 1]) - a[2] * a) * c.quadro[12] * 0.8
-    if pe[1] > 2:
-        return c if c.raio > 3.5 or any(o is not c and o.dentro(pe + frente, 0.05) for o in pecas) else None
+    if c.firme or pe[1] > 2 or apoia(c, [l for l in pecas if l.tipo == LAJE]):
+        return c
     for mais in np.arange(0, 7, 0.5):
         q = pe - mais * a
         if all(any(l.tipo == LAJE and l.dentro(w, folga) for l in pecas) for w, folga in ((q, -0.15), (q + frente, 0.1))):
             k = 1 + c.quadro[11] * mais / c.quadro[3]
             quadro = [*q, c.quadro[3] + mais, *c.quadro[4:11], 1 - (1 - c.quadro[11]) / k, *(k * np.array(c.quadro[12:15])), *c.quadro[15:]]
-            return Peca(GELO, np.vstack([[*-a, -a @ q], c.planos[1:]]), quadro, c.geada)
-    return None
+            nova = Peca(GELO, np.vstack([[*-a, -a @ q], c.planos[1:]]), quadro, c.geada)
+            nova.canto = c.canto
+            return nova
+    return c if c.raio < 2.2 else None
+
+
+def deitado(c):
+    return c.tipo == GELO and abs(c.quadro[5]) < 0.1
+
+
+def apoia(c, firmes, beirada=True):
+    """O pé do cristal está dentro de uma das peças? Com a `beirada` da frente, que é a que mostraria o corte."""
+    pe, a = np.array(c.quadro[:3]), np.array(c.quadro[4:7])
+    pontos = [pe, pe + unit(np.array([0, 0, 1]) - a[2] * a) * c.quadro[12] * 0.8] if beirada else [pe]
+    return all(any(o is not c and o.dentro(q, 0.05) for o in firmes) for q in pontos)
+
+
+def assenta(pecas, beirada=True):
+    """Só o que se segura: lajes, a borda e, a partir delas, cada cristal com o pé dentro de uma peça que fica. Um cristal preso a outro
+    que caiu cai junto: é o que deixava peça solta no ar."""
+    firmes = [p for p in pecas if p.tipo == LAJE or p.firme or deitado(p)]
+    soltos = [p for p in pecas if p not in firmes]
+    while novos := [c for c in soltos if apoia(c, firmes, beirada)]:
+        firmes += novos
+        soltos = [c for c in soltos if c not in novos]
+    return [p for p in pecas if p in firmes]
+
+
+def so_ponta(c, pecas):
+    """Um cristal pequeno quase todo dentro de um maior: a pontinha que sobra fora lê como pirâmide colada na face."""
+    if c.tipo == LAJE or c.firme or c.raio > 3:
+        return False
+    meio = np.array(c.quadro[:3]) + np.linspace(0.05, 0.95, 19)[:, None] * c.quadro[3] * np.array(c.quadro[4:7])
+    fora = np.ones(len(meio), bool)
+    for q in pecas:
+        if q.tipo == GELO and q.raio > c.raio:
+            fora &= ~q.dentro(meio)
+    return fora.mean() < 0.4
 
 
 def forma(i):
     s = np.random.default_rng(100 + i)
-    p = verga(s) + peitoril(s) + pedestal(s) + montes(s) + cantos(s) + batentes(s)
+    pende = np.radians(s.choice([-1, 1]) * s.uniform(8, 15))
+    # Sorteio à parte: mexer no viés não muda o resto do portal.
+    p = verga(s, (0, 1, 0, 2)[i], np.random.default_rng(500 + i)) + peitoril(s) + pedestal(s, pende) + montes(s, pende) + cantos(s) + batentes(s)
     if i == 0:  # o leque do quadro-alvo: três gigantes em cima
         p += coroa(s, 11.6, [(-3.4, 0.0, 8, 14.2, 1.8), (0.2, -0.5, 7, 17.0, 1.95), (3.9, 0.0, -2, 14.8, 1.75), (-1.0, 0.9, 1, 8.6, 1.1), (2.4, 1.0, 7, 7.2, 0.95)]) + colar(s)
         for lado in (-1, 1):
@@ -410,6 +569,23 @@ def forma(i):
             p += leque(s, lado, 10, (7.4, 12.5, (-4, 0)), (18, 78), (9.5, 7), (1.15, 0.8), z=(-1.2, 1.8))
             p += leque(s, lado, 12, (7.5, 13.5, (-5.5, -2.5)), (10, 72), (5, 3), (0.6, 0.42), z=(1.2, 3.8))
     p = [e for c in p if (e := enraiza(c, p))]
+    p = assenta([c for c in p if not so_ponta(c, p)])
+    # No nível mais simples só ficam os grandes, e o vão voltaria a ser um retângulo: três cristais de cada canto entram na fila da
+    # borda, e com eles quem os segura.
+    grandes = [q for q in p if fica(q, PORTE[0][0], True) and not q.barriga]
+    for lado in (-1, 1):
+        for graus in (32, 46, 62):
+            canto = [c for c in p if c.canto and c.canto * lado > 0 and c not in grandes]
+            c = min(canto, key=lambda c: abs(abs(c.canto) - graus), default=None)
+            while c and c not in grandes:
+                c.firme = True
+                if c.tipo == LAJE:
+                    break
+                meio = np.array(c.quadro[:3]) + np.linspace(0, 0.75, 4)[:, None] * c.quadro[3] * np.array(c.quadro[4:7])
+                # Quem guarda o pé; na falta dele, quem o corpo atravessa.
+                seguram = next((qs for onde in (meio[:1], meio) if (qs := [q for q in p if q is not c and q.dentro(onde).any()])), [])
+                grandes.append(c)
+                c = None if any(q in grandes for q in seguram) else max(seguram, key=lambda q: q.raio, default=None)
     return p + mudas(s, 96, p) + mudas(s, 56, p, fundo=True)
 
 
@@ -430,14 +606,14 @@ def formas():
 def confere(i, pecas):
     """As mesmas contas dos testes: a borda que se vê é a que bate e, até nas malhas mais pobres, há o que se ver do mar ao teto."""
     for cima in (1, -1):
-        folga = [min(bate(pecas, np.array([x, 0, z]), np.array([0, cima, 0.0])) for z in np.arange(-1.6, 1.7, 0.4)) - 2.6 for x in np.arange(-1.9, 1.95, 0.19)]
+        folga = [min(bate(pecas, np.array([x, 0, z]), np.array([0, cima, 0.0])) for z in np.arange(-1.5, 1.6, 0.3)) - 2.6 for x in np.arange(-2.5, 2.55, 0.1)]
         frente = [90 - bate(pecas, np.array([x, cima * y, 90.0]), np.array([0, 0, -1.0])) - 2 for x in np.arange(-1.9, 1.95, 0.19) for y in (3.4, 3.7)]
-        ruim = min(folga) < -0.12 or max(folga) > 0.3 or np.abs(frente).max() > 0.7
+        ruim = min(folga) < -0.04 or max(folga) > 0.14 or np.abs(frente).max() > 0.7
         print(f"   {'cima ' if cima > 0 else 'baixo'} folga {min(folga):.2f} a {max(folga):.2f}, frente {min(frente):.2f} a {max(frente):.2f} {'RUIM' if ruim else ''}", flush=True)
     v = np.concatenate([p.pontos for p in pecas])
     crista = min(v[(v[:, 0] >= x) & (v[:, 0] < x + 1), 1].max(initial=0) for x in np.arange(-2.5, 2.5))
-    for menor in PORTE[0]:
-        ficam = [p for p in pecas if fica(p, menor)]
+    for menor, borda in zip(PORTE[0], (True, False)):
+        ficam = ficantes(pecas, menor, borda)
         # O vão mais baixo e o mais alto, e a altura que a nave alcança com folga (src/config.ts).
         furos = [(x, y) for vao in (3.9, 11.8) if crista + vao > 14.9 for x in np.linspace(-2.5, 2.5, 9) for y in (*np.linspace(-vao, -2.95, 13), *np.linspace(2.95, 14.9 - vao, 13))
                  if bate(ficam, np.array([x, y, 90.0]), np.array([0, 0, -1.0])) == np.inf]
@@ -661,7 +837,7 @@ def luz():
         ok = (onde >= 0) & (onde < alto * FOLHA)
         img.reshape(-1, 5)[onde[ok]] = r[ok]
         print(f"  forma {i}: {len(pts) / 1e6:.2f} M pontos, {time.time() - t:.0f} s", flush=True)
-    np.savez(TRABALHO / "luz.npz", img=img.astype(np.float16))
+    np.savez(TRABALHO / "luz.npz", img=np.minimum(img, 1).astype(np.float16))
     pickle.dump([(c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]) for c in caixas], open(TRABALHO / "recortes.pkl", "wb"))
     print("luz", [np.percentile(img[..., k][img[..., k] > 0], [10, 50, 90]).round(2).tolist() for k in range(5)])
 
@@ -680,7 +856,8 @@ def saida():
     junta = np.concatenate([img[..., [0, 2, 4]], img[..., [1, 3, 4]]])
     junta = np.sqrt(np.clip(junta, 0, 1))
     im = Image.fromarray((junta * 255 + 0.5).astype(np.uint8))
-    for nivel, k in enumerate((4.6, 2.3, 1.45)):
+    # O quanto a folha encolhe por nível é o que sobra da memória de textura dele, depois do céu e do mar.
+    for nivel, k in enumerate((5.3, 2.56, 1.64)):
         im.resize((round(FOLHA / k), round(2 * lado / k)), Image.BOX).save(PASTA / f"portal-luz-{nivel}.webp", quality=(80, 84, 84)[nivel], method=6)
     medidas, dono = [], {}
     for i, pecas in enumerate(todas):
@@ -692,8 +869,9 @@ def saida():
     def malha(i, menor, todos):
         """As peças da forma `i` de raio maior que `menor`, fechadas ou só com as faces que se veem."""
         p, n, uv, c, q = [], [], [], [], []
+        ficam = ficantes(todas[i], menor, todos)
         for j, peca in enumerate(todas[i]):
-            if not fica(peca, menor):
+            if peca not in ficam:
                 continue
             quem = dono[i, j]
             for k, f in enumerate(peca.faces):
@@ -746,7 +924,22 @@ def gelo():
     v, u = np.mgrid[0:1024, 0:1024].astype(float)
     torto = [14 * nuvem((60, 1), (24, 0.5)) for _ in (0, 1)]
     nevoa = ndimage.map_coordinates(nuvem((80, 1), (36, 0.9), (16, 0.7), (7, 0.5), (3, 0.32), (1.3, 0.2)), [v + torto[0], u + torto[1]], order=1, mode="grid-wrap")
-    veu = estica(nevoa + 0.35 * normal(borra(foto, 2)), 2, 99.5)
+    nevoa = estica(nevoa + 0.35 * normal(borra(foto, 2)), 2, 99.5)
+    # As fraturas de dentro: planos quebrados, cada caco com a claridade dele, que escurece para um lado. São elas que dizem vidro; névoa
+    # sozinha lê como mármore. Em volta delas, o cristal é limpo.
+    def cacos(n, torce):
+        p = s.uniform(0, 1024, (n, 2))
+        volta = np.concatenate([p + [a, b] for a in (-1024, 0, 1024) for b in (-1024, 0, 1024)])
+        onde = np.stack([v + torce * torto[0], 1.0 * u + torce * torto[1]], -1)
+        d, k = cKDTree(volta * [0.6, 1]).query(onde.reshape(-1, 2) * [0.6, 1], k=2, workers=2)
+        tom, rumo, longe = s.uniform(0, 1, n), s.uniform(0, 2 * np.pi, n), onde.reshape(-1, 2) - volta[k[:, 0]]
+        q = k[:, 0] % n
+        desce = (longe * np.stack([np.sin(rumo), np.cos(rumo)], -1)[q]).sum(1) / (1024 / n ** 0.5)
+        # Um fio claro onde dois cacos se encontram.
+        return (tom[q] ** 2 * np.clip(0.65 + 0.7 * desce, 0, 1.4) + 0.5 * np.exp(-(d[:, 1] - d[:, 0]) / 1.2) * tom[q]).reshape(1024, 1024)
+
+    onde = estica(nuvem((90, 1), (40, 0.7)), 35, 90)
+    veu = np.clip(0.3 * nevoa + onde * (0.55 * cacos(70, 0.5) + 0.45 * cacos(420, 0.3)), 0, 1)
     fios = estica(np.maximum(0, foto - borra(foto, 3)), 70, 99.8) ** 1.5 * estica(nuvem((50, 1), (20, 0.5)), 40, 85)
     # A casca: amassada em vincos, mais compridos ao longo do cristal, com trechos quase lisos. Só a inclinação de través, com 0,5 no plano.
     vinco = lambda *k: 1 - np.abs(nuvem((k, 1)))
@@ -755,7 +948,29 @@ def gelo():
     casca = np.clip(0.5 + 0.15 * bruta * normal(np.roll(alto, -1, 1) - np.roll(alto, 1, 1)), 0, 1)
     junta = np.dstack([veu, fios, casca])
     for nivel, lado in enumerate((256, 512, 1024)):
-        Image.fromarray((junta * 255 + 0.5).astype(np.uint8)).resize((lado, lado), Image.BOX).save(PASTA / f"gelo-{nivel}.webp", quality=78, method=6)
+        Image.fromarray((junta * 255 + 0.5).astype(np.uint8)).resize((lado, lado), Image.BOX).save(PASTA / f"gelo-{nivel}.webp", quality=(78, 82, 82)[nivel], method=6)
+
+
+def ardosia():
+    """Ladrilho das lajes: R é a rocha em camadas do corte, B a face de cima, as duas já com o sol no relevo delas (a câmera e o sol não
+    mudam), e G a inclinação do corte para o alto. Claridade média: 0,4."""
+    le = lambda nome: np.asarray(Image.open(TRABALHO / "ardosia" / nome).convert("RGB").resize((1024, 1024), Image.BOX), np.float32) / 255
+
+    def rocha(nome, eixos, frente):
+        cor, n = le(f"{nome}_diff.jpg") ** 2.2 @ [0.3, 0.5, 0.2], le(f"{nome}_nor.jpg") * 2 - 1
+        # Só o miúdo: a mancha grande da foto entregaria a repetição.
+        cor = cor / ndimage.gaussian_filter(cor, 90, mode="wrap")
+        sol = np.maximum(0.06, n @ eixos) / frente
+        a = cor ** 0.8 * (0.3 + 0.7 * sol)
+        return np.clip(0.4 * a / a.mean(), 0, 1), n
+
+    x, y, z = SOL
+    corte, n = rocha("cliff_side", np.array([x, y, z]), z)
+    topo, _ = rocha("rock_face_03", np.array([x, -z, y]), y)
+    junta = np.dstack([corte, np.clip(0.5 + 0.5 * n[..., 1], 0, 1), topo])
+    print("ardósia", [np.percentile(junta[..., k], [5, 50, 95]).round(2).tolist() for k in range(3)])
+    for nivel, lado in enumerate((256, 512, 1024)):
+        Image.fromarray((junta * 255 + 0.5).astype(np.uint8)).resize((lado, lado), Image.BOX).save(PASTA / f"ardosia-{nivel}.webp", quality=(78, 80, 80)[nivel], method=6)
 
 
 def glb(caminho, malhas):

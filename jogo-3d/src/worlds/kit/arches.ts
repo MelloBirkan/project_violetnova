@@ -12,6 +12,10 @@ import { breakGlsl, rockShader, RUINS, SIDE, type RockUniforms, type Skin } from
 const NEAR: Record<Tier, number> = { 0: 80, 1: 120, 2: 150 };
 /** Metros da câmera em que o mapa de sombra (render/stage.ts) já acabou. A sombra cai para a frente: um portal além daqui não chega a ele. */
 const SHADED = 312;
+/** Metros atrás da câmera em que um portal desfeito já não tem nada à vista. */
+const SPENT = 45;
+/** Metros atrás da câmera em que o portal inteiro já saiu da tela, com as pedras do pé, que vão até 19 m do meio. A sombra dele ainda pode aparecer. */
+const BEHIND = 20;
 /** Portais vivos ao mesmo tempo, com os 36 m do Difícil entre eles: de 60 m atrás até o horizonte. */
 export const SLOTS = 17;
 
@@ -61,9 +65,9 @@ interface Airy {
   body: (uniforms: RockUniforms) => Promise<[Material, Material]>;
   /**
    * A não ser que traga também como se parte: recebe a malha maciça e devolve o que dela se vê de perto, uma versão leve para o
-   * mapa de sombra e os pedaços, com o atributo `piece`.
+   * mapa de sombra e os pedaços, com o atributo `piece`, também em duas: a da tela e a da sombra.
    */
-  split?: (solid: BufferGeometry, rand: () => number) => { near: BufferGeometry; shade: BufferGeometry; broken: BufferGeometry };
+  split?: (solid: BufferGeometry, rand: () => number) => { near: BufferGeometry; shade: BufferGeometry; ruin: { broken: BufferGeometry; shade: BufferGeometry } };
 }
 
 export type ArchesOptions = Site & (Stony | Airy);
@@ -194,7 +198,9 @@ export class Arches implements Part {
         if (lean && tier === 2) shade(both(fracture(coarse, cores, rand, tier, luck)), broken);
         return broken;
       };
-      this.arches.push({ near, far, broken: stony ? split() : own ? both(own.broken) : near, top: crown(fine), flip: 0 });
+      const broken = stony ? split() : own ? both(own.ruin.broken) : near;
+      if (own) shade(both(own.ruin.shade), broken);
+      this.arches.push({ near, far, broken, top: crown(fine), flip: 0 });
     }
     const body = this.draw(geometries, material);
     body.castShadow = true;
@@ -291,15 +297,19 @@ export class Arches implements Part {
     let next = 0;
     let after = 0;
     let ahead = 0;
+    let wrecks = 0;
     for (const g of f.gates) {
       const slot = this.slots[g.index % SLOTS];
       const distance = eye + g.z;
       if (!g.passed && ++ahead === 1) next = distance;
       else if (ahead === 2) after ||= distance;
       if (slot.gate !== g) this.place(slot, g);
-      slot.shades = distance < Math.min(SHADED, gone) && distance > -past;
-      // Os pedaços de um portal desfeito voam para a frente: ele fica até dar o lugar a outro.
-      const seen = slot.broken || (distance < gone && distance > -past && ahead <= most);
+      // Os pedaços de um portal desfeito voam para a frente, mas menos que a nave: `SPENT` metros depois, a câmera já passou por todos.
+      const spent = slot.broken && distance < -SPENT;
+      // O desfeito que já ficou para trás ainda pesa: o último da fila só aparece quando ele some.
+      if (slot.broken && g.passed && !spent) wrecks++;
+      slot.shades = distance < Math.min(SHADED, gone) && distance > -past && !spent;
+      const seen = slot.broken ? !spent : distance < gone && distance > -Math.min(past, BEHIND) && ahead + wrecks <= most;
       if (slot.seen !== seen) {
         slot.seen = seen;
         for (const id of pieces(slot)) this.show(id, seen);

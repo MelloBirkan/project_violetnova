@@ -44,9 +44,9 @@ export const make: MakeWorld = (tier) => {
     relief: [-1.2, 1.2],
     detail: [48, 0.45],
     swirl: 0.2,
-    veil: { height: 1.3, run: [0.9, 1.3], tone: 0.72, cover: [-0.26, -0.33] },
+    veil: { height: 1.3, run: [0.9, 1.3], tone: 0.84, light: 0.62, cover: [0, -0.05] },
     lean: [0.02, -0.03],
-    deep: 0.45,
+    deep: 0.25,
     bleach: [16, 95, 0.86],
   });
   const crystals = new Crystals({ tier, assets, air, weather, sea, gone: GONE[tier], ground: (x, z) => sea.height(x, z), gravity: physicsFor(worldOf('urano')).gravity });
