@@ -4,6 +4,7 @@
 
 Leva uns 25 minutos. As ferramentas, e o que é preciso instalar, estão em formacoes.py.
 """
+import formacoes
 from formacoes import *
 
 # Claridade da areia e da rocha, e a luz do céu em relação à do sol. A cor entra no jogo (src/worlds/marte/rock.ts).
@@ -110,7 +111,8 @@ def field(xs, ys, zs, cones, beds, faults, win, top, flat, seed):
         side, wide = ramp(2.5, 5.2, abs(x0)), ramp(2.3, 8.0, abs(x0))
         for j in range(len(ys)):
             y0 = ys[j]
-            far = max(side, ramp(5.5, 9, abs(y0)) * 0.6)
+            # Para baixo da soleira a parede está à vista em todo portal: o relevo dela começa logo.
+            far = max(side, ramp(5.5, 9, y0) * 0.6 if y0 > 0 else ramp(3.5, 5.2, -y0) * 0.75)
             for k in range(len(zs)):
                 z0 = zs[k]
                 # A camada, e a altura em que a forma é medida: onde a rocha virou degrau, a parede de uma camada é quase reta.
@@ -126,6 +128,8 @@ def field(xs, ys, zs, cones, beds, faults, win, top, flat, seed):
                 x = x0 + far * (1.7 * noise(x0 / 7, step / 7, z0 / 7, seed) + 0.6 * noise(x0 / 2.9, step / 2.9, z0 / 2.9, seed + 1))
                 y = step + far * 0.9 * noise(x0 / 6.5, y0 / 8, z0 / 6.5, seed + 2)
                 z = z0 + (0.25 + far) * (1.2 * noise(x0 / 5.5, step / 5.5, z0 / 5.5, seed + 4) + 0.4 * noise(x0 / 2.4, step / 2.4, z0 / 2.4, seed + 5))
+                # E ela avança e recua em bojos, para não ficar um muro de topo e frente retos.
+                z -= ramp(3.9, 5.2, -y0) * (1 - side) * (0.35 + 1.5 * noise(x0 / 2.6, y0 / 2.3, 4.4, seed + 90))
                 f = outline = 1e3
                 for q in range(len(cones)):
                     f = smin(f, cone(x, y, z, cones[q]), 1.0)
@@ -135,6 +139,10 @@ def field(xs, ys, zs, cones, beds, faults, win, top, flat, seed):
                 # No caminho da nave a rocha tem a profundidade que bate.
                 f = smin(f, box(x0, y0 - (LIP + top) / 2, z, min(3.6, 1.5 + top * 0.5), (top - LIP) / 2, 2.0, 0.6), 0.8)
                 f = smin(f, box(x0, y0 + 8.7, z - 0.22 * max(0.0, -4.5 - y0), 8.5, 5.96, 2.0, 0.6), 0.8)
+                # As quinas do teto e da soleira lascaram em blocos: só o meio da espessura guarda a linha em que a nave bate.
+                luck, tilt, edge = chunks(x0 / 1.6 + 3, 7.5 if y0 > 0 else 2.5, z0 / 1.35, seed + 80)
+                bite = ramp(0.5, 1.6, abs(z0)) * (1 - side) * min(0.58, max(0.0, 0.3 + 1.0 * (luck - 0.5) + 1.5 * tilt))
+                f = smax(f, LIP + bite - abs(y0) - 6 * side, 0.1)
                 shift = face = 0.0
                 if -4 < f < 2.5:
                     # As juntas são inclinadas: os blocos ficam tombados para um lado, e nenhum corte sai na vertical.
@@ -271,6 +279,35 @@ def grain(size):
     # Furo é escuro e quina é clara: a altura entra na claridade.
     t = 0.45 * fit(tone('cliff_side', 0.05)) + 0.5 * fit(tone('worn_rock_natural_01', 0.06)) + 0.45 * fit(height('cliff_side', 0.02)) + 0.4 * fit(height('worn_rock_natural_01', 0.03))
     return (np.clip(np.dstack([s * 0.5, t * 0.15]) + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+# Na malha de longe, errar em profundidade custa menos que errar no contorno: os triângulos vão para a crista, as quinas e as
+# frestas contra o céu, e a troca pela de perto quase não se vê.
+SHALLOW = np.array([1, 1, 0.35], np.float32)
+_light_mesh, _reduce = formacoes.light_mesh, formacoes.reduce
+
+
+def outline(p, q, tris):
+    p, q = thin(p * SHALLOW, q, tris)
+    return p / SHALLOW, q
+
+
+def light_mesh(p, q, tris, low, cams=NEAR_CAMS, suns=SUNS, go=thin, spare=0):
+    return _light_mesh(p, q, tris, low, cams, suns, outline if cams is FAR_CAMS else go, spare)
+
+
+def reduce(p, q, tris, far, rim=False, hold=None):
+    if not far:
+        return _reduce(p, q, tris, far, rim, hold)
+    # O ponto mais baixo de cada palmo fica: é por eles que o pé entra no chão.
+    feet, used = np.zeros(len(p), bool), np.unique(q)
+    for x in np.arange(p[used, 0].min(), p[used, 0].max(), 0.4):
+        near = used[abs(p[used, 0] - x) <= 0.2]
+        feet[near[p[near, 1].argsort()[:1]]] = True
+    return _reduce(p * SHALLOW, q, tris, far, rim, feet)
+
+
+formacoes.light_mesh, formacoes.reduce = light_mesh, reduce
 
 
 if __name__ == '__main__':

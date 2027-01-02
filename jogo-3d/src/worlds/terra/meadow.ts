@@ -29,7 +29,7 @@ const BACK = 6;
  * distância. Como de longe cada touceira tapa mais chão, a cobertura fica igual do pé da câmera até a última.
  */
 export const LAYERS: Record<Tier, [number, number, number][]> = {
-  0: [[3.2, 1.6, 84], [2.2, 1.6, 44], [1.6, 1, 28]],
+  0: [[3.6, 2, 64], [2.6, 1.6, 36], [1.6, 1, 22]],
   1: [[2.8, 1, 118], [3, 1, 80], [2.2, 1, 54], [1.6, 1, 38], [1.3, 0.8, 26]],
   2: [[1.5, 1, 128], [1.5, 0.8, 84], [1.1, 0.8, 56], [0.9, 0.8, 38], [0.8, 0.8, 26]],
 };

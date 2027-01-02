@@ -11,6 +11,16 @@ const room = (x: number) => 1.6 + 0.3 * Math.max(0, Math.abs(x) - 4);
 /** Metros de rachadura que ainda passam retos, por nível. A mais comprida ganha uma quina no meio, que custa dois triângulos de cada lado. */
 const STRAIGHT = [2, 1, 1];
 
+/** Qual é o núcleo mais perto de um ponto. */
+function nearest(v: Vector3, cores: readonly Vector3[]): number {
+  let [best, k] = [Infinity, 0];
+  cores.forEach((c, j) => {
+    const d = c.distanceToSquared(v);
+    if (d < best) [best, k] = [d, j];
+  });
+  return k;
+}
+
 /** Sorteia os núcleos dos pedaços, todos dentro da pedra. */
 export function nuclei(g: BufferGeometry, rand: () => number): Vector3[] {
   const { position, normal } = g.attributes as Record<string, BufferAttribute>;
@@ -49,6 +59,81 @@ export function nuclei(g: BufferGeometry, rand: () => number): Vector3[] {
     const spot = a.addScaledVector(n, -0.8 - 0.9 * rand());
     if (out.every((o) => o.distanceTo(spot) > room(spot.x)) && inside(spot)) out.push(spot.clone());
   }
+  return out;
+}
+
+/** Metros quadrados de superfície que um pedaço precisa ter. Com menos, ele é só parede que afunila até o miolo: um espinho. */
+const LEAST = 2.5;
+
+/** Os núcleos que ficam com superfície bastante. O pouco que era dos outros passa para os vizinhos. */
+export function sturdy(g: BufferGeometry, cores: readonly Vector3[]): Vector3[] {
+  const index = g.index!.array;
+  const areas = new Float32Array(cores.length);
+  const corners = [new Vector3(), new Vector3(), new Vector3()];
+  const [a, b, c] = corners;
+  const [middle, u, v] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let t = 0; t < index.length; t += 3) {
+    corners.forEach((p, k) => p.fromBufferAttribute(g.attributes.position as BufferAttribute, index[t + k]));
+    middle.copy(a).add(b).add(c).divideScalar(3);
+    // Um triângulo grande pode ser de mais de um pedaço: um quarto dele vai para quem está no meio, e um para cada ponta.
+    const part = u.subVectors(b, a).cross(v.subVectors(c, a)).length() / 8;
+    areas[nearest(middle, cores)] += part;
+    for (const p of corners) areas[nearest(p.lerp(middle, 0.5), cores)] += part;
+  }
+  return cores.filter((_, i) => areas[i] > LEAST);
+}
+
+/**
+ * A malha com as arestas de mais de `most` metros que vão de um pedaço a outro partidas onde a rachadura passa: inteiras,
+ * deixariam no pedaço braços finos, de papel recortado.
+ */
+export function crossed(g: BufferGeometry, cores: readonly Vector3[], most: number): BufferGeometry {
+  const names = Object.keys(g.attributes);
+  const arrays = names.map((name) => Array.from(g.attributes[name].array));
+  const at = arrays[names.indexOf('position')];
+  const point = (i: number) => new Vector3().fromArray(at, i * 3);
+  const mine: number[] = [];
+  /** O núcleo mais perto de um vértice. */
+  const home = (i: number): number => {
+    if (mine[i] !== undefined) return mine[i];
+    return (mine[i] = nearest(point(i), cores));
+  };
+  /** Onde a aresta se parte, ou nada. Dá o mesmo lugar para os dois triângulos que a dividem, cada um no seu sentido. */
+  const cut = (a: number, b: number): number | undefined => {
+    const long = (at[a * 3] - at[b * 3]) ** 2 + (at[a * 3 + 1] - at[b * 3 + 1]) ** 2 + (at[a * 3 + 2] - at[b * 3 + 2]) ** 2;
+    if (long < most * most || home(a) === home(b)) return;
+    const [v, w, p, q] = [point(a), point(b), cores[home(a)], cores[home(b)]];
+    const [from, to] = [v.distanceToSquared(q) - v.distanceToSquared(p), w.distanceToSquared(p) - w.distanceToSquared(q)];
+    const t = Math.round(Math.min(0.7, Math.max(0.3, from / (from + to || 1))) * 256) / 256;
+    arrays.forEach((x, k) => {
+      const size = g.attributes[names[k]].itemSize;
+      for (let n = 0; n < size; n++) x.push(x[a * size + n] * (1 - t) + x[b * size + n] * t);
+    });
+    return at.length / 3 - 1;
+  };
+  let index = Array.from(g.index!.array);
+  // Quatro passadas costumam bastar; o limite só garante que um sorteio ruim não prenda a tela.
+  for (let pass = 0; pass < 12; pass++) {
+    const next: number[] = [];
+    for (let t = 0; t < index.length; t += 3) {
+      let [a, b, c] = [index[t], index[t + 1], index[t + 2]];
+      let [u, v, w] = [cut(a, b), cut(b, c), cut(c, a)];
+      const cuts = [u, v, w].filter((x) => x !== undefined).length;
+      // Gira até a aresta partida ser a primeira ou, se forem duas, a inteira ser a última.
+      while (cuts === 1 ? u === undefined : cuts === 2 && w !== undefined) [a, b, c, u, v, w] = [b, c, a, v, w, u];
+      if (!cuts) next.push(a, b, c);
+      else if (cuts === 1) next.push(a, u!, c, u!, b, c);
+      else if (cuts === 2) next.push(u!, b, v!, a, u!, v!, a, v!, c);
+      else next.push(a, u!, w!, u!, b, v!, w!, v!, c, u!, v!, w!);
+    }
+    if (next.length === index.length) break;
+    index = next;
+  }
+  const out = new BufferGeometry().setIndex(index);
+  names.forEach((name, k) => {
+    const { array, itemSize, normalized } = g.attributes[name];
+    out.setAttribute(name, new BufferAttribute(new (array.constructor as Float32ArrayConstructor)(arrays[k]), itemSize, normalized));
+  });
   return out;
 }
 

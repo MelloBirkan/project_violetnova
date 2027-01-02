@@ -42,18 +42,19 @@ export class Ruins extends Arches {
 
   constructor(tier: Tier, assets: Assets, ground: (x: number, z: number) => number, air: Air) {
     const uTime = { value: 0 };
-    const { x: clear, y: rate } = air.uniforms.uAir.value;
     super({
       tier,
       assets,
       ground,
       gravity: GRAVITY,
       near: [30, 40, 50][tier],
-      gone: clear + 1 / rate,
+      // A muralha só aparece quando a câmera passa por outra, no Fácil três à frente: mais longe ela seria, na janela da terceira, um
+      // retângulo pálido no lugar do campo.
+      gone: 280,
       // A sombra da torre mais alta, de uns 20 m, anda 29 para a frente.
       past: 30,
       // Pela janela de uma muralha se vê a seguinte, e pela dela, a outra; da quinta em diante é raro sobrar uma fresta.
-      most: [4, 6, Infinity][tier],
+      most: [3, 6, Infinity][tier],
       skin: LIMESTONE,
       material: (patch) => {
         const stone = new MeshLambertMaterial({ vertexColors: true, shadowSide: FrontSide });

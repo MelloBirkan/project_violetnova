@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, Vector3 } from 'three';
 import { physicsFor } from '../../config';
 import { worldOf } from '../../data/worlds';
 import { Assets } from '../kit/assets';
@@ -26,6 +26,7 @@ export const make: MakeWorld = async (tier) => {
     drag: 2.5,
     cloud: 0.4,
   });
+  const wake = new Vector3();
   return {
     look: {
       sun: new Color(7, 6.4, 5.5),
@@ -38,13 +39,17 @@ export const make: MakeWorld = async (tier) => {
     assets,
     parts: [terrain, gates, dust, new DustDevil(air, terrain.maps.uManchas), new PlateSky(tier, assets, { air, drift: CLOUDS })],
     graze: (ship, side) => dust.graze(ship, side),
-    burst: (at) => dust.burst(at),
+    burst: (at) => dust.burst(at.y < LOW ? wake.copy(at).setZ(at.z + BEHIND) : at),
     shatter: (gate, at) => {
       gates.shatter(gate, at);
       dust.shatter(at);
     },
   };
 };
+
+/** Com o meio da nave abaixo desta altura a batida foi no chão, e o pó se levanta estes metros atrás dela: em volta, a nuvem a esconderia inteira. */
+const LOW = 1.6;
+const BEHIND = 2.2;
 
 /** As nuvens ralas passam devagar; as mesas pintadas, mais embaixo, ficam no lugar. */
 const CLOUDS = 'vec2 drift(vec2 uv) { return vec2(0.0011, 0.0) * smoothstep(0.66, 0.4, uv.y); }';

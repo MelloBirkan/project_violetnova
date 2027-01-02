@@ -130,6 +130,15 @@ def field(xs, ys, zs, cones, sill, top, seed, win, size, R, B, river, face, step
                 # Fenda mais fina que a grade viraria um zíper: ou abre, ou fecha.
                 wide = wide if wide > 0.07 else -1.0
                 f = smax(f, -max(edge - wide, -(f + 0.3 + 0.8 * side), -0.6 - z0), 0.05)
+                # As quinas do teto e da soleira lascaram: só o meio da espessura guarda a linha em que a nave bate. A de trás, que
+                # em pé passa por cima da câmera, mais que a da frente.
+                if side < 1:
+                    back = z0 < 0
+                    _, u, v, w, cx, _, cz = blocks(x0, 6.0 if y0 > 0 else 2.0, z0, 1.6 if back else 2.1, seed + 80)
+                    luck = [cell(u, v, w, seed + 83 + n) - 0.5 for n in range(3)]
+                    bite = 0.32 + 1.3 * luck[0] + (0.9 if back else 0.6) * (luck[1] * (x0 - cx) + luck[2] * (z0 - cz))
+                    bite = ramp(0.5, 1.6, abs(z0)) * (1 - side) * min(0.85 if back else 0.56, max(0.0, bite))
+                    f = smax(f, win[2] + bite - abs(y0) - 6 * side, 0.1)
                 # Nos lados a beirada do vão é feita de quinas de bloco; no caminho da nave é a que bate.
                 wx = x0 + side * 0.7 * noise(x0 / 3.5, y0 / 3.5, z0 / 3.5, seed + 7)
                 wy = y0 + side * 0.5 * noise(x0 / 3.5, y0 / 3.5, z0 / 3.5, seed + 9)

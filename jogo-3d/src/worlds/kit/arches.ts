@@ -5,10 +5,12 @@ import type { Gate } from '../../sim/gates';
 import { rng } from '../../sim/rng';
 import { breath } from '../../pace';
 import type { Assets } from './assets';
-import { fracture, mirror, nuclei, whole } from './fracture';
+import { crossed, fracture, mirror, nuclei, sturdy, whole } from './fracture';
 import { bricks, cards, shed } from './masonry';
 import { breakGlsl, rockShader, RUINS, SIDE, type RockUniforms, type Skin } from './rock';
 
+/** Com `lean: 'sombra'`, metros de aresta que pode ir de um pedaço a outro (`crossed`), por nível. */
+export const ACROSS: Record<Tier, number> = { 0: 2.8, 1: 1.3, 2: 1.3 };
 /** Metros da câmera até onde vale a malha fina, por nível de qualidade, se o mundo não disser outra coisa. */
 const NEAR: Record<Tier, number> = { 0: 80, 1: 120, 2: 150 };
 /** Metros da câmera em que o mapa de sombra (render/stage.ts) já acabou. A sombra cai para a frente: um portal além daqui não chega a ele. */
@@ -43,15 +45,18 @@ interface Site {
    * isso, `<nome>-sombra`, é ela que vale.
    */
   farShade?: boolean | number;
-  /** Conta menor ainda: além de `farShade`, abaixo do nível 2 é a malha de longe que se parte. */
-  lean?: boolean;
+  /**
+   * Conta menor ainda: além de `farShade`, abaixo do nível 2 é a malha de longe que se parte. Com 'sombra', quem se parte é
+   * sempre a fina, e a de longe, partida nos mesmos lugares, só faz a sombra dos pedaços.
+   */
+  lean?: boolean | 'sombra';
 }
 
 interface Stony {
   /** Gravidade do mundo no jogo, em m/s²: é com ela que os pedaços caem. */
   gravity: number;
   skin: Skin;
-  /** O material em que a pedra é pintada: com luz, `vertexColors: true` e `shadowSide: FrontSide`. `patch` vai no `onBeforeCompile`. */
+  /** O material em que a pedra é pintada: com luz, `vertexColors: true` e `shadowSide: FrontSide`, ou `DoubleSide` se a malha de longe tiver frestas. `patch` vai no `onBeforeCompile`. */
   material: (patch: (shader: WebGLProgramParametersWithUniforms) => void) => Material;
   /**
    * Folhagem presa à pedra: as malhas `<nome>-folhas`, um cartão por ramo; `<nome>-longe-folhas`, o que se vê delas de longe;
@@ -194,14 +199,19 @@ export class Arches implements Part {
       const split = async (): Promise<Pair> => {
         // No nível 0 quem se parte é a malha leve: aberta em blocos, a inteira passa do que ele aguenta.
         if (faces) return both(bricks(tier ? fine : coarse, faces, rand), twig && shed(twig, loose!, [250, 700, 1600][tier], rand));
-        const cores = nuclei(fine, rand);
+        let cores = nuclei(fine, rand);
+        await breath();
+        if (lean === 'sombra') cores = sturdy(fine, cores);
         const luck = cores.map(rand);
         await breath();
-        const blocks = fracture(lean && tier < 2 ? coarse : fine, cores, rand, tier, luck);
+        const light = lean === true && tier < 2;
+        const ready = light ? coarse : lean === 'sombra' ? crossed(fine, cores, ACROSS[tier]) : fine;
+        await breath();
+        const blocks = fracture(ready, cores, rand, tier, luck);
         await breath();
         const broken = both(blocks);
         // A malha de longe se parte nos mesmos pedaços, e a sombra acompanha o voo deles.
-        if (lean && tier === 2) shade(both(fracture(coarse, cores, rand, tier, luck)), broken);
+        if (lean && !light) shade(both(fracture(coarse, cores, rand, tier, luck)), broken);
         return broken;
       };
       const ruin = own?.ruin;
@@ -243,7 +253,10 @@ export class Arches implements Part {
     const shown = new Uint16Array(SLOTS * 3);
     batch.onBeforeShadow = (...args) => {
       shown.forEach((_, id) => (shown[id] = batch.getGeometryIdAt(id)));
-      for (const slot of this.slots) if (slot.distance! > sharp) for (const id of pieces(slot)) batch.setGeometryIdAt(id, this.shadeOf[shown[id]]);
+      for (const slot of this.slots) {
+        // A sombra de um monte de pedaços no ar não tem contorno que a malha leve estrague: vale de qualquer distância.
+        for (const id of pieces(slot)) if (slot.distance! > sharp || (slot.broken && id === slot.arch.id)) batch.setGeometryIdAt(id, this.shadeOf[shown[id]]);
+      }
       this.reveal('shades');
       BatchedMesh.prototype.onBeforeShadow.apply(batch, args);
       this.reveal('seen');
@@ -303,11 +316,13 @@ export class Arches implements Part {
     this.speed = f.speed;
     for (const b of this.uniforms.uBreak.value) if (b.y >= 0) b.y += f.dt;
     const eye = f.camera.position.z;
-    const { near: detail = NEAR[this.options.tier], gone = Infinity, past = Infinity, most = Infinity } = this.options;
+    const { near: detail = NEAR[this.options.tier], gone = Infinity, past = Infinity, most = Infinity, lean } = this.options;
     let next = 0;
     let after = 0;
     let ahead = 0;
     let wrecks = 0;
+    let intact = 0;
+    let heavy = false;
     for (const g of f.gates) {
       const slot = this.slots[g.index % SLOTS];
       const distance = eye + g.z;
@@ -318,8 +333,12 @@ export class Arches implements Part {
       const spent = slot.broken && distance < -SPENT;
       // O desfeito que já ficou para trás ainda pesa: o último da fila só aparece quando ele some.
       if (slot.broken && g.passed && !spent) wrecks++;
-      slot.shades = distance < Math.min(SHADED, gone) && distance > -past && !spent;
-      const seen = slot.broken ? !spent : distance < gone && distance > -Math.min(past, BEHIND) && ahead + wrecks <= most;
+      // Aberto em pedaços da malha fina, um portal pesa por três: enquanto ele está à vista, os de trás cedem o que não se nota.
+      if (slot.broken) heavy ||= lean === 'sombra' && !spent;
+      else if (!g.passed) intact++;
+      const counted = ahead + wrecks <= most;
+      slot.shades = distance < Math.min(SHADED, gone) && distance > -past && !spent && (counted || !heavy);
+      const seen = slot.broken ? !spent : distance < gone && distance > -Math.min(past, BEHIND) && counted;
       if (slot.seen !== seen) {
         slot.seen = seen;
         for (const id of pieces(slot)) this.show(id, seen);
@@ -327,7 +346,7 @@ export class Arches implements Part {
       slot.distance = distance;
       // Com os portais bem juntos, só os três próximos vêm inteiros: o resto do peso não se vê. Passado o portal, a sombra dele
       // ainda entra no quadro por uns metros; depois a malha leve basta.
-      const near = distance > -10 && distance < detail && ahead <= 3;
+      const near = distance > -10 && distance < detail && (heavy ? intact <= 1 : ahead <= 3);
       if (slot.near === near) continue;
       slot.near = near;
       for (const { id, shape, flip } of [slot.broken ? [] : slot.arch, slot.stones].flat()) if (shape) this.form(id, shape[near ? 'near' : 'far'][flip]);

@@ -83,11 +83,11 @@ export class Bits implements Part {
     const s = side === 'up' ? 1 : -1;
     const y = ship.y + s * (CFG.ship.hit[1] / 2 + 0.25);
     const from = (): Spot => [between(-1.1, 1.1), y, ship.z - between(0, 1)];
-    // Parte da velocidade da nave passa para os pedaços, senão eles somem da tela num piscar.
-    const along = () => -this.speed * between(0.45, 0.9);
-    this.throw(16, STONE, [0.04, 0.13], DRAG.heavy, from, () => [between(-3, 3), -s * between(0.4, 3), along()]);
-    this.throw(14, LEAF, [0.09, 0.17], DRAG.light, from, () => [between(-5, 5), -s * between(0.5, 5), along() * 1.5]);
-    this.throw(7, DUST, [0.5, 1.1], DRAG.dust, from, () => [between(-2, 2), -s * between(0, 1.5), along() * 1.3]);
+    // Os pedaços acompanham a nave por um instante, senão somem da tela num piscar.
+    const along = () => -this.speed * between(0.6, 1);
+    this.throw(44, STONE, [0.16, 0.44], DRAG.heavy, from, () => [between(-3.5, 3.5), -s * between(0.2, 3), along()]);
+    this.throw(34, LEAF, [0.24, 0.46], DRAG.light, from, () => [between(-6, 6), -s * between(0.5, 5), along() * 1.6]);
+    this.throw(14, DUST, [0.5, 1.2], DRAG.dust, from, () => [between(-3, 3), -s * between(0, 1.5), along() * 1.5]);
   }
 
   /** Batida: no chão voam terra e capim; na ruína, pedra, pó e hera. */
@@ -180,9 +180,12 @@ const VERTEX = /* glsl */ `
 attribute vec4 aBorn, aFly, aLook;
 uniform float uTime;
 varying vec3 vUv;
+varying float vFresh;
 void main() {
   float age = uTime - aBorn.w;
   float t = clamp(age, 0.0, aLook.w);
+  // Por dentro o calcário é quase branco, e a folha solta pega o sol de frente: no fundo de capim os dois têm de aparecer.
+  vFresh = aLook.y > 8.5 && aLook.y < 11.5 ? 2.0 : aLook.y > 5.5 && aLook.y < 8.5 ? 1.25 : 1.0;
   bool dust = aLook.y > 11.5 && aLook.y < 13.5;
   // Com o ar freando, tudo tende à velocidade de queda livre, levado pela brisa.
   vec3 calm = vec3(0.9, dust ? 0.25 : -${G.toFixed(4)} / aFly.w, -0.4);
@@ -202,10 +205,11 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uAtlas;
 varying vec3 vUv;
+varying float vFresh;
 void main() {
   vec4 c = texture2D(uAtlas, vUv.xy);
   if (c.a < 0.01) discard;
-  gl_FragColor = vec4(c.rgb / c.a, c.a * vUv.z);
+  gl_FragColor = vec4(c.rgb / c.a * vFresh, c.a * vUv.z);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
