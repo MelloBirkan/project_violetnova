@@ -232,10 +232,10 @@ export class App implements Throttle {
       case 'voice': {
         const turn = ++this.voices;
         this.ui.speaking = event.voice !== 'miau';
-        void sound.voice(event.voice).then((whole) => {
+        void sound.voice(event.voice).then((heard) => {
           if (turn !== this.voices) return;
           this.ui.speaking = false;
-          if (whole) flow.spoken();
+          if (heard) flow.spoken();
         });
         break;
       }

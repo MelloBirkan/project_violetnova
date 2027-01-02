@@ -46,6 +46,9 @@ export function bars(): SVGSVGElement {
   node.setAttribute('preserveAspectRatio', 'none');
   return node;
 }
+
+/** A volta ao voo, no lugar das barras. */
+export const play = (): SVGSVGElement => svg('', '0 0 14 18', '<path class="cheio" d="M0 0 14 9 0 18Z"/>');
 /** A faixa que toca: as mesmas duas barras, no tamanho do texto. */
 export const playing = (): SVGSVGElement => svg('toca', '0 0 24 24', '<path stroke-width="3" stroke-linecap="butt" d="M8 6V18M16 6V18"/>');
 

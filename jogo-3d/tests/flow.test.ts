@@ -840,6 +840,12 @@ describe('pausa', () => {
     game.play().send('back').news();
     game.send({ type: 'volume', channel: 'musica', value: 0.6 });
     expect(game.news()).toEqual([expect.objectContaining({ type: 'save' }), { type: 'sound' }, { type: 'volume', channel: 'musica' }]);
+    // Pedir mais com a linha já cheia também liga; levar ao zero, não.
+    game.send({ type: 'volume', channel: 'musica', value: 1 }).news();
+    game.send('right');
+    expect(game.news()).toEqual([{ type: 'sound' }, { type: 'volume', channel: 'musica' }]);
+    game.send({ type: 'volume', channel: 'musica', value: 0 }, { type: 'volume', channel: 'musica', value: 0 });
+    expect(game.news().map((e) => e.type)).toEqual(['save', 'volume']);
     muted = false;
     game.send({ type: 'volume', channel: 'musica', value: 0.7 });
     expect(game.news().map((e) => e.type)).toEqual(['save', 'volume']);

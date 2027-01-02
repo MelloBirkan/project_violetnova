@@ -166,7 +166,7 @@ html:not(.teclado) :focus-visible, :is(.item, .seguir):focus-visible { outline: 
 .balao .fala { align-self: center; }
 .resto { visibility: hidden; }
 
-/* Os cantos têm 44 px de toque e um desenho pequeno. No voo fica a pausa; em todo o resto, o som. */
+/* Os cantos têm 44 px de toque e um desenho pequeno. No voo fica a pausa; nas outras telas, o som. */
 .canto { position: fixed; top: calc(var(--topo) - 13px); right: calc(var(--dir) - 13px); width: 44px; height: 44px; display: grid; justify-items: end; padding: 13px; }
 .barras { width: calc(2 * var(--pausa-barra) + var(--pausa-vao)); height: var(--pausa-alta); shape-rendering: crispEdges; }
 .som { place-items: center; padding: 0; top: calc(var(--topo) - 11px); right: calc(var(--dir) + var(--icone) / 2 - 22px); }
@@ -194,6 +194,7 @@ html:not(.teclado) :focus-visible, :is(.item, .seguir):focus-visible { outline: 
 
 @media (hover: hover) and (pointer: fine) {
   .item:not(.aqui):hover .alvo::before, .item:not(.aqui):hover .alvo::after { opacity: 0.5; transform: none; }
+  .volume:not(.aqui):hover .trilho::before { opacity: 0.7; }
   :is(.voltar, .pular):hover { text-decoration: underline var(--traco); text-underline-offset: 6px; }
 }
 /* Com menos movimento nada anda: o que se movia só aparece ou some. O resto fica em flight.css. */

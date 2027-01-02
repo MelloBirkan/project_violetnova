@@ -1,7 +1,7 @@
 import { type Control, LEVELS } from '../data/levels';
 import { order, type World, type WorldId, worldOf } from '../data/worlds';
 import type { Option, State } from '../flow/types';
-import { ARCS, bars, fleet, heft, ring } from './art';
+import { ARCS, bars, fleet, heft, play, ring } from './art';
 import { el, instant, watch } from './dom';
 import { big, type Ctx, mouse, Options, route, type ScreenOf, stage, type View, write } from './parts';
 
@@ -120,7 +120,10 @@ export const flight = (ctx: Ctx, _screen: unknown, first: State): View<ScreenOf<
 /** A pausa entra por cima do voo, com o placar ainda à vista. */
 function paused(ctx: Ctx, list: readonly Option[]) {
   const options = new Options(list, ctx);
-  const root = el('div', 'tela pausada', el('div', 'base', options.root));
+  // Na hora em que o dedo encosta: o polegar do motor ainda pode estar na tela.
+  const back = instant('canto volta', () => ctx.send({ type: 'back' }), play());
+  back.setAttribute('aria-label', 'Voltar ao voo');
+  const root = el('div', 'tela pausada', el('div', 'base', options.root), back);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Pausa');
   return { root, options };

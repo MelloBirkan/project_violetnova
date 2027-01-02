@@ -139,7 +139,7 @@ export class Flow {
     if (screen.id === 'travel') screen.ready = this.has(screen.to);
   }
 
-  /** A voz pedida tocou até o fim, e a viagem já pode acabar. Se ela falhou ou foi calada, fica o tempo de ler. */
+  /** A voz pedida foi ouvida até o fim, e a viagem já pode acabar. Se ela falhou, foi calada ou está no zero, fica o tempo de ler. */
   spoken(): void {
     if (this.state.screen.id !== 'travel') return;
     this.until = Math.min(this.until, Math.max(TIME.travel, this.clock));
@@ -334,15 +334,16 @@ export class Flow {
     if (option && option.level !== undefined) this.setVolume(option.id as Channel, option.level + by);
   }
 
-  /** Só na pausa, onde os volumes aparecem. O cursor vai para o que a pessoa mexeu, e mexer com o som desligado o liga. */
+  /** Só na pausa, onde os volumes aparecem. O cursor vai para o que a pessoa mexeu, e pedir volume com o som desligado o liga. */
   private setVolume(channel: Channel, value: number): void {
     const { screen, save } = this.state;
     if (screen.id !== 'flight' || !screen.paused || !Number.isFinite(value)) return;
     screen.paused.cursor = screen.paused.options.findIndex((o) => o.id === channel);
     const volume = Math.round(Math.max(0, Math.min(1, value)) * 100) / 100;
-    if (volume === save.volumes[channel]) return;
-    this.keep({ volumes: { ...save.volumes, [channel]: volume } });
-    if (this.muted()) this.events.push({ type: 'sound' });
+    const wake = volume > 0 && this.muted();
+    if (volume !== save.volumes[channel]) this.keep({ volumes: { ...save.volumes, [channel]: volume } });
+    else if (!wake) return;
+    if (wake) this.events.push({ type: 'sound' });
     this.events.push({ type: 'volume', channel });
   }
 

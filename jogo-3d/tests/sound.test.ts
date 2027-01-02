@@ -12,8 +12,16 @@ import type { Option, Screen, State, VoiceId } from '../src/flow/types';
 
 /** Um elemento de áudio que só anda quando o teste manda. */
 class Tape {
-  src = '';
   currentTime = 0;
+  private file = '';
+  get src() {
+    return this.file;
+  }
+  /** Outra faixa, ou a mesma de novo, começa do começo. */
+  set src(file: string) {
+    this.file = file;
+    this.currentTime = 0;
+  }
   paused = true;
   refuses = false;
   onended?: () => void;
@@ -43,6 +51,10 @@ class Param {
   }
 }
 class Node {
+  /** Todos os que já foram criados, e os que começaram a soar. */
+  static all: Node[] = [];
+  static started: Node[] = [];
+  readonly outputs: Node[] = [];
   gain = new Param();
   frequency = new Param();
   detune = new Param();
@@ -50,9 +62,15 @@ class Node {
   buffer?: unknown;
   constructor(_: unknown, options?: { buffer?: unknown }) {
     this.buffer = options?.buffer;
+    Node.all.push(this);
   }
-  connect = <T>(to: T) => to;
-  start() {}
+  connect(to: Node) {
+    this.outputs.push(to);
+    return to;
+  }
+  start() {
+    Node.started.push(this);
+  }
   stop() {}
 }
 class Context {
@@ -63,7 +81,11 @@ class Context {
   get currentTime() {
     return performance.now() / 1000;
   }
-  resume = async () => this.turn('running');
+  /** Destravar nunca é na hora. */
+  resume = async () => {
+    await null;
+    this.turn('running');
+  };
   suspend = async () => this.turn('suspended');
   createMediaElementSource = () => new Node(this);
   createBuffer = (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) });
@@ -96,6 +118,8 @@ function watch(promise: Promise<boolean>): { done: boolean; whole?: boolean } {
 beforeEach(() => {
   jest.useFakeTimers();
   page.hidden = false;
+  Node.all = [];
+  Node.started = [];
   Object.assign(world, { document: page, Audio: Tape, AudioContext: Context, fetch: () => Promise.reject(new Error('sem rede')) });
   for (const name of NODES) world[name] = Node;
 });
@@ -103,7 +127,7 @@ afterEach(() => jest.useRealTimers());
 
 /** Os volumes de quem nunca mexeu neles. */
 const FLAT = { musica: NORMAL, efeitos: NORMAL, vozes: NORMAL };
-const PAUSE: Option[] = [{ id: 'resume', label: 'Continuar' }, { id: 'musica', label: 'Música', level: NORMAL }];
+const PAUSE: Option[] = [{ id: 'resume', label: 'Continuar' }, { id: 'musica', label: 'Música', level: NORMAL }, { id: 'vozes', label: 'Vozes', level: NORMAL }];
 
 const files = (folder: string) => readdirSync(new URL(`../public/audio/${folder}`, import.meta.url)).sort();
 
@@ -208,6 +232,7 @@ describe('o som inteiro', () => {
   interface Inside {
     deck: Tape;
     tape: Tape;
+    samples: Map<string, unknown>;
     graph: { ctx: Context; music: Node; out: Node; levels: Record<Channel, Node> };
   }
   const open = () => {
@@ -337,6 +362,120 @@ describe('o som inteiro', () => {
     expect(gains().slice(1)).toEqual([0, 1]);
   });
 
+  test('todo som passa por um dos três volumes, e só por ele', async () => {
+    const { sound, inside } = open();
+    for (const name of ['impulso', 'ronco', 'batida', 'explosao']) inside.samples.set(name, { duration: 1, getChannelData: () => new Float32Array(1).fill(1) });
+    sound.unlock();
+    await pass(0.1);
+    const { levels, ctx } = inside.graph;
+    const paths = (node: Node): string[] => {
+      const own = (Object.keys(levels) as Channel[]).find((channel) => levels[channel] === node);
+      if (own) return [own];
+      // A saída, sem ter passado por volume nenhum.
+      if (node === ctx.destination) return ['escapou'];
+      return [...new Set(node.outputs.flatMap(paths))];
+    };
+    // Os elementos de áudio entram no grafo nesta ordem: a música, depois a fala.
+    const [music, voice] = Node.all.filter((node) => node.outputs.includes(inside.graph.music) || node.outputs.includes((inside.graph as unknown as { voice: Node }).voice));
+    expect([paths(music), paths(voice)]).toEqual([['musica'], ['vozes']]);
+    const before = Node.started.length;
+    every(sound);
+    sound.press();
+    await pass(1);
+    expect(Node.started.length).toBeGreaterThan(before + 40);
+    for (const node of Node.started) expect(paths(node)).toEqual(['efeitos']);
+  });
+
+  test('mexer no volume dos efeitos toca um sininho, no máximo sete por segundo, e espera o som destravar', async () => {
+    const { sound } = open();
+    sound.unlock();
+    await pass(0.1);
+    const count = () => Node.started.splice(0).length;
+    count();
+    const drag = (value: number) => sound.adjust({ ...FLAT, efeitos: value }, 'efeitos');
+    drag(0.5);
+    const bell = count();
+    expect(bell).toBeGreaterThan(0);
+    for (const value of [0.51, 0.52, 0.53]) drag(value);
+    expect(count()).toBe(0);
+    await pass(0.2);
+    drag(0.54);
+    expect(count()).toBe(bell);
+    await pass(0.2);
+    // Desligado, o mesmo toque liga o som e ainda se ouve.
+    sound.toggle();
+    await pass(0.1);
+    sound.toggle();
+    drag(0.6);
+    await pass(0.1);
+    expect(count()).toBe(bell);
+  });
+
+  test('a amostra de voz cala quando o cursor sai das vozes, e mexer num volume não faz o som de escolher', async () => {
+    const { sound, inside } = open();
+    const cues = new Cues(sound);
+    const see = (cursor: number | null) => cues.listen({ screen: { id: 'flight', paused: cursor === null ? null : { cursor, options: PAUSE } } } as State);
+    sound.unlock();
+    await pass(0.1);
+    for (const leave of [0, 1, null]) {
+      see(2);
+      sound.adjust({ ...FLAT, vozes: 0.5 }, 'vozes');
+      await pass(0.1);
+      see(2);
+      await pass(0.1);
+      expect(inside.tape.paused).toBe(false);
+      see(leave);
+      await pass(0.1);
+      expect([leave, inside.tape.paused]).toEqual([leave, true]);
+    }
+    Node.started = [];
+    for (const type of ['left', 'right'] as const) cues.asked({ type });
+    cues.asked({ type: 'volume', channel: 'musica', value: 0.3 });
+    expect(Node.started).toHaveLength(0);
+    cues.asked({ type: 'up' });
+    expect(Node.started.length).toBeGreaterThan(0);
+  });
+
+  test('a amostra que não vem é pedida uma vez só, até a pessoa sair das vozes', async () => {
+    const { sound, inside } = open();
+    sound.unlock();
+    await pass(0.1);
+    let asked = 0;
+    const play = inside.tape.play.bind(inside.tape);
+    inside.tape.play = () => (asked++, play());
+    inside.tape.refuses = true;
+    const drag = async () => {
+      for (const vozes of [0.3, 0.4, 0.5]) {
+        sound.adjust({ ...FLAT, vozes }, 'vozes');
+        await pass(0.1);
+      }
+    };
+    await drag();
+    expect(asked).toBe(1);
+    sound.settle();
+    await drag();
+    expect(asked).toBe(2);
+  });
+
+  test('com as vozes no zero, as letras voltam a soar e a fala não conta como ouvida', async () => {
+    const { sound, inside } = open();
+    sound.unlock();
+    await pass(0.1);
+    const say = async (vozes: number) => {
+      sound.adjust({ ...FLAT, vozes }, 'musica');
+      const line = watch(sound.voice('nova-1'));
+      await pass(0.1);
+      Node.started = [];
+      sound.type();
+      const typed = Node.started.length > 0;
+      inside.tape.onended!();
+      await pass(0);
+      return { typed, heard: line.whole };
+    };
+    expect(await say(0.5)).toEqual({ typed: false, heard: true });
+    expect(await say(0)).toEqual({ typed: true, heard: false });
+  });
+
   test('o volume das vozes dá uma amostra, uma de cada vez, e ela não volta para o voo', async () => {
     const { sound, inside } = open();
     sound.unlock();
@@ -384,19 +523,24 @@ describe('o som inteiro', () => {
     expect(line.done).toBe(true);
   });
 
+  /** Tudo que faz barulho, menos a música e as falas. */
+  const every = (sound: Sound) => {
+    for (const run of ['start', 'press', 'release', 'shot', 'blast', 'warn', 'move', 'choose', 'back', 'type', 'goal', 'record', 'victory', 'hush'] as const) sound[run]();
+    for (const on of [true, false]) {
+      sound.hit(on);
+      sound.shield(on);
+      sound.weapon(on);
+      sound.update(3, on);
+    }
+    for (const kind of ['dados', 'vida', 'arma'] as const) sound.item(kind);
+    sound.near('up');
+    sound.gate(7);
+  };
+
   test('travado, mudo ou num aparelho sem áudio: nada quebra e toda fala resolve', async () => {
     const all = async (sound: Sound) => {
       await sound.load();
-      for (const run of ['start', 'press', 'release', 'shot', 'blast', 'warn', 'move', 'choose', 'back', 'type', 'goal', 'record', 'victory', 'hush'] as const) sound[run]();
-      for (const on of [true, false]) {
-        sound.hit(on);
-        sound.shield(on);
-        sound.weapon(on);
-        sound.update(3, on);
-      }
-      for (const kind of ['dados', 'vida', 'arma'] as const) sound.item(kind);
-      sound.near('up');
-      sound.gate(7);
+      every(sound);
       sound.duck(0.5);
       sound.song('terra');
       for (const id of ['bem-vindo-terra', 'nova-10', 'miau'] satisfies VoiceId[]) {

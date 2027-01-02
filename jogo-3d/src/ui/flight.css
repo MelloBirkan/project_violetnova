@@ -59,8 +59,10 @@
 [data-screen='pause'] .ultima .vida:first-child .casco { animation: none; }
 .pausada { pointer-events: auto; animation: none; }
 /* Os volumes: o nome e uma linha de arrastar. Só o nome anda quando é o escolhido: a linha fugiria do dedo. */
-.pausada .lista { --rotulo: calc(3.5 * var(--g) + var(--entra)); grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
-.volume { max-width: calc(var(--rotulo) + 200px); }
+.pausada .lista { --letra: var(--g); --rotulo: calc(3.5 * var(--letra) + var(--entra)); grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+.pausada .item { font-size: var(--letra); }
+.volume { max-width: calc(var(--rotulo) + 200px); cursor: pointer; }
+.volume:active { opacity: 1; }
 .volume::before { right: 0; }
 .volume .bloco, .volume.aqui .bloco { margin: 0; transform: none; }
 .volume .alvo { display: flex; align-items: center; }
@@ -68,7 +70,9 @@
 .volume .alvo::after, .volume:not(.aqui) .alvo::before { display: none; }
 .rotulo { flex: none; width: var(--rotulo); transition: transform var(--rapido) var(--sai); }
 .aqui .rotulo { transform: translateX(var(--entra)); }
-.trilho { --bola: 14px; flex: 1; position: relative; height: 44px; touch-action: pan-y; filter: var(--sombra-d); }
+.trilho { --bola: 14px; flex: 1; position: relative; height: 44px; touch-action: none; filter: var(--sombra-d); }
+/* O dedo que cai um pouco fora das pontas ainda pega a bolinha. */
+.trilho::after { content: ''; position: absolute; inset: 0 -14px; }
 .trilho::before, .trilho i { content: ''; position: absolute; inset: calc(50% - 0.5 * var(--traco)) 0 auto; height: var(--traco); background: currentColor; }
 .trilho::before { opacity: 0.4; }
 .trilho i { right: calc((1 - var(--v)) * (100% - var(--bola))); }
@@ -78,8 +82,10 @@
 .nada i { display: none; }
 .trilho.nada b { background: none; }
 .trilho input { position: absolute; inset: 0; margin: 0; width: 100%; opacity: 0; pointer-events: none; }
-/* Quem toca duas vezes na pausa não desliga o som, que aparece no lugar dela. */
-[data-screen='pause'] .som { animation: acorda 400ms; }
+/* No lugar da pausa fica a volta ao voo, e o som vai para a esquerda dela: quem toca de novo no mesmo canto não o desliga. */
+.volta { animation: acorda 400ms; }
+.volta svg { width: calc(14 / 18 * var(--pausa-alta)); height: var(--pausa-alta); filter: var(--sombra-d); }
+[data-screen='pause'] .som { transform: translate(calc(-1 * var(--icone) - 24px), calc(0.5 * var(--pausa-alta) - 11px)); }
 /* Com o som desligado, a linha apaga; mexer nela liga o som. */
 #ui:has(> .som:not([aria-pressed='true'])) .trilho { opacity: 0.45; }
 /* Dois algarismos e o título não cabem ao lado do botão de som: o título vai na linha de baixo, onde não há botão. */
@@ -108,9 +114,9 @@
 }
 
 /* Deitado, a fala e o nome do mundo ficam ao lado das vidas; o nome, bem maior, pede mais folga que a fala. */
-/* Deitado, os volumes ficam ao lado das escolhas; a saída, embaixo delas. Com o texto grande, quem cede é o valor do modo de controle, que desce. */
+/* Deitado, os volumes ficam ao lado das escolhas; a saída, embaixo delas. Com o texto grande num celular pequeno, a letra só cresce até as duas colunas caberem. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .pausada .lista { grid-auto-flow: column; grid-template: repeat(3, auto) / auto minmax(calc(var(--rotulo) + 96px), 1fr); column-gap: min(34px, 2vw); }
+  .pausada .lista { --letra: min(var(--g), (100vw - var(--esq) - var(--dir) - 170px - 3.8 * var(--t)) / 11.3); grid-auto-flow: column; grid-template: repeat(3, auto) / auto minmax(calc(var(--rotulo) + 96px), 1fr); column-gap: min(34px, 2vw); }
   .pausada li:last-child { grid-area: 3 / 1; }
   .vozes { top: calc(var(--topo) - 6px); left: calc(var(--esq) + 141px + 100 * var(--u)); right: calc(var(--dir) + 44px); }
   .completo { margin-left: 12px; }

@@ -46,6 +46,10 @@ export class Sound extends Effects {
   private ducked = 1;
   /** A amostra de voz que a pausa pediu; `turn` diz se ainda é ela que toca. */
   private sampled = -1;
+  /** A gravação da amostra não veio: nada de pedir outra a cada passo do dedo. */
+  private sampleless = false;
+  /** O sininho pedido enquanto o som ainda destravava. */
+  private owed = false;
 
   /** Muda a cada fala pedida ou calada. */
   private turn = 0;
@@ -148,29 +152,35 @@ export class Sound extends Effects {
     this.volumes = volumes;
     this.level(0.03);
     this.mix(0.1);
-    if (channel === 'efeitos') this.tick();
-    else if (channel === 'vozes' && volumes.vozes && !this.speaker.busy) {
-      void this.voice(SAMPLE, false);
-      this.sampled = this.turn;
-    }
+    if (channel === 'efeitos') {
+      if (this.live) this.tick();
+      else this.owed = true;
+    } else if (channel === 'vozes' && volumes.vozes && !this.speaker.busy && !this.sampleless) void this.sampleVoice();
   }
 
-  /** Cala a amostra de voz, se ainda for ela que toca. */
+  private async sampleVoice(): Promise<void> {
+    const said = this.voice(SAMPLE, false);
+    const turn = (this.sampled = this.turn);
+    if (!(await said) && turn === this.turn && this.volumes.vozes) this.sampleless = true;
+  }
+
+  /** A pessoa saiu do volume das vozes: cala a amostra, se ainda for ela que toca. */
   settle(): void {
-    if (this.sampled !== this.turn) return;
-    this.hush();
+    this.sampleless = false;
+    if (this.sampled === this.turn) this.hush();
   }
 
-  /** Abaixa a música até esta fração do volume. */
+  /** Abaixa a música até esta fração do volume. Quem pede é a pausa, e nela a amostra de voz tem que estar à mão. */
   duck(level: number): void {
     this.ducked = level;
     this.mix(0.2);
+    if (level < 1) void this.speaker.prepare(SAMPLE);
   }
 
   /**
    * Toca uma fala e resolve quando ela acaba, ou logo se não der para tocar. Calada ou trocada por outra,
-   * também resolve: quem chamou confere se ainda é a vez dela. Devolve se ela tocou até o fim. Com `ahead`, já baixa
-   * a que vem depois dela na conversa.
+   * também resolve: quem chamou confere se ainda é a vez dela. Devolve se ela foi ouvida até o fim. Com `ahead`, já
+   * baixa a que vem depois dela na conversa.
    */
   async voice(id: VoiceId, ahead = true): Promise<boolean> {
     this.hush();
@@ -187,7 +197,7 @@ export class Sound extends Effects {
     if (ahead) this.foresee(id);
     const whole = await said;
     if (turn === this.turn) this.mix(0.4);
-    return whole;
+    return whole && this.volumes.vozes > 0;
   }
 
   /** Cala a fala atual. */
@@ -278,7 +288,12 @@ export class Sound extends Effects {
 
   /** As letras não competem com a fala gravada. */
   override type(): void {
-    if (!this.speaker.busy) super.type();
+    if (!this.talking) super.type();
+  }
+
+  /** Há uma fala, e ela se ouve. Com o volume das vozes no zero, ela corre calada: nada cede a vez a ela. */
+  private get talking(): boolean {
+    return this.speaker.busy && this.volumes.vozes > 0;
   }
 
   protected get live(): Graph | undefined {
@@ -332,12 +347,12 @@ export class Sound extends Effects {
     for (const channel of Object.keys(CHANNELS) as Channel[]) glide(g, g.levels[channel].gain, gainOf(this.volumes[channel]), time);
   }
 
-  /** Junta tudo que mexe no volume da música. Uma fala que não se ouve não a abaixa. */
+  /** Junta tudo que mexe no volume da música. */
   private mix(time: number): void {
     const g = this.graph;
     if (!g) return;
     const playing = this.track && this.track === this.loaded && !this.deck.paused;
-    const level = VOLUME.music * (this.loud ? 1 : LOW) * this.ducked * (this.speaker.busy && this.volumes.vozes ? UNDER : 1);
+    const level = VOLUME.music * (this.loud ? 1 : LOW) * this.ducked * (this.talking ? UNDER : 1);
     glide(g, g.music.gain, playing ? level : 0, time);
   }
 
@@ -366,6 +381,8 @@ export class Sound extends Effects {
     if (this.speaker.busy && this.tape.paused) this.tape.play().catch(ignore);
     // O som só destravou agora, com o motor já ligado: entra no meio do aperto.
     if (this.holding && !this.thrust) this.press();
+    if (this.owed) this.tick();
+    this.owed = false;
   }
 
   private pause(): void {
