@@ -1,21 +1,22 @@
 /* Um bloco no alto, as escolhas embaixo e o meio livre para a cena. Se não couberem (texto do sistema grande), a tela rola. */
 .tela { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 24px; padding: var(--topo) var(--dir) var(--pe) var(--esq); overflow: hidden auto; overscroll-behavior: contain; text-shadow: var(--sombra); animation: surge var(--calmo) linear; }
-/* Fora do voo a cena já é escura, e a Violet sai de trás do texto: basta a sombra curta, que não mancha o céu. */
-:is(.abertura, .menu, .nivel, .musica, .creditos, .dialogo, .viagem, .vitoria) { --sombra: var(--sombra-g); }
+/* Fora do voo a cena já é escura, e a Violet sai de trás do texto: basta a sombra curta, que não mancha o céu. Na conversa o fundo é o rosto dela. */
+:is(.abertura, .menu, .nivel, .musica, .creditos, .viagem, .vitoria) { --sombra: var(--sombra-g); }
 .topo, .base { position: relative; flex: none; }
 .base { margin-top: auto; }
 .topo .rota { margin-top: 22px; }
-.topo .rota + p, .titulo + p { margin-top: 10px; }
+.topo .rota + p, .titulo + p { margin-top: 10px; text-wrap: balance; }
 
 /* ------------------------------------------------------------ listas */
 .lista { display: grid; justify-items: start; }
 .item { position: relative; display: grid; align-items: center; min-width: 88px; min-height: 44px; font-size: var(--g); line-height: var(--gl); font-weight: 400; }
 /* O dedo acerta também os traços e um pouco da direita. */
 .item::before { content: ''; position: absolute; inset: 0 -40px 0 calc(-1 * var(--entra)); }
-.bloco { position: relative; transition: transform var(--rapido) var(--sai); }
+/* O escolhido anda para a direita: o lugar para onde ele vai já conta na largura. */
+.bloco { position: relative; margin-right: var(--entra); transition: transform var(--rapido) var(--sai); }
 .item:is(.aqui, :focus) .bloco { transform: translateX(var(--entra)); }
-/* O espaço que vem antes, para o leitor de tela, também conta na distância. */
-.valor { margin-left: 0.25em; font-size: var(--t); font-weight: 500; color: var(--meio); }
+/* O espaço que vem antes, para o leitor de tela, também conta na distância. Se não couber, o valor desce inteiro. */
+.valor { display: inline-block; margin-left: 0.25em; font-size: var(--t); font-weight: 500; color: var(--meio); }
 .valor:empty { display: none; }
 /* A caixa passa da palavra dez pixels de cada lado: sobra lugar para o dedo, e o contorno do foco fica rente a ela. */
 .voltar, .pular { display: grid; align-items: center; min-height: 44px; margin: 0 -10px; padding: 0 10px; outline-offset: -4px; }
@@ -35,11 +36,11 @@
 .teclas { margin-top: 20px; text-wrap: balance; }
 
 .niveis { gap: 12px; }
-.niveis .bloco { margin-right: var(--entra); }
 .niveis .alvo { display: inline-flex; align-items: center; gap: 12px; }
 .detalhe { display: block; font-size: var(--t); line-height: var(--tl); font-weight: 500; color: var(--meio); text-wrap: pretty; }
 .detalhe em { color: var(--branco); }
 
+.musica { gap: 8px; }
 .faixas .toca { display: none; width: 24px; height: 24px; margin-left: 0.5em; vertical-align: -0.2em; }
 .faixas [aria-pressed='true'] .toca { display: inline-block; }
 .mais { margin-top: 12px; text-wrap: pretty; }
@@ -91,15 +92,14 @@
   /* Sem o rosto da NOVA-22, a confirmação cabe ao lado da Violet. */
   .menu .nova { display: none; }
   .menu .vozes { max-width: calc(8.4 * var(--t)); }
-  .musica { gap: 8px; }
   .fatos:not(:has(.voltar)) { display: none; }
 }
 
 /* ------------------------------------------------------------ deitado: as listas ganham colunas, lidas de cima para baixo */
 @media (orientation: landscape) and (max-height: 500px) {
   .topo .rota { width: 360px; margin-top: 16px; }
-  .menu .vozes { top: calc(var(--topo) - 6px); left: auto; right: calc(var(--dir) + 54px); max-width: none; }
-  .menu .lista { grid-template-rows: repeat(4, auto); grid-auto-flow: column; column-gap: 76px; justify-content: start; }
+  .menu .vozes { top: calc(var(--topo) - 6px); left: auto; right: calc(var(--dir) + 54px); max-width: calc(100vw - var(--esq) - var(--dir) - 78px - (3.9 + 0.0018 * var(--peso)) * var(--titulo)); }
+  .menu .lista { grid-template-rows: repeat(4, auto); grid-auto-flow: column; column-gap: 52px; justify-content: start; }
   /* Cabe a faixa mais comprida, escolhida e tocando, com o traço dela. */
   .faixas { grid-template-rows: repeat(5, auto); grid-auto-flow: column; grid-template-columns: calc(92px + 228 * var(--u)) minmax(0, 1fr); }
   .saida { align-self: end; }
@@ -122,7 +122,7 @@
 }
 @media (orientation: landscape) and (max-height: 380px) {
   .topo .rota { width: 320px; }
-  .menu .lista { column-gap: 70px; }
+  .menu .lista { column-gap: 46px; }
   .faixas { grid-template-columns: calc(92px + 212 * var(--u)) minmax(0, 1fr); }
   .niveis { column-gap: 24px; }
 }
@@ -135,5 +135,5 @@
   .dialogo :is(.fala, .seguir) { grid-column: 2; }
 }
 @media (orientation: landscape) and (min-width: 900px) and (min-height: 600px) {
-  .menu .vozes { top: calc(var(--topo) - 8px); left: auto; right: calc(var(--dir) + 64px); max-width: none; }
+  .menu .vozes { top: calc(var(--topo) - 8px); left: auto; right: calc(var(--dir) + 64px); max-width: calc(100vw - var(--esq) - var(--dir) - 88px - (3.9 + 0.0018 * var(--peso)) * var(--titulo)); }
 }

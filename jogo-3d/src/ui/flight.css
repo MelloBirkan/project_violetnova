@@ -50,6 +50,8 @@
 /* O que aparece no meio do voo chega do lado de fora, seis pixels, e some devagar. */
 .balao, .completo, .instrucao, .tiro { animation: chega var(--rapido) var(--sai); transition: opacity var(--rapido) linear, display var(--rapido) allow-discrete; }
 :is(.balao, .instrucao, .tiro)[hidden] { opacity: 0; }
+/* A perna do J e do p de Júpiter não encosta na linha. */
+.completo .rota { margin-top: calc(0.1 * var(--nome)); }
 
 /* ------------------------------------------------------------ pausa e fim de jogo: o placar fica, a cena escurece */
 :is([data-screen='pause'] .voo, .fim)::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(0deg, rgb(var(--tinta) / 0.84), rgb(var(--tinta) / 0.66) 28%, rgb(var(--tinta) / 0.36) 62%, rgb(var(--tinta) / 0.4)); }

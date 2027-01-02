@@ -121,8 +121,8 @@ export class App implements Throttle {
     const covered = scenes.update(state, real);
     const still = !covered && state.screen.id === 'flight' && !!state.screen.paused;
     if (!covered && !(still && this.still)) flight!.advance(still ? 0 : real);
-    // Na pausa, um quadro basta: o resto seria só gastar bateria.
-    if (!(still && this.still)) stage.render();
+    // Na pausa, um quadro basta: o resto seria só gastar bateria. Atrás do vídeo da conversa, nenhum.
+    if (!(still && this.still) && !scenes.flat) stage.render();
     this.still = still;
     flight?.hum(!covered && !still);
     this.obey();

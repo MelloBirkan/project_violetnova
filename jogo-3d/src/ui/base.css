@@ -180,7 +180,6 @@ html:not(.teclado) :focus-visible, :is(.item, .seguir):focus-visible { outline: 
 .falhou #espera { display: block; }
 .falhou #espera p { margin: 0 0 8px; font: 500 var(--t) / var(--tl) Jost, 'Reserva Arial', 'Reserva Roboto', sans-serif; }
 .falhou #espera p::before, .falhou #espera p::after { content: none; }
-.falhou :is(#tela, #voar, #ui) { display: none; }
 
 @keyframes surge { from { opacity: 0; } }
 @keyframes chega { from { opacity: 0; transform: translateX(-6px); } }
@@ -196,5 +195,5 @@ html:not(.teclado) :focus-visible, :is(.item, .seguir):focus-visible { outline: 
   @keyframes chega { from { opacity: 0; } }
   @keyframes pulsa { from { opacity: 1; } }
   @keyframes pisca { from { transform: none; } }
-  *, ::before, ::after { transition-property: opacity, visibility, display !important; }
+  *, ::before, ::after { transition-property: opacity, display, visibility !important; }
 }

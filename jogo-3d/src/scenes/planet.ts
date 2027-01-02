@@ -201,7 +201,7 @@ void main() {
   #endif
   vec3 color = skin * (uLight * sunset * day + uDark * max(1.0 + dot(n, uBounce), 0.0));
   #ifdef NIGHT
-    float town = textureGrad(uNight, uv, dx, dy).g;
+    float town = textureGrad(uNight, uv, dx, dy).r;
     color += vec3(1.0, 0.62, 0.26) * town * sqrt(town) * 3.6 * smoothstep(0.08, -0.12, noon);
     // O sol refletido no mar, que é onde o mapa é azul: nuvem é branca, e terra não tem azul sobrando.
     float sea = smoothstep(0.3, 0.8, 1.0 - max(skin.r, skin.g) / max(skin.b, 0.001));

@@ -29,6 +29,8 @@ interface Row {
   readonly violet: View;
   /** Volta da NOVA-22: centro na tela, distância dele e raios, em metros. */
   readonly lap: readonly [x: number, y: number, far: number, wide: number, high: number];
+  /** Onde os meteoros nascem, em frações da tela: no céu vazio, porque um risco atrás de uma palavra pareceria cortá-la. */
+  readonly sky: readonly [left: number, top: number, wide: number, high: number];
 }
 // A fila acaba no meio: o canto de baixo, à esquerda, é do aviso da interface.
 const WIDE: Row = {
@@ -39,6 +41,7 @@ const WIDE: Row = {
   },
   violet: { x: 0.745, y: 0.63, size: 0.6, yaw: 0, pitch: 0, roll: 0 },
   lap: [0.745, 0.49, 44, 14.5, 5.3],
+  sky: [0.22, 0.48, 0.38, 0.08],
 };
 const TALL: Row = {
   sun: [0.9, 0.262],
@@ -48,6 +51,7 @@ const TALL: Row = {
   },
   violet: { x: 0.56, y: 0.665, size: 0.86, yaw: 0, pitch: 0, roll: 0 },
   lap: [0.56, 0.605, 70, 10.8, 7.9],
+  sky: [0.35, 0.34, 0.65, 0.08],
 };
 
 /** O Sol está à frente e à direita. */
@@ -135,6 +139,7 @@ export class Victory implements Scene {
       this.height = height;
       this.row = aspect > 1 ? WIDE : TALL;
       this.stars!.fit(width, height, pixelRatio);
+      this.meteors.fit(width, height, this.row);
       // Começa perto dela, e recua até caber o Sistema Solar inteiro.
       if (first) framing.to({ ...this.row.violet, x: 0.5, y: 0.54, size: 1.25 }, true);
       framing.to(this.row.violet);
@@ -142,7 +147,7 @@ export class Victory implements Scene {
     framing.update(dt);
     this.violet.face(framing.eye, dt, kit.calm);
     this.stars!.set(kit.calm ? 0 : t);
-    this.meteors.set(kit.calm ? -1 : t, width, height);
+    this.meteors.set(kit.calm ? -1 : t);
 
     const { sun, at: places } = this.row;
     // Quem está perto anda mais na tela quando a câmera recua.
@@ -235,15 +240,15 @@ class Sun extends Mesh<PlaneGeometry, ShaderMaterial> {
   }
 }
 
-/** Meteoros: um risco de cada vez, aqui e ali, no alto do céu. Quem conta o tempo de cada um é o shader. */
+/** Meteoros: um risco de cada vez, aqui e ali. Quem conta o tempo de cada um é o shader. */
 class Meteors extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   constructor() {
     const random = rng(4);
     const geometry = new InstancedBufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
-    // Começo na tela, hora em que passa e tamanho.
-    const data = Array.from({ length: 9 }, (_, i) => [0.1 + 0.75 * random(), 0.02 + 0.4 * random(), (i + 0.7 * random()) / 9, 0.6 + 0.6 * random()]);
+    // Começo no pedaço de céu deles, hora em que passa e tamanho.
+    const data = Array.from({ length: 9 }, (_, i) => [random(), random(), (i + 0.7 * random()) / 9, 0.6 + 0.6 * random()]);
     geometry.setAttribute('aPass', new InstancedBufferAttribute(new Float32Array(data.flat()), 4));
     super(
       geometry,
@@ -251,11 +256,12 @@ class Meteors extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
         blending: AdditiveBlending,
         depthTest: false,
         depthWrite: false,
-        uniforms: { uTime: { value: -1 }, uView: { value: new Vector2() } },
+        uniforms: { uTime: { value: -1 }, uView: { value: new Vector2() }, uSky: { value: new Vector4() } },
         vertexShader: /* glsl */ `
           attribute vec4 aPass;
           uniform float uTime;
           uniform vec2 uView;
+          uniform vec4 uSky;
           varying vec3 vAt;
           varying float vForce;
           void main() {
@@ -263,7 +269,7 @@ class Meteors extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
             float life = (fract(uTime / 21.0 - aPass.z) * 21.0) / 0.75;
             vec2 way = normalize(vec2(-0.82, 0.5 + 0.12 * sin(aPass.z * 40.0)));
             float size = uView.y * 0.42 * aPass.w;
-            vec2 head = aPass.xy * uView + way * size * life;
+            vec2 head = (uSky.xy + aPass.xy * uSky.zw) * uView + way * size * life;
             float tail = size * 0.5 * smoothstep(0.0, 0.5, life) + 1.0;
             // Em pontos: quanto para trás da cabeça, quanto para o lado, e o comprimento da cauda.
             vAt = vec3(mix(-4.0, tail, position.x), position.y * 4.0, tail);
@@ -290,9 +296,14 @@ class Meteors extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     this.frustumCulled = false;
   }
 
+  fit(width: number, height: number, { sky }: Row): void {
+    const u = this.material.uniforms;
+    u.uView.value.set(width, height);
+    u.uSky.value.fromArray(sky);
+  }
+
   /** Tempo negativo: nenhum. */
-  set(time: number, width: number, height: number): void {
+  set(time: number): void {
     this.material.uniforms.uTime.value = time;
-    this.material.uniforms.uView.value.set(width, height);
   }
 }

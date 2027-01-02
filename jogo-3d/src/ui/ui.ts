@@ -86,8 +86,8 @@ export class Ui implements Ctx {
   private readonly key = (e: KeyboardEvent): void => {
     if (!this.screen || e.ctrlKey || e.metaKey || e.altKey) return;
     const own = this.root.querySelector<HTMLElement>(':focus');
-    // O botão com foco responde ele mesmo: nas listas, é o do cursor.
-    const click = own && /^(Space|Enter|NumpadEnter)$/.test(e.code);
+    // O botão com foco responde ele mesmo. Nas listas vale o cursor do estado: depois da seta, o foco só chega lá no quadro seguinte.
+    const click = own && !own.classList.contains('aqui') && /^(Space|Enter|NumpadEnter)$/.test(e.code);
     const action = click ? null : keyAction(this.screen, e.code);
     if (!click && !action) return;
     e.preventDefault();

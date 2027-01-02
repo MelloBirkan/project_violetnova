@@ -151,6 +151,11 @@ export class Scenes {
     return true;
   }
 
+  /** A cena à vista é um vídeo na página, que cobre tudo: por trás dele não há o que desenhar. */
+  get flat(): boolean {
+    return !!this.shown && !this.slots.get(this.shown)!.scene.root;
+  }
+
   private close(dark: number): void {
     this.dark = dark;
     this.curtain.style.opacity = String(dark);

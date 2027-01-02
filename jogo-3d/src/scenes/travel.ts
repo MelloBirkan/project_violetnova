@@ -42,8 +42,8 @@ export class Travel implements Scene {
     const map = (file: string, anisotropy = 4) => kit.upload(assets.texture(`${file}.webp`, { color: true, anisotropy }));
     const [skin, night, ring] = await Promise.all([
       map(kit.tier === 2 ? to : `${to}-leve`),
-      // As luzes das cidades são dados, não cor.
-      to === 'terra' ? kit.upload(assets.texture('terra-noite.webp', { anisotropy: 2 })) : undefined,
+      // As luzes das cidades são dados, não cor: um canal só.
+      to === 'terra' ? kit.upload(assets.texture('terra-noite.webp', { gray: true, anisotropy: 2 })) : undefined,
       // O perfil dos anéis só tem uma direção: o filtro de lado atrapalharia a média.
       body.ring && map(`${to}-aneis`, 1),
       this.cabin.load(),

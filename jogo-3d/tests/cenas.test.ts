@@ -42,8 +42,8 @@ describe('a tela central da cabine', () => {
       expect(right).toBeLessThanOrEqual(width);
       expect(bottom).toBeLessThanOrEqual(height);
       expect(right - left).toBeGreaterThan(230);
-      // Nome, fala da chegada, gravidade e parada: de cinco a oito linhas.
-      expect(bottom - top).toBeGreaterThanOrEqual(Math.min(169, 0.39 * height));
+      // A fala da chegada mais comprida dá quatro linhas na menor letra da interface, 15 px com entrelinha de 1,34.
+      expect(bottom - top).toBeGreaterThan(4 * 15 * 1.34);
     });
 });
 

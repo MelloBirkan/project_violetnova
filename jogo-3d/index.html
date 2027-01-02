@@ -25,30 +25,31 @@
       #espera p { margin: 0; }
       #espera button { display: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
       .falhou #espera button { display: block; }
+      .falhou body > :not(#espera) { display: none; }
     </style>
+    <script>
+      // Fica fora do jogo, e antes dele, para avisar até quando o próprio jogo ou o estilo dele não baixa.
+      addEventListener('error', function (e) {
+        if (e.target.tagName !== 'SCRIPT' && e.target.rel !== 'stylesheet') return;
+        document.documentElement.classList.add('falhou');
+        if (document.readyState === 'loading') addEventListener('DOMContentLoaded', show);
+        else show();
+      }, true);
+      function show() {
+        document.querySelector('#espera p').textContent = 'O jogo não carregou.';
+        document.querySelector('#espera button').focus();
+      }
+    </script>
   </head>
   <body>
     <canvas id="tela"></canvas>
     <button id="voar" type="button" aria-label="Voar" aria-describedby="instrucao"></button>
     <main id="ui"></main>
-    <div id="espera"><p role="status">Preparando a nave</p><button type="button">Tentar de novo</button></div>
+    <div id="espera"><p role="status">Preparando a nave</p><button type="button" onclick="location.reload()">Tentar de novo</button></div>
     <noscript>
       <style>#espera { display: none; }</style>
       <p>O jogo precisa do JavaScript ligado.</p>
     </noscript>
-    <script>
-      // Fica fora do jogo para avisar até quando o próprio jogo não baixa.
-      (function () {
-        var again = document.querySelector('#espera button');
-        addEventListener('error', function (e) {
-          if (e.target.tagName !== 'SCRIPT') return;
-          document.querySelector('#espera p').textContent = 'O jogo não carregou.';
-          document.documentElement.classList.add('falhou');
-          again.focus();
-        }, true);
-        again.addEventListener('click', function () { location.reload(); });
-      })();
-    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

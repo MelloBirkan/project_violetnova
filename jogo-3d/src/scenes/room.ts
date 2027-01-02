@@ -63,6 +63,12 @@ export function textBoxes(): Box[] {
   if (!ui) return [];
   // O botão de seguir em frente cobre a tela toda e não esconde nada.
   const boxes: Box[] = Array.from(ui.querySelectorAll('button, [role=img]'), (b) => b.getBoundingClientRect()).filter((b) => b.width < innerWidth);
+  // Os traços dos lados do escolhido são do CSS: não aparecem como texto.
+  for (const e of ui.querySelectorAll('.aqui .alvo')) {
+    const { left, top, right, bottom } = e.getBoundingClientRect();
+    const reach = -parseFloat(getComputedStyle(e, '::after').right);
+    boxes.push({ left: left - reach, top, right: right + reach, bottom });
+  }
   const range = document.createRange();
   const walk = document.createTreeWalker(ui, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {

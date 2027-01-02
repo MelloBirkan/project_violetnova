@@ -58,30 +58,24 @@ const artOf = (width: number, height: number) => (width > height ? WIDE : TALL);
 /** Sobra em volta, para o tremor não mostrar a beirada da arte. */
 const MARGIN = 1.012;
 
-/** Altura que o texto da chegada pede, em pontos da tela. */
-const room = (height: number) => Math.min(170, 0.4 * height);
-
 /** Onde a arte fica na tela. Ela cobre tudo sem deformar, e o que sobra sai da tela. */
 interface Fit {
   readonly scale: number;
   readonly left: number;
   readonly top: number;
-  /** Quanto a tela central cresce para o texto caber: ela é lisa, e esticada na altura não se nota. O céu de cima paga. */
-  readonly more: number;
 }
 
 function cover(art: Art, width: number, height: number): Fit {
   const scale = Math.max(width / art.width, height / art.height) * MARGIN;
-  const more = Math.max(room(height) - (art.visor[3] - art.visor[1]) * scale, 0);
-  return { scale, more, left: (width - art.width * scale) / 2, top: (height - art.height * scale) * art.keep - more };
+  return { scale, left: (width - art.width * scale) / 2, top: (height - art.height * scale) * art.keep };
 }
 
 /** A tela central do painel, em pontos da tela. */
 export function visorAt(width: number, height: number): Box {
   const art = artOf(width, height);
-  const { scale, left, top, more } = cover(art, width, height);
+  const { scale, left, top } = cover(art, width, height);
   const [l, t, r, b] = art.visor;
-  return { left: left + l * scale, top: top + t * scale, right: left + r * scale, bottom: top + b * scale + more };
+  return { left: left + l * scale, top: top + t * scale, right: left + r * scale, bottom: top + b * scale };
 }
 
 /** A cabine da NOVA-22 vista pelos olhos da Violet, com as patas dela no painel e o espaço do lado de fora das janelas. */
@@ -106,7 +100,6 @@ export class Cabin extends Mesh<BufferGeometry, ShaderMaterial> {
           uFrom: { value: new Vector2() },
           uTo: { value: new Vector2() },
           uSize: { value: new Vector2() },
-          uMore: { value: 0 },
           uRects: { value: Array.from({ length: 6 }, () => new Vector4()) },
           uRadar: { value: new Vector4() },
           uPaws: { value: new Vector4() },
@@ -167,12 +160,11 @@ export class Cabin extends Mesh<BufferGeometry, ShaderMaterial> {
     if (!art) return;
     this.art = art;
     const u = this.material.uniforms;
-    const { scale, left, top, more } = cover(art, width, height);
+    const { scale, left, top } = cover(art, width, height);
     const [w, h] = [art.width * scale, art.height * scale];
     u.uArt.value = this.maps.get(art);
     u.uFrom.value.set(-left / w, -top / h);
     u.uTo.value.set((width - left) / w, (height - top) / h);
-    u.uMore.value = more / h;
     u.uSize.value.set(art.width / art.height, 1);
     const set = (to: Vector4, [a, b, c, d]: Rect) => to.set(a / art.width, b / art.height, c / art.width, d / art.height);
     [art.visor, ...art.bars, ...art.screens].forEach((r, i) => set(u.uRects.value[i], r));
@@ -191,7 +183,7 @@ uniform vec4 uRects[6];
 uniform vec4 uRadar, uPaws;
 uniform vec3 uGlow;
 uniform vec2 uSize, uShake;
-uniform float uTime, uFill, uMore;
+uniform float uTime, uFill;
 varying vec2 vUv;
 ${UNFILM}
 // 1 dentro do retângulo, caindo devagar para fora: a luz de uma tela também pinta o painel em volta.
@@ -213,8 +205,6 @@ float press(vec2 p, vec2 paw, float beat) {
 }
 void main() {
   vec2 p = vUv + uShake * vec2(1.0 / uSize.x, 1.0);
-  // As linhas da tela central, esticadas até o texto caber.
-  p.y -= uMore * clamp((p.y - uRects[0].y) / (uRects[0].w - uRects[0].y + uMore), 0.0, 1.0);
   p.y += press(p, uPaws.xy, sin(uTime * 0.9) + 0.5 * sin(uTime * 2.3)) + press(p, uPaws.zw, sin(uTime * 0.77 + 2.0) + 0.5 * sin(uTime * 2.1 + 1.0));
   vec4 art = texture2D(uArt, p);
   vec3 color = unfilm(linear(art.rgb));
