@@ -10,7 +10,7 @@ const MODULES: Partial<Record<WorldId, () => Promise<{ make: MakeWorld }>>> = {
   mercurio: () => import('./mercurio'),
   terra: () => import('./terra'),
   venus: () => import('./venus'),
-  marte: () => import('./_teste').then((m) => ({ make: m.stub('marte') })),
+  marte: () => import('./marte'),
   jupiter: () => import('./_teste').then((m) => ({ make: m.stub('jupiter') })),
   saturno: () => import('./_teste').then((m) => ({ make: m.stub('saturno') })),
   urano: () => import('./_teste').then((m) => ({ make: m.stub('urano') })),
