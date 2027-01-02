@@ -1,0 +1,464 @@
+"""Esculpe os portais de rocha vulcânica de Saturno, crava neles os cristais de âmbar e assa a luz, em public/mundos/saturno.
+
+    python scripts/saturno-portais.py <pasta de trabalho>
+
+Leva uns 15 minutos. As ferramentas, e o que é preciso instalar, estão em formacoes.py.
+"""
+from formacoes import *
+
+# Claridade do mar de nuvens em volta e da rocha.
+GROUND, ROCK = 0.26, 0.048
+# A luz do céu dourado, em relação ao sol.
+SKY = 0.14
+
+ROCKS = ['boulder_01', 'namaqualand_boulder_03', 'namaqualand_boulder_04', 'moon_rock_03', 'moon_rock_06']
+# A sorte de cada uma delas aparecer na parede.
+ODDS = [0.28, 0.24, 0.24, 0.12, 0.12]
+MAPS = {'dark_rock': ('disp', 'diff', 'nor'), 'rock_face_03': ('disp', 'diff'), 'seaside_rock': ('disp', 'diff', 'nor')}
+
+# tubes: espinha do maciço, em pontos (x, y, z, raio, achatamento em z).
+# win: metade da largura à esquerda e à direita, metade da altura e quanto o vão é quadrado.
+# sill: metade da largura do alto da soleira e quanto ela abre para baixo.
+# joints: planos de fratura (nx, ny, nz, distância, degrau entre os blocos, abertura).
+# column: largura das colunas de basalto em que a rocha está partida; zero, rocha maciça.
+# gems: os cristais que dão a cara da forma: x, y, raio, quanto sai da rocha em raios, giro em graus e fogo.
+ARCHES = [
+    # Monte de dois picos, o do alvo.
+    dict(seed=4, top=11.7, win=(6.1, 5.7, 2.66, 2.45), sill=(8.5, 0), size=(2.0, 5.0), column=0,
+         tubes=[[(-16.8, -14, 1.2, 5.3, 1.15), (-13.4, -7, 0.7, 5.0, 1.2), (-10.4, -0.5, 0.3, 4.5, 1.25), (-7.9, 5.2, 0, 4.3, 1.4), (-4.9, 9.8, 0, 3.7, 1.5), (-3.9, 12.7, 0, 2.2, 1.35)],
+                [(-3.4, 8.4, 0, 4.2, 1.5), (2.4, 8.8, 0, 4.4, 1.5)],
+                [(17.0, -14, 1.2, 5.2, 1.15), (13.6, -7, 0.7, 5.0, 1.2), (10.7, -0.8, 0.3, 4.6, 1.2), (8.2, 5.6, 0, 4.4, 1.35), (5.2, 11.2, 0, 4.0, 1.45), (4.3, 15.4, 0, 2.5, 1.3)]],
+         joints=[(0.8, 0.45, 0.3, -3.6, 0.5, 0.06), (-0.5, 0.85, 0.1, 4.9, -0.45, 0.05), (0.95, -0.2, 0.2, 5.6, 0.45, 0.06), (0.3, 0.95, -0.1, -4.5, 0.5, 0.05)],
+         gems=[(3.5, 9.7, 1.28, 0.75, 12, 1), (6.9, 5.2, 0.98, 0.7, 35, 1), (-6.5, 7.4, 0.8, 0.8, 50, 0.95), (-8.9, 1.9, 0.72, 1.0, 20, 0.9), (8.4, -5.0, 1.34, 0.7, 28, 1), (-9.2, -1.7, 0.95, 0.9, 5, 1),
+               (-8.0, -7.4, 0.8, 0.8, 40, 0.9), (10.7, 2.3, 0.72, 1.25, 10, 0.8), (1.7, 3.72, 0.66, 0.45, 22, 1), (-1.3, 13.2, 0.5, 0.9, 0, 0.9), (2.4, -7.6, 0.55, 0.6, 15, 0.8), (-3.6, -5.2, 0.62, 0.6, 33, 0.6)]),
+    # Agulha de um lado, arco baixo do outro.
+    dict(seed=11, top=11.5, win=(5.7, 6.7, 2.63, 2.5), sill=(8.5, 0), size=(1.9, 5.0), column=0,
+         tubes=[[(-14.6, -14, 1.4, 6.9, 1.1), (-13.0, -2, 0.8, 6.0, 1.1), (-11.4, 7, 0.3, 5.0, 1.15), (-9.4, 13.4, 0.1, 3.3, 1.2), (-7.9, 17.2, 0, 1.5, 1.15)],
+                [(-10, 6, 0.2, 5, 1.3), (-3, 7.9, 0, 4.3, 1.5), (3.2, 7.7, 0, 4.2, 1.5), (8.7, 3.3, 0.1, 3.4, 1.2), (10.8, -4, 0.4, 3.6, 1.1), (13.6, -14, 0.9, 5.4, 1.1)]],
+         joints=[(0.9, 0.1, 0.4, -7.2, 0.7, 0.07), (0.35, 0.9, 0.1, 3.2, -0.4, 0.05), (-0.6, 0.75, 0.2, 7.4, 0.5, 0.05), (0.85, -0.5, 0.1, 8.8, -0.5, 0.06), (0.1, 0.97, 0.2, -6.2, 0.5, 0.05)],
+         gems=[(-9.7, 7.6, 1.36, 0.8, 8, 1), (-11.3, 4.4, 0.85, 1.2, 40, 0.95), (-7.3, 5.2, 0.78, 0.8, 25, 1), (-8.9, 12.6, 0.7, 1.1, 15, 0.9), (-12.4, -2.4, 1.05, 0.8, 30, 1), (-8.6, -6.3, 0.8, 0.9, 55, 0.85),
+               (4.1, 8.3, 0.86, 0.75, 18, 1), (8.9, 3.0, 0.68, 1.0, 45, 0.9), (10.6, -4.8, 0.9, 0.8, 5, 1), (-1.9, 3.7, 0.62, 0.45, 38, 1), (1.2, -4.6, 0.6, 0.55, 12, 0.8), (1.6, 11.0, 0.5, 0.8, 50, 0.8)]),
+    # Colunas de basalto de seis lados, como tubos de um órgão, e um teto pesado.
+    dict(seed=27, top=11.8, win=(6.5, 6.0, 2.66, 2.7), sill=(8.5, 0), size=(2.4, 4.6), column=1.35,
+         tubes=[[(-14.0, -14, 0.9, 6.0, 1.15), (-12.2, -4, 0.5, 5.0, 1.15), (-10.9, 4, 0.2, 4.5, 1.25), (-9.4, 10.5, 0.1, 4.0, 1.3)],
+                [(-8.5, 8.2, 0, 4.4, 1.5), (0, 8.5, 0, 4.4, 1.5), (8.6, 6.8, 0, 4.4, 1.5)],
+                [(14.6, -14, 0.9, 5.9, 1.15), (12.2, -5, 0.5, 4.7, 1.15), (10.6, 2.5, 0.2, 4.5, 1.25)]],
+         joints=[],
+         gems=[(7.4, 6.1, 1.3, 0.75, 30, 1), (9.9, 4.2, 0.8, 1.1, 5, 0.9), (4.6, 5.0, 0.7, 0.7, 44, 1), (-9.0, 9.4, 0.95, 0.9, 16, 1), (-11.2, 1.0, 1.1, 0.85, 36, 1), (-8.4, -2.9, 0.75, 0.9, 10, 0.95),
+               (-11.5, -7.5, 0.9, 0.8, 50, 0.9), (10.6, -3.4, 0.85, 1.0, 24, 1), (8.6, -7.2, 0.7, 0.8, 12, 0.85), (-1.6, 3.74, 0.66, 0.45, 8, 1), (-3.0, 10.4, 0.55, 0.7, 30, 0.8), (-2.2, -5.0, 0.6, 0.5, 20, 0.7)]),
+    # Arco mais leve, para vãos do meio para cima, com um feixe de cristais na ombreira.
+    dict(seed=35, top=7.3, win=(6.8, 6.5, 2.66, 2.4), sill=(5.2, 0.45), size=(1.8, 4.0), column=0,
+         tubes=[[(-15.2, -14, 0.8, 5.2, 1.15), (-12.6, -5, 0.3, 3.9, 1.1), (-10.2, 1.4, 0.1, 3.2, 1.15), (-8.6, 5.6, 0, 2.5, 1.2), (-8.3, 9.0, 0, 1.3, 1.15)],
+                [(-10, 1.6, 0.1, 3.0, 1.15), (-5.2, 5.0, 0, 2.7, 1.2), (0.5, 5.5, 0, 2.6, 1.2), (5.8, 4.5, 0, 2.8, 1.2), (10.0, 0.6, 0.1, 3.2, 1.1), (12.4, -6, 0.4, 4.2, 1.1), (14.8, -14, 0.9, 5.6, 1.1)]],
+         joints=[(0.85, 0.4, 0.3, -5.2, 0.45, 0.06), (-0.6, 0.75, 0.1, 5.2, -0.45, 0.05), (0.9, -0.35, 0.2, 7.6, 0.45, 0.06), (0.2, 0.97, -0.1, -7.5, 0.5, 0.05)],
+         gems=[(8.0, 3.2, 1.05, 0.85, 20, 1), (9.9, 1.5, 0.75, 1.2, 46, 0.95), (6.0, 5.6, 0.7, 1.1, 8, 0.9), (-7.6, 4.4, 0.85, 0.85, 33, 1), (-10.6, 0.4, 0.9, 0.9, 12, 1), (-12.1, -5.0, 1.15, 0.8, 26, 1),
+               (11.3, -4.6, 0.95, 0.9, 50, 1), (-8.7, -8.4, 0.8, 0.8, 5, 0.85), (0.9, 3.66, 0.6, 0.45, 40, 1), (-2.2, 6.3, 0.5, 0.8, 18, 0.85), (1.2, -5.2, 0.62, 0.6, 30, 0.8), (-3.0, -9.0, 0.7, 0.6, 15, 0.7)]),
+]
+# Cristais pequenos que nascem em volta dos grandes, por portal.
+SMALL = 34
+
+
+@jit
+def column(x, z, size, seed):
+    """Em que coluna o ponto está: metros até a fenda mais perto e o meio dela. A grade é de hexágonos, um pouco torta."""
+    x, z = x / size, z / size
+    j = int(np.floor(z / 0.8660254 + 0.5))
+    i = int(np.floor(x - 0.5 * (j % 2) + 0.5))
+    best, bi, bj, bx, bz = 1e9, 0, 0, 0.0, 0.0
+    for b in range(j - 1, j + 2):
+        for a in range(i - 2, i + 3):
+            u, w = a + 0.5 * (b % 2) + 0.24 * (cell(a, b, 0, seed) - 0.5), b * 0.8660254 + 0.24 * (cell(a, b, 1, seed) - 0.5)
+            d = (u - x) ** 2 + (w - z) ** 2
+            if d < best:
+                best, bi, bj, bx, bz = d, a, b, u, w
+    edge = 1e9
+    for b in range(bj - 1, bj + 2):
+        for a in range(bi - 2, bi + 3):
+            if a == bi and b == bj:
+                continue
+            u, w = a + 0.5 * (b % 2) + 0.24 * (cell(a, b, 0, seed) - 0.5), b * 0.8660254 + 0.24 * (cell(a, b, 1, seed) - 0.5)
+            du, dw = u - bx, w - bz
+            edge = min(edge, (((u + bx) / 2 - x) * du + ((w + bz) / 2 - z) * dw) / np.sqrt(du * du + dw * dw + 1e-9))
+    return edge * size, bi, bj, bx * size, bz * size
+
+
+@jit
+def leaned(x, y, z, seed):
+    """As colunas tombam um pouco e serpenteiam ao subir."""
+    return x - 0.10 * y + 0.25 * noise(x / 7, y / 7, z / 7, seed), z + 0.05 * y + 0.2 * noise(x / 7, y / 7, z / 7, seed + 1)
+
+
+@jit
+def body(x0, y0, z0, cones, sill, top, seed):
+    """Distância até o maciço ainda liso: a espinha, com bojos e reentrâncias, e no caminho da nave a profundidade que bate."""
+    side = ramp(2.4, 5.5, abs(x0))
+    far = max(side, ramp(5.5, 9, abs(y0)) * 0.6)
+    x = x0 + far * (1.35 * noise(x0 / 6.5, y0 / 6.5, z0 / 6.5, seed) + 0.5 * noise(x0 / 2.6, y0 / 2.6, z0 / 2.6, seed + 1))
+    y = y0 + far * (1.2 * noise(x0 / 6.5, y0 / 6.5, z0 / 6.5, seed + 2) + 0.5 * noise(x0 / 2.6, y0 / 2.6, z0 / 2.6, seed + 3))
+    z = z0 + (0.16 + far) * (1.5 * noise(x0 / 5, y0 / 5, z0 / 5, seed + 4) + 0.6 * noise(x0 / 2.2, y0 / 2.2, z0 / 2.2, seed + 5))
+    f = outline = 1e3
+    for q in range(len(cones)):
+        f = smin(f, cone(x, y, z, cones[q]), 1.2)
+        outline = min(outline, cone(x, y, cones[q][2], cones[q]))
+    # Uma reentrância funda para numa parede, em vez de virar buraco.
+    f = min(f, max(outline + 1.1, z0 - 0.2))
+    # No caminho da nave a rocha tem a profundidade que bate.
+    f = smin(f, box(x0, y0 - (2.7 + top) / 2, z, min(3.6, 1.5 + top * 0.5), (top - 2.7) / 2, 2.0, 1.0), 1.0)
+    return smin(f, box(x0, y0 + 8.7, z - 0.22 * max(0.0, -4.5 - y0), sill[0] + sill[1] * max(0.0, -2.8 - y0), 5.9, 2.0, 1.0), 1.0)
+
+
+@pjit
+def field(xs, ys, zs, cones, G, inst, win, joints, sill, top, size, seed):
+    """O maciço com as rochas escaneadas encaixadas, as fraturas ou as colunas, e o vão."""
+    o = np.empty((len(xs), len(ys), len(zs)), np.float32)
+    for i in nb.prange(len(xs)):
+        x0 = xs[i]
+        side = ramp(2.4, 5.5, abs(x0))
+        for j in range(len(ys)):
+            y0 = ys[j]
+            for k in range(len(zs)):
+                z0 = zs[k]
+                # Longe da espinha não há o que esculpir.
+                f = 1e3
+                for q in range(len(cones)):
+                    f = min(f, cone(x0, y0, z0, cones[q]))
+                if f > 6 and abs(x0) > 9.5:
+                    o[i, j, k] = f - 4
+                    continue
+                # Cada bloco entre duas fraturas fica mais para dentro ou mais para fora.
+                crack, z = 1e3, z0
+                for q in range(len(joints)):
+                    J = joints[q]
+                    d = J[0] * x0 + J[1] * y0 + J[2] * z0 - J[3] + 0.5 * noise(x0 / 2.1, y0 / 2.1, z0 / 2.1, seed + 20 + q) + 0.12 * noise(x0 / 0.5, y0 / 0.5, z0 / 0.5, seed + 40 + q)
+                    if d > 0:
+                        z -= J[4] * (0.35 + 0.65 * side)
+                    crack = min(crack, abs(d) - J[5] * (-0.8 + 2.8 * noise(x0 / 2.6, y0 / 2.6, z0 / 2.6, seed + 60 + q)))
+                f = body(x0, y0, z, cones, sill, top, seed)
+                if size and f < 2.5 and f > -3:
+                    # Cada coluna está inteira onde o meio dela está dentro do maciço, e acaba mais cedo ou mais tarde que as vizinhas.
+                    u, w = leaned(x0, y0, z0, seed + 70)
+                    edge, a, b, cu, cw = column(u, w, size, seed + 80)
+                    jump = (cell(a, b, 2, seed + 80) - 0.5) * 3.4 * side
+                    mine = body(x0 + cu - u, y0 + jump, z0 + cw - w + 0.5 * (cell(a, b, 3, seed + 80) - 0.5), cones, sill, top, seed)
+                    f += (mine - f) * side
+                for q in range(len(inst) if -1.5 < f < 2.8 else 0):
+                    I = inst[q]
+                    R = I[4]
+                    a, b, c = (x0 - I[1]) / R, (y0 - I[2]) / R, (z - I[3]) / R
+                    if a * a + b * b + c * c > 3.7:
+                        continue
+                    u, v, w = I[5] * a + I[6] * b + I[7] * c, I[8] * a + I[9] * b + I[10] * c, I[11] * a + I[12] * b + I[13] * c
+                    if max(abs(u), max(abs(v), abs(w))) < 1.1:
+                        f = smin(f, smax(sample(G[int(I[0])], u, v, w) * R, f - (0.3 + 0.28 * side) * R, 1.0), 0.35)
+                f = smax(f, max(z - min(8.4, 2.25 + 4 * side + 0.35 * max(0.0, abs(y0) - 4.5)), z0 - 8.9, y0 - 19, abs(x0) - 22), 0.5)
+                if crack < 0.4:
+                    f = smax(f, -max(crack, -(f + 0.9)), 0.08)
+                # Nos lados a beirada do vão é irregular; no caminho da nave é a que bate.
+                wx = x0 + side * (0.9 * noise(x0 / 3.5, y0 / 3.5, z0 / 3.5, seed + 7) + 0.3 * noise(x0 / 1.2, y0 / 1.2, z0 / 1.2, seed + 8))
+                wy = y0 + side * (0.7 * noise(x0 / 3.5, y0 / 3.5, z0 / 3.5, seed + 9) + 0.3 * noise(x0 / 1.2, y0 / 1.2, z0 / 1.2, seed + 10))
+                o[i, j, k] = smax(f, -window(wx, wy - 0.06, win), 0.6)
+    return o
+
+
+@pjit
+def grooves(P, size, seed):
+    """Nas colunas: metros até a fenda entre elas, até a junta que corta cada uma de través, e a sorte do tambor."""
+    o = np.empty((len(P), 3), np.float32)
+    for i in nb.prange(len(P)):
+        x, y, z = P[i]
+        u, w = leaned(x, y, z, seed + 70)
+        edge, a, b, _, _ = column(u, w, size, seed + 80)
+        t = y / (1.1 + 1.3 * cell(a, b, 4, seed + 80)) + 9 * cell(a, b, 5, seed + 80)
+        o[i, 0], o[i, 1], o[i, 2] = edge, abs(t - np.floor(t) - 0.5) * 2, cell(a, b, int(np.floor(t)), seed + 90) - 0.5
+    return o
+
+
+def sculpt(k):
+    """Malha densa de um portal, com uns 5 cm entre vértices."""
+    v, s = ARCHES[k], k * 100
+    r, G = np.random.default_rng(v['seed']), grids(ROCKS)
+    cones = np.array([[*a[:4], *b[:4], (a[4] + b[4]) / 2] for t in v['tubes'] for a, b in zip(t, t[1:])], float)
+    rest = np.array(v['win'], float), np.array(v['joints'], float).reshape(-1, 6), np.array(v['sill'], float), float(v['top']), float(v['column']), v['seed']
+    axes = lambda side, h: (np.arange(-side, side, h), np.arange(-13, 20, h), np.arange(-3.6, 9.6, h))
+    coarse, fine = axes(20, 0.3), axes(23, 0.11)
+    inst = cover(v['size'], ODDS, r, field(*coarse, cones, G, np.zeros((0, 14)), *rest), *coarse, G)
+    # Entre as colunas só cabe uma ou outra rocha solta.
+    inst = inst[:: 6 if v['column'] else 1]
+    p, q = skin(field(*fine, cones, G, inst, *rest), fine)
+    a = links(len(p), q)
+    M = mass(normals(p, q), a, 10)
+    away = np.maximum(smooth(2.6, 5, np.abs(p[:, 0])), smooth(4.2, 6, np.abs(p[:, 1])))
+    rough = 0.35 + 0.8 * smooth(-0.35, 0.45, fbm(p, 4.5, s + 1, 3))
+    d = (0.10 + 0.22 * away) * rough * wrap(p, M, height('rock_face_03'), 12, 0.4, 0.13) + 0.1 * (0.4 + 0.6 * away) * rough * wrap(p, M, height('dark_rock'), 6.3, 1.1, 0.57)
+    if v['column']:
+        edge, joint, luck = grooves(p.astype(float), v['column'], v['seed']).T
+        d = 0.5 * d + 0.07 * luck - (0.16 * (1 - smooth(0.0, 0.17, edge)) + 0.05 * (1 - smooth(0.0, 0.07, joint))) * (0.4 + 0.6 * away)
+    p = (p + M * d[:, None]).astype(np.float32)
+    M = mass(normals(p, q), a, 3)
+    rough = 0.3 + 0.8 * smooth(-0.3, 0.4, fbm(p, 1.7, s + 5, 3))
+    d = 0.045 * rough * wrap(p, M, height('dark_rock'), 2.8, 2.3, 0.31) + 0.014 * wrap(p, M, height('seaside_rock', 0.1), 2.1, -0.7, 0.77)
+    return dict(p=(p + M * d[:, None]).astype(np.float32), q=q)
+
+
+def arch(k):
+    r = cached(f'rocha-{k}', lambda: sculpt(k))
+    return r['p'], r['q']
+
+
+# ---------------------------------------------------------------- cristais
+
+# De onde a câmera vê os cristais quando o portal enche a tela: é dali que se olha para dentro deles.
+EYE = np.array([0, 1.0, 21.0])
+
+
+@jit
+def inside(C, x, y, z):
+    """Dentro do cristal `C`, perto da rocha: fogo do ponto e leite da pedra. x, y e z nas medidas dele, com a base em z = 0."""
+    R = C[0]
+    # Metros acima da rocha em que ele nasce, que não é paralela ao tampo.
+    up = (C[1] * x + C[2] * y + C[3] * (z - C[4])) / R
+    fire = 2.3 * np.exp(-3.0 * max(up, -0.3)) + 0.06
+    for k in range(3):
+        a, b, c = x - C[20 + 3 * k], y - C[21 + 3 * k], z - C[22 + 3 * k]
+        fire += 7.5 * np.exp(-(a * a + b * b + c * c) / (0.24 * R) ** 2)
+    milk = 0.55 + 1.1 * max(0.0, 0.45 + noise(x / (0.55 * R), y / (0.55 * R), z / (0.9 * R), 7 + int(C[5] * 1000)) + 0.5 * noise(x / (0.2 * R), y / (0.2 * R), z / (0.3 * R), 9 + int(C[5] * 1000)))
+    return fire, milk, up
+
+
+@pjit
+def through(P, D, N, gem, C, basis):
+    """Segue o olhar para dentro de cada cristal, com os reflexos nas faces de trás, e soma a luz que encontra."""
+    out = np.empty(len(P), np.float32)
+    for i in nb.prange(len(P)):
+        c, B = C[gem[i]], basis[gem[i]]
+        R, L = c[0], c[6]
+        o, d, n = np.zeros(3), np.zeros(3), np.zeros(3)
+        for m in range(3):
+            for e in range(3):
+                o[m] += B[m, e] * (P[i, e] - B[3, e])
+                d[m] += B[m, e] * D[i, e]
+                n[m] += B[m, e] * N[i, e]
+        # Face que o olhar só pega de raspão, ou de costas: conta como se ele entrasse nela de leve.
+        cos = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2])
+        if cos < 0.12:
+            d += n * (-(0.12 - cos))
+            d /= np.sqrt((d * d).sum())
+            cos = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2])
+        eta = 1 / 1.54
+        d = d * eta + n * (eta * cos - np.sqrt(max(0.0, 1 - eta * eta * (1 - cos * cos))))
+        d /= np.sqrt((d * d).sum())
+        o -= n * 1e-4 * R
+        light, left = 0.0, 1.0
+        for turn in range(5):
+            # Por qual das oito faces ele sai: seis lados, a base e o tampo.
+            far, hx, hy, hz = 1e9, 0.0, 0.0, 0.0
+            for f in range(8):
+                if f < 6:
+                    fx, fy, fz, w = np.cos(c[7] + f * np.pi / 3), np.sin(c[7] + f * np.pi / 3), 0.0, c[8 + f]
+                else:
+                    fx, fy, fz, w = 0.0, 0.0, (-1.0 if f == 6 else 1.0), (0.0 if f == 6 else L)
+                s = d[0] * fx + d[1] * fy + d[2] * fz
+                if s > 1e-6:
+                    t = (w - (o[0] * fx + o[1] * fy + o[2] * fz)) / s
+                    if t < far:
+                        far, hx, hy, hz = max(t, 0.0), fx, fy, fz
+            # Duas fraturas lá dentro: lâminas que refletem um pouco e escurecem o que está atrás.
+            for f in range(2):
+                fx, fy, fz, w = c[30 + 4 * f], c[31 + 4 * f], c[32 + 4 * f], c[33 + 4 * f]
+                s = d[0] * fx + d[1] * fy + d[2] * fz
+                t = (w - (o[0] * fx + o[1] * fy + (o[2] - 0.5 * L) * fz)) / (s if abs(s) > 1e-4 else 1e-4)
+                if 0 < t < far and turn < 2:
+                    x, y, z = o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t
+                    fire, _, _ = inside(c, x, y, z)
+                    leaf = ramp(-0.15, 0.35, noise(x / (0.5 * R), y / (0.5 * R), z / (0.5 * R), 11 + f + int(c[5] * 1000)))
+                    light += left * leaf * 0.16 * (0.4 + fire)
+                    left *= 1 - 0.38 * leaf
+            steps = 14
+            step = far / steps
+            for m in range(steps):
+                x, y, z = o[0] + d[0] * step * (m + 0.5), o[1] + d[1] * step * (m + 0.5), o[2] + d[2] * step * (m + 0.5)
+                fire, milk, up = inside(c, x, y, z)
+                light += left * fire * milk * 0.5 * step / R
+                left *= np.exp(-(0.85 + 0.4 * milk) * step / R)
+            o = o + d * far
+            up = inside(c, o[0], o[1], o[2])[2]
+            s = d[0] * hx + d[1] * hy + d[2] * hz
+            w = [B[0, e] * d[0] + B[1, e] * d[1] + B[2, e] * d[2] for e in range(3)]
+            if up < 0.02 or left < 0.03:
+                # Acabou na rocha em que está cravado, acesa pelo fogo dele.
+                light += left * 0.12
+                break
+            total = 1 - s * s > eta * eta
+            back = 1.0 if total else 0.05 + 0.95 * (1 - s) ** 5
+            # O que sai por uma face de trás mostra o céu, mais claro no alto e muito mais do lado do sol.
+            sky = 0.07 + 0.20 * max(0.0, w[1]) + 1.3 * max(0.0, w[0] * SUN[0] + w[1] * SUN[1] + w[2] * SUN[2]) ** 6
+            light += left * (1 - back) * sky
+            left *= back * 0.96
+            d[0], d[1], d[2] = d[0] - 2 * s * hx, d[1] - 2 * s * hy, d[2] - 2 * s * hz
+        out[i] = 1 - np.exp(-0.95 * c[19] * light)
+    return out
+
+
+def gems(k, p, q):
+    """Os cristais de um portal: colunas de seis lados e tampo chato, com a quina chanfrada e um degrau na borda."""
+    v, r = ARCHES[k], np.random.default_rng(900 + k)
+    rock, tree, N, win = scene(p, q), cKDTree(p), normals(p, q), np.array(v['win'], float)
+    P, NN, Q, UV, CH, COL, FAR, FINE, OF = [], [], [], [], [], [], [], [], []
+    C, basis, taken = [], [], []
+
+    def plant(x, y, R, high, spin, fire, lean):
+        h = hit(rock, np.array([[x, y, 30.0]]), np.array([[0, 0, -1.0]]))
+        if h['primID'][0] < 0:
+            return
+        at = np.array([x, y, 30 - h['tfar'][0]])
+        M = unit(N[tree.query_ball_point(at, max(0.35, 0.8 * R))].mean(0).astype(float)[None])[0]
+        # O tampo olha para fora da rocha e um pouco para quem vem.
+        A = unit((0.85 * M + [0, 0.16, 0.62] + lean * r.normal(size=3))[None])[0]
+        U = unit(np.cross([0.0, 1, 0] if abs(A[1]) < 0.9 else [1.0, 0, 0], A)[None])[0]
+        V, deep, H = np.cross(A, U), R * (0.55 + 0.8 * np.sqrt(max(0, 1 - (A @ M) ** 2))), R * high
+        base, L, a = at - A * deep, deep + H, R * 0.866
+        # Lados um pouco desiguais, como num cristal de verdade, mas sempre a 120 graus.
+        apo, turn_ = a * (1 + 0.1 * r.uniform(-1, 1, 6)), np.radians(spin)
+        dirs = np.array([[np.cos(turn_ + i * np.pi / 3), np.sin(turn_ + i * np.pi / 3)] for i in range(6)])
+
+        def ring(inset):
+            """Os seis cantos: o `i` fica entre o lado `i` e o seguinte."""
+            w = apo - inset
+            n = np.roll(w, -1)
+            return dirs * ((w - 0.5 * n) * 4 / 3)[:, None] + np.roll(dirs, -1, 0) * ((n - 0.5 * w) * 4 / 3)[:, None]
+
+        world = lambda c, z: base + c[0] * U + c[1] * V + z * A
+        edge, out, inner, sunk = ring(0), ring(0.085 * R), ring(0.25 * R), ring(0.30 * R)
+        corners = np.array([world(c, z) for c in edge for z in (deep, L)])
+        g = np.array([window(c[0], c[1], win) for c in corners])
+        lane = np.abs(corners[:, 0]) < 2.9
+        if (g[np.abs(corners[:, 2]) < 6] < 0.10).any() or (lane & (np.abs(corners[:, 1]) < 4.2) & (corners[:, 2] > 2.68)).any() or corners[:, 2].max() > 9:
+            return
+        if any(np.linalg.norm(at - b) < 0.66 * (R + c) for b, c in taken):
+            return
+        taken.append((at, R))
+        me, weight = len(C), 1.6 if R > 0.55 else 1.35
+
+        def face(points, flat, uv, kind, fine):
+            first, pts = sum(map(len, P)), np.array(points)
+            n = unit(np.cross(pts[1] - pts[0], pts[2] - pts[0])[None])
+            tri = [[first, first + i, first + i + 1] for i in range(1, len(pts) - 1)]
+            P.append(pts), NN.append(np.repeat(n, len(pts), 0)), Q.extend(tri), UV.append(np.array(uv) * weight), CH.extend([kind] * len(pts))
+            COL.append(np.tile([luck, fire, 0, 0], (len(pts), 1))), FAR.append(np.array(flat)), FINE.extend([fine] * len(tri)), OF.extend([me] * len(tri))
+
+        luck, lid = r.random(), me * 7 + 6
+        # Nos pequenos não se veriam as quinas nem o degrau do tampo.
+        big, bevel = R > 0.42, 0.10 * R
+        cut = 0.055 * R * big
+        t = np.array([unit((edge[i] - edge[i - 1])[None])[0] for i in range(6)])
+        for i in range(6):
+            a0, a1, n = edge[i - 1], edge[i], (i + 1) % 6
+            l0, l1, wide = a0 + t[i] * cut, a1 - t[i] * cut, np.linalg.norm(a1 - a0)
+            r0 = a1 + t[n] * cut
+            top = L - bevel
+            # Um lado, e a quina que o separa do seguinte.
+            face([world(l0, 0), world(l1, 0), world(l1, top), world(l0, top)], [world(a0, 0), world(a1, 0), world(a1, L), world(a0, L)], [(cut, 0), (wide - cut, 0), (wide - cut, top), (cut, top)], me * 7 + i, False)
+            e = wide - cut + np.linalg.norm(r0 - l1)
+            if big:
+                face([world(l1, 0), world(r0, 0), world(r0, top), world(l1, top)], [world(a1, 0)] * 2 + [world(a1, L)] * 2, [(wide - cut, 0), (e, 0), (e, top), (wide - cut, top)], me * 7 + i, True)
+            # O chanfro, a borda e o degrau, todos no recorte do tampo.
+            o0, o1, i0, i1, s0, s1 = out[i - 1], out[i], inner[i - 1], inner[i], sunk[i - 1], sunk[i]
+            if big:
+                face([world(l1, top), world(r0, top), world(o1, L)], [world(a1, L)] * 3, [l1, r0, o1], lid, True)
+            face([world(l0, top), world(l1, top), world(o1, L), world(o0, L)], [world(a0, L), world(a1, L), world(a1, L), world(a0, L)], [l0, l1, o1, o0], lid, True)
+            if not big:
+                continue
+            face([world(o0, L), world(o1, L), world(i1, L), world(i0, L)], [world(a0, L), world(a1, L), world(a1, L), world(a0, L)], [o0, o1, i1, i0], lid, True)
+            face([world(i0, L), world(i1, L), world(s1, L - 0.07 * R), world(s0, L - 0.07 * R)], [world(a0, L), world(a1, L), world(a1, L), world(a0, L)], [i0, i1, s1, s0], lid, True)
+        face([world(c, L - 0.07 * R * big) for c in (sunk if big else out)], [world(c, L) for c in edge], list(sunk if big else out), lid, False)
+        # Três focos no fundo, do lado em que a rocha está mais perto, e duas fraturas.
+        m = np.array([M @ U, M @ V, M @ A])
+        low = -m[:2] / (np.linalg.norm(m[:2]) + 1e-6)
+        spots = [[*(low * a * r.uniform(0.25, 0.8) + r.normal(size=2) * 0.28 * a), deep + R * r.uniform(-0.1, 0.25)] for _ in range(3)]
+        cracks = [[*unit(r.normal(size=3)[None])[0], r.uniform(-0.3, 0.3) * R] for _ in range(2)]
+        C.append([R, *m, deep, r.random(), L, turn_, *apo, 0, 0, 0, 0, 0, fire, *np.ravel(spots), 0, *np.ravel(cracks)])
+        basis.append([U, V, A, base])
+
+    for x, y, R, high, spin, fire in v['gems']:
+        plant(x, y, R, high, spin, fire, 0.05)
+    first = len(taken)
+    for i in range(4000):
+        if len(taken) >= first + SMALL:
+            break
+        at, R = taken[r.integers(first)]
+        a, far = r.uniform(0, 2 * np.pi), (R + 0.3) * r.uniform(0.9, 1.9)
+        size = 0.25 + 0.4 * r.random() ** 2
+        # Uns poucos pequenos estão apagados: são eles que fazem os acesos brilharem.
+        plant(at[0] + np.cos(a) * far, at[1] + np.sin(a) * far, size, r.uniform(0.7, 1.5), r.uniform(0, 60), 0.22 if r.random() < 0.25 else r.uniform(0.6, 1), 0.28)
+    P, NN, UV, COL, FAR = (np.vstack(x) for x in (P, NN, UV, COL, FAR))
+    Q, CH, FINE, OF = np.array(Q, np.int32), np.array(CH), np.array(FINE), np.array(OF)
+    C, basis = np.array(C), np.array(basis)
+    # Face que nenhuma câmera alcança não vai para a folha.
+    del rock, tree
+    both, seen_ = scene(p, q, Gems(P, NN, Q, UV, CH, COL, FAR, FINE, None, None)), np.zeros(len(Q), bool)
+    c, n = P[Q], NN[Q[:, 0]]
+    for cam in np.array(NEAR_CAMS, float):
+        for w in ([1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8]):
+            s = np.einsum('k,nkj->nj', np.array(w) / sum(w), c)
+            d = unit(cam - s)
+            m = np.flatnonzero(((d * n).sum(1) > 0) & ~seen_)
+            seen_[m] |= free(both, s[m] + n[m] * 0.02, d[m])
+    # As duas metades de um lado vão juntas.
+    whole = np.zeros(len(P), bool)
+    whole[Q[seen_]] = True
+    keep = whole[Q].sum(1) >= 2
+    Q, FINE, OF = Q[keep], FINE[keep], OF[keep]
+    u, back = np.unique(Q, return_inverse=True)
+    log('cristais', k, len(C), 'triângulos', len(Q))
+
+    def look(X, Y, t):
+        return through(X.astype(float), unit(X - EYE).astype(float), Y.astype(float), OF[t], C, basis)
+
+    return Gems(P[u].astype(np.float32), NN[u].astype(np.float32), back.reshape(-1, 3).astype(np.int32), UV[u], np.unique(CH[u], return_inverse=True)[1].ravel(),
+                np.clip(COL[u] * 255 + 0.5, 0, 255).astype(np.uint8), FAR[u].astype(np.float32), FINE, (1.6 * C[OF, 19] ** 2).astype(np.float32), look)
+
+
+# ---------------------------------------------------------------- cor
+
+
+def albedo(P, M, N, hollow, k):
+    """Claridade da rocha em cada ponto. Não há pó."""
+    s, mid = k * 100, fbm(P, 1.5, k * 100 + 40, 3)
+    a = 0.22 * fbm(P, 7, s + 30, 3) + 0.14 * mid + 0.18 * wrap(P, M, tone('dark_rock'), 2.8, 2.3, 0.31) + 0.15 * wrap(P, M, tone('rock_face_03'), 12, 0.4, 0.13)
+    # Fundo de fenda é quase preto; quina gasta é clara.
+    a = ROCK * np.exp(a) * (1 - 0.6 * smooth(0, 1, hollow)) * (1 + 0.45 * smooth(0.15, 0.9, -hollow))
+    a *= 1 + 0.5 * (1 - smooth(0.1, 1.1, rim(P.astype(float), np.array(ARCHES[k]['win'], float)) + 0.5 * mid))
+    return a, np.zeros(len(P), np.float32)
+
+
+def tint(P, d, k):
+    """Parda, com manchas mais cinzentas e outras de ferrugem."""
+    w, r = fbm(P, 6, k * 100 + 70, 3)[:, None], smooth(0.05, 0.55, fbm(P, 2.6, k * 100 + 80, 4))[:, None]
+    c = np.array([1.06, 0.98, 0.9]) + w * [0.02, 0.02, 0.06]
+    return c * (1 - 0.5 * r) + c * [1.2, 0.95, 0.72] * 0.5 * r
+
+
+def grain(size):
+    """Ladrilho de rocha vulcânica escaneada para a câmera de perto: RG = inclinação, B = claridade."""
+    # Já é mais miúdo do que a câmera chega a ver: o que sobra de memória fica para a folha.
+    size = min(size, 768)
+    fit = lambda a: cv2.resize(a, (size, size), interpolation=cv2.INTER_AREA)
+
+    def slope(name):
+        n = cv2.cvtColor(cv2.imread(str(WORK / 'fontes' / name / 'nor.jpg')), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 * 2 - 1
+        n = fit(n)
+        s = -n[..., :2] / np.maximum(n[..., 2:], 0.2) * [1, -1]
+        return s - gaussian_filter(s, (0.06 * size, 0.06 * size, 0), mode='wrap')
+
+    s = 0.85 * slope('dark_rock') + 0.45 * slope('seaside_rock')
+    # Furo é escuro e quina é clara: a altura entra na claridade.
+    t = 0.6 * fit(tone('dark_rock', 0.06)) + 0.4 * fit(tone('seaside_rock', 0.06)) + 0.5 * fit(height('dark_rock', 0.03)) + 0.4 * fit(height('seaside_rock', 0.03))
+    return (np.clip(np.dstack([s * 0.5, t * 0.15]) + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+if __name__ == '__main__':
+    download(ROCKS, MAPS)
+    # As peças distantes levam também o fundo das frestas (`sealed`). No nível 0, com menos triângulos que isto, a distante
+    # perde o pé e a próxima avança no caminho da nave.
+    NEAR[0], FAR[0], FAR[1], FAR[2] = (3500, 400), (900, 80), (1650, 160), (1650, 160)
+    make(World('saturno', len(ARCHES), arch, 0, None, albedo, tint, grain, ground=GROUND, rock=ROCK, sky=SKY, full=SKY, sheets={2: (3968, 6), 1: (2496, 8), 0: (1024, 6)}, sealed=True, gems=gems))
