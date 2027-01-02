@@ -3,7 +3,7 @@ export class Speaker {
   /** Onde está cada fala pedida antes da hora: a cópia que já baixou ou, enquanto ela não chega, o arquivo. */
   private readonly stock = new Map<string, string>();
   /** Encerra a fala atual e avisa quem espera por ela. */
-  private finish?: () => void;
+  private finish?: (whole?: boolean) => void;
 
   constructor(private readonly tape: HTMLAudioElement) {}
 
@@ -25,16 +25,16 @@ export class Speaker {
     }
   }
 
-  /** Toca uma fala e resolve quando ela acaba, falha ou emperra: quem espera nunca fica preso. */
-  play(name: string): Promise<void> {
+  /** Toca uma fala e resolve quando ela acaba, falha ou emperra: quem espera nunca fica preso. Devolve se tocou até o fim. */
+  play(name: string): Promise<boolean> {
     this.stop();
     const { tape } = this;
     return new Promise((done) => {
-      const finish = () => {
+      const finish = (whole = false) => {
         if (this.finish !== finish) return;
         this.finish = undefined;
         clearInterval(watch);
-        done();
+        done(whole);
       };
       const fail = () => {
         if (this.finish !== finish) return;
@@ -51,7 +51,7 @@ export class Speaker {
         if (still >= 6) fail();
       }, 500);
       this.finish = finish;
-      tape.onended = finish;
+      tape.onended = () => finish(true);
       tape.onerror = fail;
       tape.src = this.stock.get(name) ?? pathOf(name);
       tape.play().catch(fail);

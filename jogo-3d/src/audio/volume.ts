@@ -1,11 +1,11 @@
 /**
- * Volume de cada som, medido com todos juntos. Os do voo ficam de 6 a 10 dB acima da música cheia;
- * os do menu e as letras, perto dela ou abaixo.
+ * Volume de cada som, medido com todos juntos. A música fica tão alta quanto no original e na frente do motor; o que
+ * acontece no voo (batida, tiro, item) passa um pouco por cima dela, e os sons do menu e as letras ficam abaixo.
  */
 export const VOLUME = {
-  music: 0.46,
+  music: 0.84,
   voice: 0.83,
-  thrust: 0.6,
+  thrust: 0.4,
   engine: 0.13,
   air: 0.1,
   hit: 0.44,
