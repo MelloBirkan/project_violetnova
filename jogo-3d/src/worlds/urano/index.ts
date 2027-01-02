@@ -44,10 +44,10 @@ export const make: MakeWorld = (tier) => {
     relief: [-1.2, 1.2],
     detail: [48, 0.45],
     swirl: 0.2,
-    veil: { height: 1.3, run: [0.9, 1.3], tone: 0.52, cover: [-0.2, -0.27] },
+    veil: { height: 1.3, run: [0.9, 1.3], tone: 0.72, cover: [-0.26, -0.33] },
     lean: [0.02, -0.03],
     deep: 0.45,
-    bleach: [55, 190, 0.5],
+    bleach: [16, 95, 0.86],
   });
   const crystals = new Crystals({ tier, assets, air, weather, sea, gone: GONE[tier], ground: (x, z) => sea.height(x, z), gravity: physicsFor(worldOf('urano')).gravity });
   const spray = new Spray(weather, { puffs: ['tufo-1', 'tufo-2'], tone: [0.55, 0.95] });

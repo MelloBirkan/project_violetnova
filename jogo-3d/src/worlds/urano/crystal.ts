@@ -4,7 +4,7 @@ import type { Frame, Tier } from '../../render/types';
 import type { Gate } from '../../sim/gates';
 import { Arches } from '../kit/arches';
 import type { Assets } from '../kit/assets';
-import { TONES_GLSL, type CloudSea, type SeaOptions, type Weather } from '../kit/clouds';
+import { bleachGlsl, TONES_GLSL, veiledGlsl, type CloudSea, type SeaOptions, type Weather } from '../kit/clouds';
 import { breakGlsl, type RockUniforms } from '../kit/rock';
 import type { Air } from '../kit/sky';
 import { Mist } from './mist';
@@ -16,7 +16,7 @@ const GLASS = 1.38;
 const ROW = 6;
 
 /** Quantas peças de um portal, das maiores, fazem sombra, por nível: a beirada dela é larga, e as pequenas não aparecem. */
-const SHADY: Record<Tier, number> = { 0: 30, 1: 80, 2: 150 };
+const SHADY: Record<Tier, number> = { 0: 16, 1: 80, 2: 150 };
 
 const SUN = `vec3(${SUN_DIR.toArray().map((n) => n.toFixed(5)).join(', ')})`;
 
@@ -35,6 +35,9 @@ export interface CrystalOptions {
   gone: number;
 }
 
+/** Portais à frente que se desenham, por nível: cada um tapa os de trás. */
+const MOST: Record<Tier, number> = { 0: 4, 1: 6, 2: 9 };
+
 /**
  * Os portais de Urano: feixes de cristais de gelo sobre lajes escuras. A folha traz a luz que chega a cada face e a que se
  * espalha lá dentro. O shader refaz o caminho do olhar: dobra ao entrar, atravessa o cristal, bate na face de trás e sai.
@@ -44,7 +47,7 @@ export class Crystals extends Arches {
   private pace = 0;
 
   constructor(options: CrystalOptions) {
-    super({ ...options, body: (uniforms) => ice(options, uniforms), split: (solid, rand) => ({ near: shown(solid), shade: shown(solid, SHADY[options.tier]), broken: splinters(solid, rand) }) });
+    super({ ...options, most: MOST[options.tier], body: (uniforms) => ice(options, uniforms), split: (solid, rand) => ({ near: shown(solid), shade: shown(solid, SHADY[options.tier]), broken: splinters(solid, rand) }) });
     this.mist = new Mist(options.weather, options.ground);
   }
 
@@ -123,16 +126,20 @@ if (vSpin.w > 0.0) {
   breakUp(a); breakUp(b); breakUp(c);
   eye = eye * mat3(a - transformed, b - transformed, c - transformed);
 }
+// Com o portal rachado, entra luz até no que ainda não caiu: a face que estava tapada não fica preta.
+vSpin.w = max(vSpin.w, 0.35 * step(0.0, piece.w));
 if (color.a > 0.5) { vP = (position - foot.xyz * side) * frame; vEye = eye * frame; vN = normal * frame; }
 else { vP = position; vEye = eye; vN = normal; vAxisZ = foot.xyz * side; vHalf.x = foot.w; }
 `;
 
-const fragmentHead = (tier: Tier, { size, deep = 0, bleach = [0, 1, 0] }: SeaOptions) => /* glsl */ `
+const fragmentHead = (tier: Tier, { size, detail, deep = 0, bleach }: SeaOptions) => /* glsl */ `
 varying vec3 vP; varying vec3 vEye; varying vec4 vSheet; varying float vFrost; varying vec4 vSpin;
 flat varying vec3 vN; flat varying vec4 vHalf; flat varying vec4 vGem; flat varying vec3 vPlus; flat varying vec3 vMinus;
 flat varying vec3 vAxisX; flat varying vec3 vAxisY; flat varying vec3 vAxisZ;
-uniform sampler2D uSheet, uIce, uDrawing, uBaked;
+uniform sampler2D uSheet, uIce, uDrawing, uBaked, uDetail;
+uniform vec4 uVeil, uWide; uniform vec2 uRun;
 ${TONES_GLSL}
+${veiledGlsl({ detail })}
 
 /** Os três pares de faces: quanto um vetor anda na direção de cada um. */
 vec3 slabs(vec2 p) { return vec3(p.x, 0.5 * p.x + 0.8660254 * p.y, 0.8660254 * p.y - 0.5 * p.x); }
@@ -169,7 +176,7 @@ float edgeAt(vec3 p) {
 }
 
 /** A cor da luz que se espalha no gelo de metano: funda ela é verde-petróleo; em cheio, menta quase branca. */
-vec3 mint(float l) { return l * mix(vec3(0.14, 0.55, 0.47), vec3(0.54, 0.93, 0.87), smoothstep(0.15, 0.85, l)); }
+vec3 mint(float l) { return l * (0.62 + 0.5 * l) * mix(vec3(0.07, 0.5, 0.4), vec3(0.44, 0.98, 0.82), smoothstep(0.15, 1.1, l)); }
 
 /** Um número de 0 a 1 para cada face de cada cristal. */
 float luckOf(vec3 n) { return fract(sin(dot(floor(n * 9.0 + 0.5), vec3(12.99, 78.23, 37.72)) + vHalf.w * 91.7) * 43758.5); }
@@ -182,7 +189,9 @@ vec3 crystal(vec3 light, float shade) {
   // Coordenadas na face: de través e ao comprido.
   vec3 across = normalize(cross(N, vec3(0.0, 0.0, 1.0)) + vec3(1e-4, 0.0, 0.0));
   vec3 skin = texture2D(uIce, vec2(dot(vP, across), vP.z) * 0.29 + vHalf.w * vec2(7.0, 3.0)).rgb;
-  vec3 rough = normalize(N + (skin.b - 0.5) * 0.12 * across + (skin.r - 0.5) * vec3(0.0, 0.0, 0.1));
+  // O azul é a inclinação da casca amassada: pouca para dobrar a vista, toda ela para o sol faiscar.
+  float bump = skin.b - 0.5;
+  vec3 rough = normalize(N + bump * 0.14 * across + (skin.r - 0.5) * vec3(0.0, 0.0, 0.08));
 
   vec3 r = refract(V, rough, ${(1 / GLASS).toFixed(5)});
   vec3 n1, n2;
@@ -208,11 +217,12 @@ vec3 crystal(vec3 light, float shade) {
   // Véus de bolhas e fraturas a meio caminho: andam com a paralaxe.
   vec3 mid = vP + r * min(t1 * 0.5, 1.1 * size);
   float turn = vHalf.w * 40.0;
-  vec3 veil = texture2D(uIce, vec2(dot(mid.xy, vec2(cos(turn), sin(turn))), mid.z) * 0.15 + vHalf.w * 5.0).rgb;
+  vec3 veil = texture2D(uIce, vec2(dot(mid.xy, vec2(cos(turn), sin(turn))), 0.7 * mid.z) * 0.15 + vHalf.w * 5.0).rgb;
   float milk = 1.0 - exp(-thick * (0.1 + 0.5 * veil.r));
   vec3 color = far * exp(-thick * vec3(0.95, 0.28, 0.36));
   color = mix(color, mint(light.g * (0.5 + 0.5 * veil.r) * (0.7 + 0.4 * luckOf(n1))), milk);
-  color += mint(0.06 + light.g) * veil.g * 0.7;
+  // Onde o véu é mais denso ele acende: são as nuvens claras no meio do verde.
+  color += mint(0.06 + light.g) * (1.3 * veil.g + 0.8 * veil.r * veil.r * veil.r * (1.0 - exp(-2.0 * thick)));
 ${
   tier > 1
     ? /* glsl */ `
@@ -223,59 +233,81 @@ ${
   color += mint(0.1 + light.g) * step(0.0, at) * step(at, t1) * (0.25 * crack.r * crack.r + crack.g) * (0.4 + 2.0 * pow(abs(dot(reflect(r, plane), sun)), 12.0)) * exp(-0.5 * thick);`
     : ''
 }
+  // O sol atravessa e se junta do lado de lá: a banda oposta a ele é a que mais brilha.
+  float pool = clamp(-dot(back.xy, sun.xy) / (size * length(sun.xy) + 1e-4), 0.0, 1.0);
+  color += mint(0.15 + light.g) * pool * pool * (0.8 - 0.5 * milk) * (0.3 + 1.1 * veil.r);
   // As arestas de trás aparecem, apagadas, através da face da frente.
   color += mint(light.g) * 0.22 * exp(-0.7 * thick) * (1.0 - smoothstep(0.01, 0.04 + 0.02 * size, edgeAt(back)));
 
-  // O sol seco: a face gasta o espalha em volta do reflexo, e cada uma é gasta de um jeito.
-  float worn = luckOf(N), grain = 0.6 + 0.7 * skin.b;
-  vec3 sunlit = directionalLights[0].color * light.r * shade * max(0.0, dot(N, sun));
+  // O sol bate de chapa nas faces viradas para ele, que ficam peroladas; nas de lado, só faísca nas dobras da casca.
+  float worn = luckOf(N), face = max(0.0, dot(N, sun));
+  vec3 sunlit = directionalLights[0].color * light.r * shade * face;
+  vec3 glint = reflect(V, normalize(N + bump * 1.3 * across + (skin.r - 0.5) * vec3(0.0, 0.0, 0.3)));
+  color += sunlit * (vec3(0.6, 1.0, 0.86) * (0.012 + 0.1 * worn) * face * face * face * (1.0 + 1.3 * bump) + vec3(0.85, 1.0, 0.95) * (0.05 + 0.13 * worn) * pow(max(0.0, dot(glint, sun)), 40.0));
   vec3 bounce = reflect(V, rough);
-  color += sunlit * (0.006 + 0.03 * worn * worn + (0.05 + 0.3 * worn) * pow(max(0.0, dot(bounce, sun)), 9.0)) * grain;
   color = mix(color, ${tier > 0 ? 'skyAt(frame * bounce, 4.0)' : 'vec3(0.3, 0.62, 0.8)'} * (0.3 + 0.7 * light.b), 0.025 + 0.975 * pow(1.0 - max(0.0, dot(-V, rough)), 5.0));
 
-  // Geada no que olha para cima, no pé e nas juntas.
+  // Geada em manchas: no que olha para cima, no pé e nas juntas.
   float up = max(0.0, (frame * N).y);
-  float frost = clamp(0.45 * up * up + 0.3 * (1.0 - smoothstep(0.0, 0.1, high)) + 0.7 * vFrost, 0.0, 1.0) * smoothstep(0.2, 0.95, skin.b + 0.25 * (skin.r - 0.5));
-  color = mix(color, vec3(0.86, 0.95, 0.97) * (sunlit * RECIPROCAL_PI + vec3(0.36, 0.56, 0.68) * (0.15 + light.g)), 0.6 * frost);
+  float frost = 0.4 * up * up + 0.4 * (1.0 - smoothstep(0.0, 0.12, high)) + 0.7 * vFrost;
+  frost *= smoothstep(0.0, 0.35, frost + 0.6 * skin.r + 0.5 * bump - 0.55);
+  color = mix(color, vec3(0.9, 0.97, 1.0) * (sunlit * RECIPROCAL_PI * (1.0 + bump) + vec3(0.4, 0.6, 0.7) * (0.2 + light.g)), min(0.8, frost));
 
-  // A quina chanfrada é um fio aceso, mais forte onde o sol a pega.
-  float edge = edgeAt(vP), px = fwidth(edge), wide = max(0.008, 0.6 * px);
-  float line = (1.0 - smoothstep(wide * 0.5, wide * 1.6, edge)) * min(1.0, 0.01 / px) * (0.1 + 0.5 * skin.r);
-  color += line * (mint(0.1 + light.g) * 0.55 + 0.16 * directionalLights[0].color * light.r * shade * (0.2 + 0.8 * worn));
+  // A quina não é um fio: lasca aqui, some ali, e acende onde o sol a pega.
+  float edge = edgeAt(vP), px = fwidth(edge), chip = smoothstep(0.45, 0.85, skin.r + 0.8 * bump);
+  float line = (1.0 - smoothstep(0.3, 1.0, edge / max(0.012 + 0.05 * chip, px))) * min(1.0, 0.02 / px) * (0.06 + 0.5 * chip);
+  color += line * (mint(0.1 + light.g) * 0.5 + 0.2 * directionalLights[0].color * light.r * shade * (0.15 + worn) * chip);
   return color;
 }
 
-/** Laje de gelo escuro, velho e sem bolhas: lâminas finas no corte, com o lábio de cima aceso, e geada no que olha para o alto. */
+/** Laje de gelo escuro, velho e sem bolhas: estrias compridas no corte, que o sol prateia, e geada no que olha para o alto. */
 vec3 slate(vec3 light, float shade) {
   float up = smoothstep(0.6, 0.95, vN.y), deep = vHalf.x - dot(vP, vAxisZ);
-  vec3 skin = texture2D(uIce, mix(vec2((abs(vN.x) > abs(vN.z) ? vP.z : vP.x) * 0.13, deep * 1.1 + vHalf.x), vP.xz * 0.23, up)).rgb;
-  vec3 tone = mix(vec3(0.009, 0.02, 0.032), vec3(0.045, 0.095, 0.135), skin.b * (0.4 + skin.r));
-  tone = mix(tone, vec3(0.2, 0.3, 0.37), up * (0.08 + 0.3 * smoothstep(0.3, 1.0, skin.b) * (0.4 + 0.8 * skin.r)));
+  vec2 at = mix(vec2(deep * 0.45 + vHalf.x, (abs(vN.x) > abs(vN.z) ? vP.z : vP.x) * 0.17), vP.xz * 0.19, up);
+  // As estrias ondulam, como em xisto: sem isso o corte lê como tábua.
+  float wave = texture2D(uIce, at * vec2(0.2, 0.5)).r - 0.5;
+  vec3 V = normalize(vEye), skin = texture2D(uIce, at + vec2(0.09 * wave, 0.0)).rgb;
+  float bump = skin.b - 0.5;
+  // A face inteira também não é plana: barrigas largas passam de um trecho da folha para o outro e escondem a emenda.
+  float bulge = texture2D(uIce, vP.xz * 0.045 + vP.y * 0.03).r - 0.5;
+  vec3 N = normalize(vN + bulge * vec3(1.1, 0.5, 0.0) + bump * mix(vec3(0.3, 0.9, 0.0), vec3(0.5, 0.0, 0.5), up));
   // Por dentro ela nunca viu o tempo: a quebra nova é mais clara.
-  if (vSheet.y < 0.0) tone = mix(vec3(0.05, 0.11, 0.15), vec3(0.14, 0.27, 0.34), skin.r);
-  vec3 color = tone * (directionalLights[0].color * RECIPROCAL_PI * light.r * shade + vec3(0.5, 0.78, 0.92) * light.g * 1.2);
+  vec3 tone = mix(vec3(0.01, 0.026, 0.044), vec3(0.055, 0.125, 0.175), vSheet.y < 0.0 ? 0.35 + 0.6 * skin.r : clamp(0.12 + 0.7 * wave + 0.6 * skin.r * skin.r + 0.5 * bump, 0.0, 1.2));
+  tone = mix(tone, vec3(0.5, 0.64, 0.72), step(0.0, vSheet.y) * up * smoothstep(0.25, 1.1, skin.r + 0.7 * bump) * 0.6);
+  vec3 sunlit = directionalLights[0].color * light.r * shade;
+  float face = max(0.0, dot(N, vSpin.xyz)) / max(0.25, dot(vN, vSpin.xyz));
+  vec3 color = tone * (sunlit * RECIPROCAL_PI * min(face, 2.5) + vec3(0.5, 0.78, 0.92) * light.g * 1.2);
+  color += sunlit * 0.12 * pow(max(0.0, dot(reflect(V, N), vSpin.xyz)), 14.0);
+  color += vec3(0.25, 0.45, 0.55) * light.g * (0.03 + 0.6 * pow(1.0 - abs(dot(V, N)), 4.0));
   // A beirada fina deixa a luz passar.
-  float lip = (1.0 - up) * (1.0 - smoothstep(0.01, 0.03 + 0.09 * skin.r, deep));
-  return color + lip * vec3(0.045, 0.11, 0.15) * (0.2 + light.g + 1.5 * light.r * shade);
+  float lip = (1.0 - up) * (1.0 - smoothstep(0.01, 0.02 + 0.16 * skin.r, deep));
+  return color + lip * vec3(0.07, 0.16, 0.21) * (0.2 + light.g + 1.5 * light.r * shade);
 }
 
 /** A névoa sobe pelo pé do portal e o come: embaixo ele já tem a cor do mar que está atrás, e não há linha de encontro. */
 vec3 sunk(vec3 color, vec3 ray) {
   if (vSheet.z > 2.0) return color;
   float puff = texture2D(uIce, vec2((cameraPosition.x + ray.x) * 0.045 + 0.012 * uTime, vSheet.z * 0.07 - 0.02 * uTime)).r - 0.5;
-  // Onde o olhar encontraria o mar, e as mesmas contas que ele faz ali.
+  // Os tufos só valem acima do mar: na linha d'água não pode sobrar nem um resto da pedra.
+  puff *= smoothstep(0.0, 1.0, vSheet.z);
+  // Onde o olhar encontraria o mar, e as mesmas contas que ele faz ali, menos o redemoinho e as sombras.
   vec3 on = ray * cameraPosition.y / max(-ray.y, 0.2);
-  vec2 at = (cameraPosition.xz + on.xz) / vec2(${size.map((m) => m.toFixed(1)).join(', ')}) + 0.5;
+  vec2 ground = cameraPosition.xz + on.xz, scale = 1.0 / vec2(${size.map((m) => m.toFixed(1)).join(', ')});
   float thin = 1.0 - ${deep.toFixed(3)} * smoothstep(0.02, 0.5, -ray.y / length(ray));
-  float tone = texture2D(uDrawing, at).r + ${bleach[2].toFixed(3)} * smoothstep(${bleach[0].toFixed(1)}, ${bleach[1].toFixed(1)}, length(on));
-  return mix(color, cloud(tone, (texture2D(uBaked, at).r + 0.12 * puff) * thin), 0.97 * (1.0 - smoothstep(-0.3, 1.5, vSheet.z + puff)));
+  float region = (textureLod(uDrawing, (ground.yx * vec2(0.23, 0.41) + 90.0) * scale + 0.5, 5.0).r - 0.42) * 5.0;
+  float fine = texture2D(uDetail, ground * ${(1 / detail[0]).toFixed(6)}).r - 0.5, tone = texture2D(uDrawing, ground * scale + 0.5).r, veil = uVeil.y;
+  ${bleach ? `${bleachGlsl(bleach, 'length(on)')} veil = mix(veil, tone, pale);` : ''}
+  float light = (texture2D(uBaked, ground * scale + 0.5).r * (1.0 + fine * uVeil.z) + 0.12 * puff) * thin;
+  vec3 sea = cloud(clamp(tone + mix(uWide.z, uWide.w, smoothstep(-45.0, 45.0, ground.x)) + 0.1 * region + 0.1 * fine, 0.0, 1.0), light);
+  sea = veiled(sea, ground, ray.xz / max(-ray.y, 0.05), fine, 0.55 * region + 0.3 * (tone - 0.45), veil, 1.0, thin);
+  return mix(color, sea, 1.0 - smoothstep(0.1, 1.5, vSheet.z + puff));
 }
 `;
 
 async function ice({ tier, assets, air, weather, sea, gravity }: CrystalOptions, uniforms: RockUniforms): Promise<[Material, Material]> {
   const [sheet, detail, gems] = await Promise.all([
     assets.texture(`portal-luz-${tier}.webp`, { anisotropy: [1, 2, 4][tier] }),
-    assets.texture(`gelo-${tier > 1 ? 1 : 0}.webp`, { repeat: true, anisotropy: [2, 4, 8][tier] }),
+    assets.texture(`gelo-${tier}.webp`, { repeat: true, anisotropy: [2, 4, 8][tier] }),
     assets.json<number[][]>('cristais.json'),
   ]);
   const maps: Record<string, { value: Texture }> = { uSheet: { value: sheet }, uIce: { value: detail }, uGems: { value: assets.keep(table(gems)) } };
@@ -284,8 +316,8 @@ async function ice({ tier, assets, air, weather, sea, gravity }: CrystalOptions,
     shadowSide: DoubleSide,
     key: `cristal|${tier}`,
     patch: (shader) => {
-      const { uTones, uTime } = weather.uniforms, { uDrawing, uBaked } = sea.uniforms;
-      Object.assign(shader.uniforms, uniforms, maps, { uTones, uTime, uDrawing, uBaked });
+      const { uTones, uTime, uDetail } = weather.uniforms, { uDrawing, uBaked, uVeil, uWide, uRun } = sea.uniforms;
+      Object.assign(shader.uniforms, uniforms, maps, { uTones, uTime, uDrawing, uBaked, uDetail, uVeil, uWide, uRun });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
         .replace('#include <batching_pars_vertex>', `#include <batching_pars_vertex>\n${breakGlsl(gravity)}`)

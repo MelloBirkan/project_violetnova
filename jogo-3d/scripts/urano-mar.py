@@ -117,13 +117,16 @@ def desenho():
 
 
 def miudo():
-    """Ladrilho de perto, de 48 m: névoa penteada pelo vento, em fiapos deitados de través. Nenhuma volta se fecha."""
+    """Ladrilho de perto, de 48 m: fiapos que o vento penteia de través e, em manchas, os gomos miúdos que dizem que aquilo é nuvem."""
     n, l = (512, 512), (48, 48)
     z, x = np.mgrid[0:n[0], 0:n[1]].astype(np.float32) * (l[0] / n[0]) - l[0] / 2
     torto = [N.ondas(n, l, [(24, 16, 1.0), (12, 8, 0.5)], 40 + e) for e in (0, 1)]
     onde = np.stack([z + 1.0 * torto[0], x + 2.5 * torto[1]], -1).astype(np.float32)
     a = N.sobre(N.ondas(n, l, [(24, 8, 1.0), (16, 4.5, 0.75), (10, 2.4, 0.5), (6, 1.2, 0.32), (3, 0.6, 0.2)], 43), onde, l)
-    a = 0.5 + 0.155 * (a - a.mean()) / a.std()
+    normal = lambda a: (a - a.mean()) / a.std()
+    gomos = sum(f * np.abs(normal(N.ondas(n, l, [(1.5 * c, c, 1.0)], 47 + k))) for k, (c, f) in enumerate([(5, 1.0), (2.6, 0.7), (1.3, 0.45), (0.65, 0.3)]))
+    manchas = degrau(-0.6, 1.2, normal(N.ondas(n, l, [(24, 16, 1.0), (12, 8, 0.6)], 48)))
+    a = 0.5 + 0.135 * normal(normal(a) + 1.1 * manchas * normal(gomos))
     print("miudo", np.percentile(a, [1, 10, 50, 90, 99]).round(2))
     grava(a, "mar-miudo-1.webp", 84)
     grava(encolhe(a, 2), "mar-miudo-0.webp", 82)

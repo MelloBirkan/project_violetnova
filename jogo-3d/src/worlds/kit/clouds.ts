@@ -134,7 +134,7 @@ export interface SeaOptions {
   lean: readonly [number, number];
   /** Quanto escurece para quem olha de cima, de 0 a 1: através da névoa fina se vê o fundo; rente a ela, só o topo claro. */
   deep?: number;
-  /** Ao longe o topo do mar clareia: de quantos a quantos metros da câmera, e quanto o tom sobe. */
+  /** Ao longe o topo do mar clareia e o desenho se apaga: de quantos a quantos metros da câmera, e para que tom vai. */
   bleach?: readonly [number, number, number];
   /** GLSL de `float shade(vec2 p)`: quanto sol chega ao ponto (x, z) do mundo, se algo fora da cena faz sombra no mar. */
   shade?: string;
@@ -244,6 +244,23 @@ const disc = (n: number) =>
     return `lit(map, clamp(mid + wide * ${vec([r * Math.cos(a), r * Math.sin(a)])}, 0.0, 1.0), z)`;
   }).join(' + ')}) * ${(1 / n).toFixed(5)}`;
 
+/** Com o tom do mar em `tone`, leva-o ao de longe. `far`: metros até a câmera. */
+export const bleachGlsl = ([from, to, tone]: readonly [number, number, number], far: string) =>
+  `float pale = 0.9 * smoothstep(${from.toFixed(1)}, ${to.toFixed(1)}, ${far}); tone = mix(tone, ${tone.toFixed(3)}, pale);`;
+
+/**
+ * A camada rala por cima do mar: o ponto dela que está na frente de `at`, visto da câmera (`slant`: metros que a vista anda por metro
+ * que desce). Os flocos são o ladrilho miúdo, visto grande. `more` põe ou tira véu, e `tone` é a cor dele. Serve também a quem afunda
+ * no mar e precisa acabar na cor dele. Pede os uniformes de `CloudSea` e `cloud`.
+ */
+export const veiledGlsl = ({ detail }: Pick<SeaOptions, 'detail'>) => /* glsl */ `
+vec3 veiled(vec3 color, vec2 at, vec2 slant, float fine, float more, float tone, float dark, float thin) {
+  float puff = texture2D(uDetail, (at - slant * uVeil.x - uRun * uTime) * ${(0.27 / detail[0]).toFixed(6)}).r - 0.5;
+  float veil = smoothstep(0.0, 0.5, mix(uWide.x, uWide.y, smoothstep(-45.0, 45.0, at.x)) + puff + 0.25 * fine + more);
+  return mix(color, cloud(tone, (0.5 + 0.8 * puff + 0.45 * fine) * (0.4 + 0.6 * dark) * thin), veil * 0.85 * thin);
+}
+`;
+
 /** O que muda devagar no mar é lido nos pontos da malha: o redemoinho e a calmaria dele; a sombra das nuvens e a cor da região. */
 const SEA_MAP = ({ size }: SeaOptions) => /* glsl */ `
 varying vec3 vSwirl; varying vec2 vPlace;
@@ -263,6 +280,7 @@ uniform vec4 uVeil, uWide; uniform vec2 uRun, uShip;
 ${TONES_GLSL}
 ${SEA_MAP(options)}
 ${options.shade ?? ''}
+${veiledGlsl(options)}
 
 /**
  * Sombra de portal e de nave. Na nuvem a luz vaza para dentro da sombra: a beirada tem metros, e o desenho miúdo a esgarça.
@@ -310,14 +328,9 @@ vec3 sea(vec3 ray) {
   float light = texture2D(uBaked, onMap(p)).r * (1.0 + fine * uVeil.z) * (0.22 + 0.78 * dark);
   ${options.deep ? `float thin = 1.0 - ${options.deep.toFixed(3)} * smoothstep(0.02, 0.5, -ray.y / length(ray));
   light *= thin;` : 'const float thin = 1.0;'}
-  ${options.bleach ? `float pale = smoothstep(${options.bleach[0].toFixed(1)}, ${options.bleach[1].toFixed(1)}, length(ray)) * ${options.bleach[2].toFixed(3)};` : 'const float pale = 0.0;'}
-  vec3 c = cloud(clamp(tone + pale + mix(uWide.z, uWide.w, lie) + 0.1 * vPlace.y + 0.1 * fine, 0.0, 1.0), light);
-
-  // A camada rala: o ponto dela que está na frente deste, visto da câmera. Os flocos são o ladrilho miúdo, visto grande.
-  vec2 v = vGround - slant * uVeil.x - uRun * uTime;
-  float puff = texture2D(uDetail, v * ${(0.27 / options.detail[0]).toFixed(6)}).r - 0.5;
-  float veil = smoothstep(0.0, 0.5, mix(uWide.x, uWide.y, lie) + puff + 0.55 * vPlace.y + 0.25 * fine + 0.3 * (tone - 0.45) - 0.6 * vSwirl.b);
-  return mix(c, cloud(uVeil.y + pale, (0.5 + 0.8 * puff + 0.45 * fine) * (0.4 + 0.6 * dark) * thin), veil * 0.85 * thin);
+  ${options.bleach ? bleachGlsl(options.bleach, 'length(ray)') : ''}
+  vec3 c = cloud(clamp(tone + mix(uWide.z, uWide.w, lie) + 0.1 * vPlace.y + 0.1 * fine, 0.0, 1.0), light);
+  return veiled(c, vGround, slant, fine, 0.55 * vPlace.y + 0.3 * (tone - 0.45) - 0.6 * vSwirl.b, ${options.bleach ? 'mix(uVeil.y, tone, pale)' : 'uVeil.y'}, dark, thin);
 }
 `;
 

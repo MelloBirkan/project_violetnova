@@ -110,10 +110,11 @@ export class Mist implements Part {
 const VERTEX = /* glsl */ `
 attribute vec4 card;
 uniform float uTime; uniform vec4 uSprites[${SPRITES.length}];
-varying vec2 vAt; varying vec3 vRay; varying vec4 vCard; varying vec2 vSpot;
+varying vec2 vAt, vSpot, vIn; varying vec3 vRay; varying vec4 vCard;
 void main() {
   vec4 at = uSprites[int(card.x + 0.5)];
   vAt = mix(at.xy, at.zw, vec2(uv.x, 1.0 - uv.y));
+  vIn = uv;
   float born = step(0.001, card.y), age = born * (uTime - card.y) / ${LINGER.toFixed(1)};
   float luck = fract(instanceMatrix[3].x * 7.31 + instanceMatrix[3].z * 0.37);
   float sway = sin(uTime * 0.3 + luck * 6.3);
@@ -131,19 +132,21 @@ void main() {
   gl_Position.z = front.z / front.w * gl_Position.w;
 }`;
 
-/** Lida borrada: é bruma, sem gomo nem beirada. A folha dobra de tamanho a cada nível. */
+/** Lida um pouco borrada, com a beirada esgarçada pelo desenho miúdo do mar: é bruma, não cúmulo. A folha dobra de tamanho a cada nível. */
 const fragment = (tier: Tier) => /* glsl */ `
 uniform sampler2D uLit, uCover, uDetail;
-varying vec2 vAt; varying vec3 vRay; varying vec4 vCard; varying vec2 vSpot;
+varying vec2 vAt, vSpot, vIn; varying vec3 vRay; varying vec4 vCard;
 ${AIR_GLSL}
 ${TONES_GLSL}
 void main() {
   float fine = texture2D(uDetail, vSpot).r - 0.5;
   float frost = step(0.001, vCard.w);
-  float cover = texture2D(uCover, vAt, ${(2.5 + tier * 0.8).toFixed(1)}).r;
-  cover = smoothstep(0.0, 1.0, cover * (1.0 + fine)) * vCard.y * smoothstep(-0.4, 1.2, vCard.z);
+  float cover = texture2D(uCover, vAt, ${(1 + tier * 0.8).toFixed(1)}).r;
+  // O desenho chega à beirada do cartão: some antes dela, senão o banco acaba numa linha reta.
+  vec2 rim = smoothstep(0.0, 0.16, min(vIn, 1.0 - vIn));
+  cover = smoothstep(0.05, 0.9, cover * (1.0 + 1.8 * fine)) * rim.x * rim.y * vCard.y * smoothstep(-0.4, 1.2, vCard.z);
   if (cover < 0.004) discard;
-  float light = clamp(texture2D(uLit, vAt, ${(2.5 + tier * 0.8).toFixed(1)}).r * (1.0 + 0.6 * fine) + 0.25 * frost, 0.0, 1.0);
+  float light = clamp(texture2D(uLit, vAt, ${(1 + tier * 0.8).toFixed(1)}).r * (1.0 + 0.9 * fine) + 0.25 * frost, 0.0, 1.0);
   gl_FragColor = vec4(throughAir(cloud(vCard.x, light), vRay, 4.0), cover);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

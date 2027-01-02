@@ -46,7 +46,7 @@ Feitos a partir de escaneamentos e modelos da Poly Haven, todos em domínio púb
   deformados e recoloridos.
 
 ===== Folhas e reflexos =====
-- Gelo de dentro dos cristais de Urano: Ice001 e Ice003. Gelo de Netuno: Ice003 e Ice004. Da ambientCG
+- Gelo de dentro dos cristais de Urano: Ice003. Gelo de Netuno: Ice003 e Ice004. Da ambientCG
   (https://ambientcg.com), CC0 1.0.
 - Hera da Terra: LeafSet017 e LeafSet029, da ambientCG (https://ambientcg.com), CC0 1.0.
 - Reflexo dos itens e do escudo: klippad_dawn_1, da Poly Haven (https://polyhaven.com/a/klippad_dawn_1), CC0 1.0.
