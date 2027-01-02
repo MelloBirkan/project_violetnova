@@ -151,10 +151,12 @@ def feixe(tela, r, pontos, rumo, largura, brilho):
             viva = forca > 1e-3
             if viva.any():
                 _fio(tela, (pontos + normal * ((o + mexe) * abre)[:, None])[viva], forca[viva], r.choice([0.085, 0.12, 0.3], p=[0.6, 0.3, 0.1]), *LADOS[::-1])
-    # Faíscas soltas em volta.
-    for _ in range(int(s[-1] * 2.2)):
-        i = r.integers(len(s))
-        _fio(tela, (pontos[i] + normal[i] * r.normal(0, 1.1) * abre[i])[None], np.array([r.uniform(0.5, 3.5)]), r.choice([0.085, 0.12]), *LADOS[::-1])
+    # Riscos soltos em volta: um grão aceso que a corrente arrastou.
+    for _ in range(int(s[-1] * 2.5)):
+        n = r.integers(5, 26)
+        i = r.integers(len(s) - n)
+        risco = slice(i, i + n)
+        _fio(tela, pontos[risco] + normal[risco] * (r.normal(0, 1.1) * abre[i]), r.uniform(0.1, 0.55) * np.sin(np.linspace(0.1, 3.1, n)), r.choice([0.085, 0.12]), *LADOS[::-1])
 
 
 def desenho():
@@ -177,38 +179,40 @@ def desenho():
     po = le(3, [(9, 3, 1.0), (4, 1.6, 0.7)])
     # 0,20 é o azul mais claro das faixas e 0,30 a meia-noite.
     cor = np.clip(0.245 - 0.030 * faixas - 0.014 * fino - 0.006 * po, 0.13, 0.3)
+    claro = degrau(-1.6, 1.8, faixas + 0.5 * fino + 0.25 * po)
 
-    # A Mancha: um oval de meia-noite, com a beirada de metano rasgada pela mesma corrente.
+    # A Mancha: um oval de meia-noite. Como nas fotos da Voyager 2, o metano branco só a acompanha de um lado, penteado pela mesma corrente.
     mx, mz = volta(x - MANCHA[0], LADOS[0]) / MANCHA[2], volta(z - MANCHA[1], LADOS[1]) / MANCHA[3]
     d = np.hypot(mx, mz) + 0.05 * fino + 0.03 * po
     dentro = degrau(1.02, 0.8, d)
     cor += (0.295 - cor) * dentro
-    anel = np.exp(-((d - 1.1) / 0.075) ** 2) * degrau(-1.6, 0.8, fino + 0.6 * po + 1.5 * mz + 0.5)
+    anel = np.exp(-((d - 1.1) / 0.075) ** 2) * degrau(0.2, 2.6, 0.7 * fino + 0.5 * po + 2.6 * mz)
 
     # Fiapos: fios compridos e paralelos, quase retos. A sombra é o mesmo fiapo, arrastado e borrado.
     branco, sombra = np.zeros((nz // 2, nx // 2), np.float32), np.zeros((nz // 2, nx // 2), np.float32)
     for cx, cz, meio, alto in FIAPOS:
         um = np.zeros_like(branco)
-        for _ in range(int(meio * 1.6)):
-            o, m, l = r.normal(0, 1.5), r.normal(0, meio * 0.3), meio * r.uniform(0.3, 0.9)
+        for _ in range(int(meio * 2.4)):
+            o, m, l = r.normal(0, 2.4), r.normal(0, meio * 0.35), meio * r.uniform(0.2, 0.9)
             q = np.arange(-l, l, 0.2)
             risca = np.column_stack([cz + o * (1 + 0.006 * (q + m)) + 0.05 * (q + m) + 0.25 * np.sin(q / 9 + o), cx + m + q])
-            _fio(um, risca, 0.06 * np.exp(-o * o / 5) * r.lognormal(0, 0.6) * (1 - (q / l) ** 2) * falha(r, q, 6, 30), r.choice([0.14, 0.2, 0.5]), *LADOS[::-1])
+            _fio(um, risca, 0.06 * np.exp(-abs(o) / 1.8) * r.lognormal(0, 0.6) * (1 - (q / l) ** 2) * falha(r, q, 6, 30), r.choice([0.14, 0.2, 0.5]), *LADOS[::-1])
         branco += um
         sombra += np.roll(borra(um, 3.5), (int(alto * SOMBRA[1] * 4), int(alto * SOMBRA[0] * 4)), (0, 1))
     amplia = lambda a: ndimage.zoom(a, 2, order=1, mode="grid-wrap", grid_mode=True)
-    metano = np.maximum(1 - np.exp(-1.1 * amplia(branco)), anel * 0.85)
+    metano = np.maximum(1 - np.exp(-0.8 * amplia(branco) * np.exp(0.5 * fino + 0.3 * po)), anel * 0.85)
     sombra = 1 - np.exp(-1.6 * amplia(sombra))
     cor += (0.03 - cor) * metano * degrau(-0.1, 0.5, metano + 0.12 * po)
 
-    # A luz dos fios: o miolo quase branco, um corpo azul em volta e um clarão largo que se apaga na nuvem.
-    acesa = 1 - np.exp(-0.8 * (luz + 0.3 * borra(luz, 3)))
-    corpo = 1 - np.exp(-0.9 * borra(luz, 9))
-    clarao = 1 - np.exp(-0.9 * borra(luz, 30))
-    alvo = 0.3 + 0.03 * clarao + 0.055 * corpo + 0.255 * acesa
+    # A luz dos fios: o miolo claro, um corpo azul em volta e um clarão largo que se apaga na nuvem. Onde eles se amontoam cada um vale
+    # menos: somados, virariam uma chapa branca.
+    acesa = 1 - np.exp(-1.5 * (luz + 0.3 * borra(luz, 3)) / (1 + 2.5 * borra(luz, 12)))
+    corpo = 1 - np.exp(-0.9 * borra(luz, 10))
+    clarao = 1 - np.exp(-1.1 * borra(luz, 34))
+    alvo = 0.3 + 0.06 * clarao + 0.08 * corpo + 0.2 * acesa
     peso = np.clip(1.6 * clarao + 0.8 * corpo + acesa, 0, 1)
     cor += (alvo - cor) * peso
-    partes = dict(metano=metano, sombra=sombra, mancha=dentro, anel=anel, luz=corpo, onde=onde)
+    partes = dict(claro=claro, metano=metano, sombra=sombra, mancha=dentro, anel=anel, luz=corpo, onde=onde)
     np.savez(TRABALHO / "desenho.npz", **{k: encolhe(a, 2).astype(np.float32) for k, a in partes.items()})
     print("tom", np.percentile(cor, [0.5, 5, 25, 50, 75, 95, 99.5]).round(3), "média", cor.mean().round(3))
     for nivel, k in enumerate((4, 2, 1)):
@@ -238,8 +242,9 @@ def imagens():
     """Do que `mar` calculou para o que o jogo lê."""
     r, f = np.load(TRABALHO / "mar.npz"), np.load(TRABALHO / "desenho.npz")
     luz = N.claridade(r)
-    luz = (0.45 + 1.5 * (luz - np.median(luz))) * (1 - 0.72 * f["sombra"] * (1 - f["metano"]))
-    luz += (0.95 - luz) * 0.7 * f["metano"]
+    # As faixas e a Mancha são escuras na luz, e não no tom: assim o tom só clareia do mar até as correntes, sem contorno preto em volta delas.
+    luz = (0.45 + 1.5 * (luz - np.median(luz))) * (1 - 0.72 * f["sombra"] * (1 - f["metano"])) * (0.62 + 0.76 * f["claro"]) * (1 - 0.72 * f["mancha"])
+    luz += (0.88 - luz) * 0.7 * f["metano"]
     print("luz do mar", np.percentile(luz, [1, 10, 50, 90, 99]).round(2))
     for nivel, k in enumerate((4, 2, 1)):
         grava(encolhe(luz, k), f"mar-luz-{nivel}.webp")
@@ -252,14 +257,14 @@ def imagens():
 
 
 # Os volumes de Júpiter que servem aqui. A letra é o lado do voo.
-VOLUMES = [*(f"{n}-{lado}" for n in ("torre-1", "torre-2", "monte-1", "monte-2", "monte-4", "nevoa-1", "nevoa-2") for lado in "de"), "tufo-1", "tufo-2"]
+VOLUMES = [*(f"{n}-{lado}" for n in ("torre-2", "monte-1", "monte-2", "monte-4", "nevoa-1", "nevoa-2") for lado in "de"), "tufo-1", "tufo-2"]
 LARGURA_FOLHA = 3168
 
 
 def acende(r, cobre):
     """A luz de Netuno nas mesmas nuvens: o sol fraco, e o clarão do horizonte, que vem de trás e acende o que se vira para ele."""
     w = cobre.shape[1]
-    lento = w / 190
+    lento = w / 130
     peso = ndimage.gaussian_filter(cobre, lento) + 1e-3
     frente = ndimage.gaussian_filter(r["fundo"] * cobre, lento) / peso * r["grosso"] * w
     dy, dx = np.gradient(frente)
@@ -267,7 +272,7 @@ def acende(r, cobre):
     vira = np.clip(-0.9 * dy + 0.45 * np.abs(dx) - 0.25, 0, None) / np.sqrt(1 + dx * dx + dy * dy)
     fina = cobre * np.exp(-3.2 * np.clip(ndimage.gaussian_filter(cobre, w / 50) - 0.42, 0, None) / 0.5)
     sol = 1 - np.exp(-0.42 * r["sol"])
-    return np.clip(0.05 + 0.4 * sol + 0.1 * r["ceu"] + 0.36 * vira + 0.5 * fina, 0, 0.97)
+    return np.clip(0.05 + 0.46 * sol + 0.14 * r["ceu"] + 0.2 * vira + 0.5 * fina, 0, 0.97)
 
 
 def fiapo(semente, n=(144, 1008)):
@@ -297,6 +302,11 @@ def folha():
         y, x = (np.arange(h)[:, None] + 0.5) / h, np.abs(2 * (np.arange(w)[None] + 0.5) / w - 1)
         pe = {"torre": 0.10, "monte": 0.2, "nevoa": 0.3}.get(nome.split("-")[0], 0.02)
         r["cobre"] = r["cobre"] * degrau(0, 1, y / pe + 0.3 * ruido * (y < pe * 2)) * degrau(0, 0.05, 1 - x) * degrau(0, 0.03, 1 - y)
+        if nome.startswith("tufo"):
+            # O que salta do mar e do gelo partido é pó: sem gomos, claro em cima e ralo, para não esconder o próximo vão.
+            mole = ndimage.gaussian_filter(r["cobre"], w / 11)
+            luz = np.clip(0.5 * ndimage.gaussian_filter(luz * r["cobre"], w / 16) / (mole + 0.1) + 0.2 + 0.4 * y, 0, 0.9)
+            r["cobre"] = 0.3 * mole ** 1.4 * np.clip(1 + 0.35 * ruido, 0.3, 1.5)
         prontas[nome] = dict(r, luz=luz, giro={"d": -25, "e": 25}.get(nome[-1], 0))
     for k in (1, 2, 3):
         prontas[f"fiapo-{k}"] = dict(fiapo(k), giro=0)

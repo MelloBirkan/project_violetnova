@@ -41,12 +41,13 @@ export class Mist implements Part {
         vertexShader: /* glsl */ `
         attribute vec4 aSpot, aLook;
         uniform vec4 uCells[${SPRITES.length}]; uniform float uTime;
-        varying vec2 vAt; varying vec3 vRay; varying float vThick;
+        varying vec2 vAt; varying vec3 vRay; varying float vThick, vRise;
         void main() {
           float sway = sin(uTime * 0.5 + aSpot.w * 40.0);
           vec3 p = aSpot.xyz + vec3((position.x - 0.5 + 0.03 * sway) * aLook.x, position.y * aLook.y * (1.0 + 0.06 * sway), 0.0);
           vec4 cell = uCells[int(aLook.z)];
           vAt = mix(cell.xy, cell.zw, vec2(position.x, 1.0 - position.y));
+          vRise = position.y;
           vRay = p - cameraPosition;
           vThick = aLook.w * smoothstep(3.0, 10.0, -vRay.z);
           vec4 eye = viewMatrix * vec4(p, 1.0);
@@ -57,12 +58,14 @@ export class Mist implements Part {
         }`,
         fragmentShader: /* glsl */ `
         uniform sampler2D uLit, uCover;
-        varying vec2 vAt; varying vec3 vRay; varying float vThick;
+        varying vec2 vAt; varying vec3 vRay; varying float vThick, vRise;
         ${AIR_GLSL}
         void main() {
-          float cover = texture2D(uCover, vAt).r * vThick;
+          // Lido borrado: o desenho de nuvem vira só névoa, sem gomo nem beirada.
+          // Embaixo ele se desfaz aos poucos sobre o mar.
+          float cover = texture2D(uCover, vAt, 4.0).r * vThick * smoothstep(0.0, 0.35, vRise);
           if (cover < 0.004) discard;
-          vec3 color = mix(vec3(0.012, 0.024, 0.058), vec3(0.13, 0.22, 0.4), texture2D(uLit, vAt).r);
+          vec3 color = mix(vec3(0.012, 0.024, 0.058), vec3(0.085, 0.165, 0.28), texture2D(uLit, vAt, 3.0).r);
           gl_FragColor = vec4(throughAir(color, vRay, 4.0), cover);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -89,17 +92,17 @@ export class Mist implements Part {
     }
   }
 
-  /** Assenta os tufos ao pé de um portal: os do meio rentes à parede, e mais baixos que o vão. */
+  /** Assenta os tufos ao pé de um portal: os do meio rentes à parede, os outros adiante dos blocos da frente, e todos mais baixos que o vão. */
   private settle(g: Gate, slot: number): void {
     const rand = rng(g.look * 2 ** 31);
     const to = this.buffer.array;
     for (let k = 0; k < this.each; k++) {
       const x = ((k + rand()) / this.each - 0.5) * 44;
-      const z = 3 + 4.5 * Math.min(1, Math.abs(x) / 9) + 2 * rand();
-      const wide = 13 + 12 * rand();
+      const z = 3.4 + 6 * Math.min(1, Math.max(0, Math.abs(x) - 2.5) / 4) + (Math.abs(x) < 6 ? 2 : 8) * rand() ** 2;
+      const wide = 13 + 14 * rand();
       const shape = (x > 0 ? 2 : 0) + (k & 1);
-      const tall = Math.min(this.shapes[shape] * wide * (1 + 0.5 * rand()), Math.abs(x) < 9 ? Math.max(1.2, g.y - 2.8) : 9);
-      to.set([x, this.ground(x, z - g.z) - 0.25 * tall, z - g.z, rand(), wide, tall, shape, 0.45 + 0.4 * rand()], (slot * this.each + k) * CARD);
+      const tall = Math.min(this.shapes[shape] * wide * (1.15 + 0.5 * rand()), Math.abs(x) < 9 ? Math.max(1.2, g.y - 2.8) : 9);
+      to.set([x, this.ground(x, z - g.z) - 0.15 * tall, z - g.z, rand(), wide, tall, shape, (0.4 + 0.6 * rand()) * (1 - 0.5 * Math.max(0, Math.abs(x) - 13) / 9)], (slot * this.each + k) * CARD);
     }
     this.buffer.needsUpdate = true;
   }

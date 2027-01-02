@@ -48,7 +48,8 @@ export const iceArches = ({ tier, assets, air, gravity, ground, mirror, fire }: 
     // Dali em diante o ar já virou céu. No nível mais leve, a troca pela malha simples vem antes.
     gone: 400,
     near: [60, 120, 150][tier],
-    leaves: async (uniforms) => frost(tier, await assets.texture(`geada-${tier}.webp`, { anisotropy: [1, 4, 8][tier] }), uniforms, gravity, air, mirror.horizon),
+    farShade: 20,
+    leaves: async (uniforms) => frost(tier, await assets.texture(`geada-${Math.min(1, tier)}.webp`, { anisotropy: [1, 4, 8][tier] }), uniforms, gravity, air, mirror.horizon),
     skin: {
       grain: 2.6,
       head: 'uniform vec3 uZenith, uHorizon, uSea, uFire; varying float vAge;',
@@ -60,39 +61,53 @@ export const iceArches = ({ tier, assets, air, gravity, ground, mirror, fire }: 
         vec3 side = abs(facing);
         float veil = texture2D(uGrain, side.z > max(side.x, side.y) ? deep.xy : side.x > side.y ? deep.zy : deep.xz).z;
         // Luz que atravessou o gelo até aqui. O vermelho morre primeiro: fino é azul-piscina, fundo é petróleo, e o miolo, quase preto.
-        float through = inner > 0.5 ? 0.3 + 0.5 * veil : 1.25 * pow(sheet.b, 3.0);
-        // O relevo miúdo quebra o brilho, mas mal escurece a face: a luz volta espalhada de dentro dela.
-        sun += 0.6 * dot(g, vPieceSun.xyz) * (1.7 - 0.9 * dust) * smoothstep(0.0, 0.3, sun);
+        float through = inner > 0.5 ? 0.3 + 0.5 * veil : 1.5 * pow(sheet.b, 4.0);
+        // O sol da folha, relido sem o ladrilho: na pedra ele morde a beirada da sombra, e no gelo liso isso viraria grão de areia.
+        float plane = mix(smoothstep(0.26, 0.36, light) * max(0.0, light - 0.28) / 0.72, max(0.0, dot(rockN, vPieceSun.xyz)), vPieceSun.w);
+        // A parede em volta do vão é gelo limpo e fundo: escura, ela faz as bordas e a luz que vem de trás saltarem à vista.
+        float wall = (1.0 - inner) * smoothstep(0.4, 0.9, rockN.z) * smoothstep(9.5, 5.0, length(vRockP.xy * vec2(0.75, 1.0)));
+        // Numa face grande e escura, o ladrilho do relevo apareceria repetido.
+        g *= 1.0 - 0.5 * wall;
+        // O relevo miúdo mal escurece a face: a luz volta espalhada de dentro dela.
+        sun = max(0.0, plane - 0.2 * dot(g, vPieceSun.xyz) * smoothstep(0.0, 0.3, plane));
         // O sol também entra pela face e se espalha logo abaixo dela.
-        through = clamp((through + 0.05 * sun) * (0.45 + 1.7 * veil) * (0.85 + 0.45 * m), 0.0, 1.0);
-        vec3 glow = pow(vec3(through), vec3(1.2, 1.0, 0.92)) * vec3(0.42, 0.88, 1.2) + vec3(0.005, 0.012, 0.024) * veil;
+        through = clamp((through + 0.1 * plane) * (0.3 + 2.2 * veil), 0.0, 1.0);
+        vec3 glow = pow(vec3(through), vec3(1.3, 1.0, 0.92)) * vec3(0.52, 0.9, 1.16) + vec3(0.003, 0.008, 0.016) * (0.5 + veil);
         // O vão é a parte mais clara: é por ele que a luz do horizonte entra.
         if (inner > 0.5) glow *= 0.35 + 1.5 * exp(-1.6 * vAge);
-        // Neve nos patamares, e geada áspera onde o vento bate.
-        float snow = (1.0 - inner) * smoothstep(0.62, 0.8, dust + 0.4 * (m - 0.32));
-        float rime = (1.0 - inner) * smoothstep(0.12, 0.6, dust + 0.5 * (m - 0.32)) * (1.0 - snow);
-        // O gelo limpo quase não devolve luz; a pele gasta pelo vento, ao sol, é quase branca.
-        vec3 body = vec3(0.085, 0.108, 0.12) * (0.65 + 1.1 * m);
-        diffuseColor.rgb = mix(mix(body, vec3(0.36, 0.42, 0.47) * (0.8 + 0.6 * m), 0.8 * rime), vec3(0.64, 0.72, 0.78) * (0.9 + 0.3 * m), snow) * vColor.rgb;
-        float clear = 1.0 - max(0.9 * snow, 0.45 * rime);
-        glow *= clear;
+        // Neve nos patamares, e geada fosca onde o vento bate. Ela cresce por baixo do relevo: a beirada é um degradê, não um recorte.
+        // Nas bordas do vão quase não assenta: ali o gelo tem de acender.
+        float bare = (1.0 - inner) * (1.0 - 0.8 * smoothstep(1.1, 0.2, abs(abs(vRockP.y) - 2.7)) * smoothstep(7.5, 5.5, abs(vRockP.x)));
+        float snow = bare * smoothstep(0.62, 0.8, dust + 0.25 * (m - 0.32));
+        float rime = bare * smoothstep(0.32, 0.8, dust + 0.14 * (m - 0.3)) * (1.0 - snow) * (1.0 - 0.7 * wall);
+        // O gelo limpo quase não devolve luz, fora as rachaduras, que são brancas; a pele gasta pelo vento é de um cinza frio.
+        vec3 body = mix(vec3(0.014, 0.036, 0.055), vec3(0.13, 0.18, 0.22), smoothstep(0.3, 0.8, m)) * vColor.rgb;
+        diffuseColor.rgb = mix(mix(body, vec3(0.13, 0.185, 0.25) * (0.85 + 0.5 * m), rime), vec3(0.37, 0.47, 0.58) * (0.9 + 0.3 * m), snow);
+        // De frente para o voo o sol só raspa: a face fica funda, e as que se viram para ele acendem ao lado dela.
+        float turned = smoothstep(0.5, 0.82, plane + 0.35 * dot(g, vPieceSun.xyz));
+        diffuseColor.rgb *= (0.5 + 0.75 * turned) * (1.0 - 0.58 * wall);
+        float clear = 1.0 - max(0.9 * snow, 0.6 * rime);
+        glow *= clear * (1.0 - 0.4 * wall);
         // Rente ao olho o gelo espelha: o clarão do horizonte, o alto escuro ou o mar.
-        vec3 bent = normalize(rockN + 0.35 * g);
+        vec3 bent = normalize(rockN + 0.25 * g);
         vec3 away = reflect(-eye, bent);
         vec3 seen = mix(uHorizon, away.y > 0.0 ? uZenith : uSea, smoothstep(0.0, 0.55, abs(away.y)));
         glow += seen * (0.02 + 0.5 * pow(1.0 - clamp(dot(eye, bent), 0.0, 1.0), 4.0)) * clear * (0.25 + 0.75 * rockBounce);
         // À sombra, a luz do céu entra no gelo limpo em vez de voltar: só a neve e a geada a devolvem.
         rockBounce *= 1.0 - 0.72 * clear;
-        // O sol acende só as facetas que o devolvem para a câmera: o brilho é seco e quebrado.
+        // A lasca virada para o sol vira prata, e a vizinha continua funda: é isso que diz que o gelo é liso e partido em planos.
         vec3 half_ = normalize(eye + vPieceSun.xyz);
-        float glint = pow(clamp(dot(normalize(rockN + 2.0 * g), half_), 0.0, 1.0), 60.0) * sun * (1.0 - 0.6 * snow);
-        glow += vec3(0.95, 1.05, 1.2) * glint * (0.35 + 1.5 * m);
+        float silver = smoothstep(0.5, 0.92, plane + 0.4 * dot(g, half_));
+        float spark = pow(clamp(dot(normalize(rockN + 2.0 * g), half_), 0.0, 1.0), 90.0);
+        glow += vec3(0.9, 1.0, 1.12) * plane * (1.0 - 0.8 * snow) * (1.0 - 0.6 * wall) * (0.3 * silver * silver * (0.7 + 0.8 * m) + 0.3 * spark);
         // O fogo dos motores pinta de leve o gelo por onde passa.
-        vec3 flame = uFire - (cameraPosition - vViewPosition * mat3(viewMatrix));
-        glow += vec3(1.0, 0.42, 0.14) * (0.12 + 0.5 * diffuseColor.r) * (0.35 + 0.65 * max(0.0, dot(normalize(flame), rockN))) * 1.6 / (1.0 + dot(flame, flame) * 0.35);
+        vec3 place = cameraPosition - vViewPosition * mat3(viewMatrix), flame = uFire - place;
+        glow += vec3(0.35, 0.6, 1.0) * (0.06 + 0.4 * diffuseColor.r) * (0.35 + 0.65 * max(0.0, dot(normalize(flame), rockN))) * 1.6 / (1.0 + dot(flame, flame) * 0.35);
         // O portal depois do próximo fica mais pálido: o olho sabe qual vem antes.
         float later = smoothstep(uNext + 4.0, uNext + 46.0, vViewPosition.z);
-        diffuseColor.rgb *= 1.0 - 0.5 * later;
-        totalEmissiveRadiance += mix(glow, vec3(0.035, 0.085, 0.2), 0.55 * later);`,
+        // Rente ao mar o gelo some dentro da névoa: nada de linha onde um entra no outro.
+        float low = exp(-max(0.0, place.y - 0.4) / (0.8 + 0.8 * veil));
+        diffuseColor.rgb *= (1.0 - 0.7 * later) * (1.0 - low);
+        totalEmissiveRadiance += mix(mix(glow, vec3(0.085, 0.18, 0.36), 0.75 * later), mix(vec3(0.028, 0.057, 0.105), vec3(0.013, 0.028, 0.062), low * low), low);`,
     },
   });

@@ -8,7 +8,7 @@ const BOX = [46, 20, 64];
 const LIFE = 2.6;
 const DRAG = 1.6;
 /** Grãos da faixa que corta o céu, em cada nível. */
-const DUST = [220, 480, 1000];
+const DUST = [260, 620, 1400];
 
 /**
  * Cada grão é uma tira fina, da cabeça até onde ele estava um instante atrás, como num filme. Tira, e não ponto: um risco
@@ -68,7 +68,7 @@ export class Wind implements Part {
   constructor(tier: Tier) {
     const box = BOX.map((m) => m.toFixed(1)).join(', ');
     this.root.add(
-      this.streaks([130, 280, 480][tier], /* glsl */ `
+      this.streaks([90, 190, 320][tier], /* glsl */ `
         void main() {
           const vec3 BOX = vec3(${box});
           vec3 low = vec3(uEye.x - BOX.x * 0.5, max(0.1, uEye.y - BOX.y * 0.55), uEye.z - BOX.z);
@@ -81,8 +81,10 @@ export class Wind implements Part {
           vec4 c = projectionMatrix * viewMatrix * vec4(at, 1.0);
           vec2 s = c.xy / max(c.w, 0.1);
           lit *= 0.08 + 0.92 * smoothstep(0.35, 0.95, length(s * vec2(0.9, 1.0)));
+          // Contra o céu escuro todo risco salta aos olhos: ali só passam uns poucos.
+          lit *= 1.0 - 0.8 * smoothstep(-0.1, 0.3, s.y);
           float deep = uEye.z - at.z;
-          lit *= smoothstep(1.5, 5.0, deep) * (1.0 - smoothstep(0.5, 1.0, deep / BOX.z));
+          lit *= smoothstep(4.0, 9.0, deep) * (1.0 - smoothstep(0.5, 1.0, deep / BOX.z));
           streak(at, pace, 0.006 + 0.012 * seed.y * seed.y, vec4(vec3(0.5, 0.74, 1.1) * (0.5 + 1.1 * seed.y), 0.15) * lit);
         }`),
       this.streaks(DUST[tier], /* glsl */ `
@@ -92,14 +94,14 @@ export class Wind implements Part {
           float haze = step(mod(floor(seed.x * ${DUST[tier].toFixed(1)}), 16.0), 0.5);
           float t = fract(seed.x + uTime * (0.006 + 0.01 * mix(seed.y, 0.5, haze)));
           vec2 luck = vec2(fract(seed.y * 37.0) + fract(seed.z * 91.0) + fract(seed.w * 53.0), fract(seed.z * 29.0) + fract(seed.w * 71.0) + fract(seed.y * 83.0)) - 1.5;
-          float loose = mix(0.05, 0.14, t * t) * (haze > 0.5 ? 0.5 : seed.w > 0.8 ? 2.4 : 1.0);
+          float loose = mix(0.03, 0.09, t * t) * (haze > 0.5 ? 0.45 : seed.w > 0.85 ? 3.0 : 1.0);
           vec3 way = normalize(mix(vec3(0.16, 0.0, -1.0), vec3(0.98, 0.72, -1.0), t) + vec3(luck.x, -luck.x * 1.2 + luck.y * 0.5, 0.0) * loose);
           float far = mix(330.0, 150.0, t);
-          float big = pow(fract(seed.w * 17.0), 9.0);
+          float big = pow(fract(seed.w * 17.0), 14.0);
           float twinkle = 0.65 + 0.35 * sin(uTime * (1.5 + 4.0 * seed.z) + seed.x * 90.0);
           float lit = smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.85, 1.0, t));
           vec3 ink = mix(vec3(0.12, 0.4, 1.1), vec3(0.6, 0.85, 1.2), big) * (0.9 + 1.6 * big) * twinkle;
-          streak(uEye + way * far, vec3(0.0, 0.0, -uSpeed), far * mix(0.0011 + 0.0022 * big, 0.06 + 0.05 * seed.y, haze), vec4(mix(ink, vec3(0.07, 0.31, 1.0) * ${[0.03, 0.015, 0.01][tier]}, haze), 0.0) * lit);
+          streak(uEye + way * far, vec3(0.0, 0.0, -uSpeed), far * mix(0.001 + 0.0017 * big, 0.035 + 0.03 * seed.y, haze), vec4(mix(ink, vec3(0.09, 0.31, 0.85) * ${[0.04, 0.02, 0.014][tier]}, haze), 0.0) * lit);
         }`),
       this.streaks([60, 130, 220][tier], /* glsl */ `
         uniform vec4 uGates[2];

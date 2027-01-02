@@ -53,10 +53,13 @@ export function frost(tier: Tier, photo: Texture, uniforms: RockUniforms, gravit
       .replace(
         /vec3 outgoingLight = [^;]+;/,
         /* glsl */ `
-        float tip = ice.g * ice.g;
-        vec3 white = mix(vec3(0.62, 0.8, 1.0), vec3(1.0, 0.5, 0.72), vColor.a);
-        vec3 outgoingLight = white * tip * (vec3(0.5, 0.62, 0.8) * vColor.r + (vec3(0.03, 0.055, 0.1) + uGlow * 0.2) * vColor.b);
-        outgoingLight = mix(outgoingLight, vec3(0.05, 0.11, 0.24), 0.5 * smoothstep(uNext + 4.0, uNext + 46.0, vViewPosition.z));`,
+        float tip = ice.g * ice.g * ice.g;
+        vec3 white = mix(vec3(0.8, 0.9, 1.0), vec3(1.0, 0.5, 0.72), vColor.a);
+        vec3 outgoingLight = white * tip * (vec3(0.95, 1.0, 1.08) * vColor.r + (vec3(0.03, 0.055, 0.1) + uGlow * 0.3) * vColor.b);
+        outgoingLight = mix(outgoingLight, vec3(0.095, 0.19, 0.37), 0.75 * smoothstep(uNext + 4.0, uNext + 46.0, vViewPosition.z));
+        // Rente ao mar o tufo some na névoa, como o gelo em que nasceu.
+        float rise = cameraPosition.y - (vViewPosition * mat3(viewMatrix)).y;
+        outgoingLight = mix(outgoingLight, vec3(0.028, 0.057, 0.105), exp(-max(0.0, rise - 0.4)));`,
       );
     air.apply(shader, 4);
   };

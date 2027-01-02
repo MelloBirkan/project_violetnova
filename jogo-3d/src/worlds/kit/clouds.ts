@@ -126,6 +126,8 @@ export interface SeaOptions {
   detail: readonly [number, number];
   /** Metros por segundo na beirada do redemoinho mais forte. */
   swirl: number;
+  /** Quanto o vento alisa o mar no redemoinho, de 0 a 1. Se não disser, 0,6. */
+  calm?: number;
   /** A camada rala que desliza por cima: altura e velocidade (x, z) em metros, tom, e quanto cobre à esquerda e à direita. */
   veil: { height: number; run: readonly [number, number]; tone: number; cover: readonly [number, number] };
   /** Quanto o tom muda à esquerda e à direita do voo. */
@@ -292,7 +294,7 @@ vec3 sea(vec3 ray) {
   float close = smoothstep(40.0, 10.0, length(ray)) * uVeil.z;
   fine = (fine + (texture2D(uDetail, p * ${(3.7 / options.detail[0]).toFixed(6)}).r - 0.5) * 1.15 * close) * (1.0 + 0.7 * close);
   // No redemoinho o vento alisa tudo, e a névoa se abre em volta dele.
-  fine *= 1.0 - 0.6 * vSwirl.b;
+  fine *= 1.0 - ${(options.calm ?? 0.6).toFixed(2)} * vSwirl.b;
   p -= slant * min(1.0, 2.0 / length(slant)) * fine * 0.45;
   // O redemoinho gira em duas cópias defasadas que se revezam: não para nunca e nunca estica demais.
   vec2 run = (vSwirl.rg - 0.5) * uVeil.w * ${(2 * TURN).toFixed(1)};
