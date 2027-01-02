@@ -131,6 +131,13 @@ export class Sound extends Effects {
     this.cue();
   }
 
+  /** Sobe a música que já toca ao volume cheio. */
+  swell(): void {
+    if (this.loud) return;
+    this.loud = true;
+    this.mix(0.35);
+  }
+
   /** Abaixa a música até esta fração do volume. */
   duck(level: number): void {
     this.ducked = level;
@@ -256,8 +263,7 @@ export class Sound extends Effects {
   /** O voo engrenou: a música sobe, e a voz do próximo mundo já pode vir. */
   private rise(): void {
     if (this.loud) return;
-    this.loud = true;
-    this.mix(0.35);
+    this.swell();
     const next = WORLDS[order(this.world) + 1];
     if (next) void this.speaker.prepare(`bem-vindo-${next.id}`);
   }

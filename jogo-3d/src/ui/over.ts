@@ -2,7 +2,7 @@ import { order, worldOf } from '../data/worlds';
 import { el } from './dom';
 import { aim, big, item, list, type Open, route, stage } from './parts';
 
-export const over: Open<'over'> = (ctx, { score, best, isNew, retry }, { world }) => {
+export const over: Open<'over'> = (ctx, { score, best, isNew, retry }, { world, save }) => {
   const main = item(() => ctx.send({ type: 'confirm' }), aim(retry ? 'Continuar a missão' : 'Nova missão desde a Terra'));
   const leave = item(() => ctx.send({ type: 'back' }), aim('Menu'));
   const points = `${score === 1 ? 'ponto' : 'pontos'}${isNew ? ', novo recorde' : best ? `, recorde ${best}` : ''}`;
@@ -11,7 +11,7 @@ export const over: Open<'over'> = (ctx, { score, best, isNew, retry }, { world }
   ctx.say(`Missão fracassada. ${score} ${points}.`);
   return {
     root: stage('fim', 'Fim de jogo',
-      el('header', 'topo', board, route(order(world)), el('p', '', `Mundo mais distante: ${worldOf(world).name}`)),
+      el('header', 'topo', board, route(order(world)), el('p', '', `Mundo mais distante: ${worldOf(save.furthest).name}`)),
       el('div', 'base', list('opcoes', main, leave))),
     main,
   };

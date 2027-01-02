@@ -47,7 +47,7 @@ bun run build    # gera dist/, um site estático
 | `?piloto` | O jogo joga sozinho |
 | `?semente=7` | Repete sempre o mesmo percurso |
 
-Nenhum deles mexe no progresso guardado.
+`nivel` e `controle` valem junto de `mundo`, `livre` ou `piloto`. Nenhum endereço mexe no progresso guardado.
 
 ## O que vem do jogo original
 
@@ -64,7 +64,7 @@ O que é diferente:
 
 ## Publicar na Vercel
 
-Este jogo mora numa pasta do repositório. Ao importar o repositório na Vercel, escolha `jogo-3d` em **Root Directory**. O resto (Vite, Bun e a pasta `dist`) ela reconhece sozinha.
+Este jogo mora numa pasta do repositório. Ao importar o repositório na Vercel, escolha `jogo-3d` em **Root Directory**. O resto (Vite, Bun e a pasta `dist`) ela reconhece sozinha. O caminho é esse: pelo comando `vercel`, o plano gratuito recusa pastas acima de 100 MB, e esta passa disso.
 
 ## Créditos
 

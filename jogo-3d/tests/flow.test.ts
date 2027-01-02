@@ -557,7 +557,7 @@ describe('conversa', () => {
 
   test('avançar cala a voz que tocava, e a música da Terra entra na última fala', () => {
     const game = new Game();
-    game.send('confirm').pick('dialogue');
+    game.send('confirm').pick('play');
     expect(game.song).toBeNull();
     for (let line = 1; line < DIALOGUE.length; line++) {
       game.news();
@@ -572,6 +572,15 @@ describe('conversa', () => {
     game.send('confirm').pick('restart');
     for (let line = 1; line < DIALOGUE.length; line++) game.send('confirm', 'confirm');
     expect(game.song).toBe('terra');
+  });
+
+  test('aberta pelo menu, ela fica sem música até o fim, e o menu volta com a do mundo de quem joga', () => {
+    save({ last: 'marte', furthest: 'marte' });
+    const game = new Game();
+    game.send('confirm').pick('dialogue');
+    for (let line = 1; line < DIALOGUE.length; line++) expect(game.send('confirm', 'confirm').song).toBeNull();
+    game.send('confirm', 'confirm').on('menu');
+    expect(game.song).toBe('marte');
   });
 
   test('voltar pula tudo de uma vez', () => {

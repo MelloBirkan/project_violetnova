@@ -4,11 +4,11 @@ import { LEVELS } from '../src/data/levels';
 import { worldOf, WORLDS, type World } from '../src/data/worlds';
 import { fly } from '../src/sim/bot';
 import { INSIDE, type Gate } from '../src/sim/gates';
-import { Sim, type Flight } from '../src/sim/sim';
+import { Sim, type FlightSetup } from '../src/sim/sim';
 import type { Item, SimEvent } from '../src/sim/types';
 
 /** Uma partida na Terra, no Fácil, segurando. Cada teste muda só o que importa. */
-const launch = (changes: Partial<Flight> = {}) => new Sim({ world: worldOf('terra'), level: LEVELS.facil, control: 'segurar', seed: 1, ...changes });
+const launch = (changes: Partial<FlightSetup> = {}) => new Sim({ world: worldOf('terra'), level: LEVELS.facil, control: 'segurar', seed: 1, ...changes });
 
 const play = (sim: Sim, seconds: number, each?: () => void) => {
   for (let i = 0; i < Math.round(seconds / CFG.step); i++) {
@@ -69,7 +69,7 @@ describe('igual ao original', () => {
   }
 
   /** Maior diferença de altura, em pixels, entre a nave daqui e a do pygame, até chegarem perto do teto ou do chão. */
-  function drift(world: World, control: Flight['control'], held: number) {
+  function drift(world: World, control: FlightSetup['control'], held: number) {
     const ship = new Spacecraft(0.25 * world.factor);
     const sim = launch({ world: { ...world, thrust: ship.thrustMultiplier, push: ship.thrustMultiplier }, control, endless: true });
     sim.phase = 'playing';
@@ -109,7 +109,7 @@ describe('igual ao original', () => {
 
 describe('motor', () => {
   /** Até onde a nave sobe, e em quanto tempo, apertando por `held` segundos. */
-  function climb(changes: Partial<Flight>, held: number) {
+  function climb(changes: Partial<FlightSetup>, held: number) {
     const sim = launch({ endless: true, ...changes });
     sim.press();
     play(sim, held);
@@ -319,7 +319,7 @@ describe('colecionáveis', () => {
   });
 
   test('as espécies saem com as chances do nível, e a arma só com a arma desligada', () => {
-    const share = (level: Flight['level']) => {
+    const share = (level: FlightSetup['level']) => {
       const kinds: Item['kind'][] = [];
       for (let seed = 1; seed <= 1500; seed++) kinds.push(...launch({ level, seed }).items.map((i) => i.kind));
       return ['vida', 'arma'].map((kind) => kinds.filter((k) => k === kind).length / kinds.length);
@@ -341,7 +341,7 @@ describe('colecionáveis', () => {
 
 describe('arma', () => {
   /** A nave parada no ar, com a arma ligada, e os portais nas alturas pedidas em relação a ela. */
-  function armed(changes: Partial<Flight>, ...above: number[]): Sim {
+  function armed(changes: Partial<FlightSetup>, ...above: number[]): Sim {
     const sim = launch(changes);
     sim.phase = 'playing';
     sim.weapon = CFG.weapon.seconds;
@@ -408,7 +408,7 @@ describe('arma', () => {
 
 describe('no mesmo passo vale a ordem do original: tiro, colecionável, portal e, por último, chão', () => {
   /** A nave, na última vida, um passo antes de o meio dela cruzar `z`, na altura `y` e parada no ar. */
-  function brink(z: number, y: number, changes: Partial<Flight> = {}): Sim {
+  function brink(z: number, y: number, changes: Partial<FlightSetup> = {}): Sim {
     const sim = launch({ lives: 1, ...changes });
     sim.press();
     until(sim, () => sim.speed === sim.course.speed, () => fly(sim));
@@ -461,7 +461,7 @@ describe('no mesmo passo vale a ordem do original: tiro, colecionável, portal e
 
 describe('mundo completo', () => {
   /** Joga até a meta do mundo. */
-  function complete(changes: Partial<Flight> = {}): Sim {
+  function complete(changes: Partial<FlightSetup> = {}): Sim {
     const sim = launch({ world: worldOf('marte'), ...changes });
     until(sim, () => sim.auto, () => fly(sim));
     return sim;

@@ -9,14 +9,14 @@ import type { Hit, Item, Shot, SimEvent } from './types';
 export type Phase = 'ready' | 'playing' | 'dead';
 
 /** Tudo que define uma partida. */
-export interface Flight {
+export interface FlightSetup {
   world: World;
   level: Level;
   control: Control;
   seed: number;
   /** Vidas com que a nave chega a este mundo; sem isto, as do começo do nível. */
   lives?: number;
-  /** O voo sem fim do protótipo: sem meta e sem colecionáveis. */
+  /** O voo sem fim (`?livre`): sem meta e sem colecionáveis. */
   endless?: boolean;
 }
 
@@ -78,7 +78,7 @@ export class Sim {
   /** O próximo colecionável a nascer. */
   private spot!: Spot;
 
-  constructor(private readonly flight: Flight) {
+  constructor(private readonly flight: FlightSetup) {
     const { world, level, control, seed, endless } = flight;
     this.physics = physicsFor(world);
     this.course = courseFor(world, level);

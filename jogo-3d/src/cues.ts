@@ -23,6 +23,8 @@ export class Cues {
       if (screen.id === 'leaving') sound.goal();
       else if (screen.id === 'victory') sound.victory();
       else if (screen.id === 'over' && screen.isNew) sound.record();
+      // A faixa pode ter vindo baixa de um voo que mal começou.
+      else if (screen.id === 'menu' || screen.id === 'music') sound.swell();
     }
     this.screen = screen;
 

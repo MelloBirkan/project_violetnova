@@ -5,7 +5,8 @@
 Tudo é convexo e exato: cada cristal são três pares de faces paralelas, como no quartzo, e uma ponta de seis facetas. Por isso
 a luz também sai exata: um raio atravessa cada cristal numa conta só, e o que ele andou lá dentro diz quanto perdeu.
 Escreve em public/mundos/urano: portais-<nível>.glb, portal-luz-<nível>.webp, cristais.json (as medidas de cada cristal, com
-que o shader refaz por dentro o caminho do olhar) e gelo-<nível>.webp (o ladrilho de véus, riscos e casca).
+que o shader refaz por dentro o caminho do olhar) e gelo-<nível>.webp (o ladrilho de véus, riscos e casca). A etapa `gelo`
+precisa da foto Ice003, da ambientCG (CC0), em <pasta de trabalho>/gelo.
 """
 import json
 import struct

@@ -9,7 +9,7 @@ import type { Action, FlowEvent, Option, OptionId, Save, Screen, ScreenId, State
 type ScreenOf<K extends ScreenId> = Extract<Screen, { id: K }>;
 
 /** Tempos do fluxo, em segundos. */
-const TIME = {
+export const TIME = {
   /** Mundo completo: o voo fica à vista por isto antes da viagem. */
   leaving: 4,
   /** A viagem dura no mínimo isto e a voz de boas-vindas. */
@@ -364,11 +364,11 @@ export class Flow {
     this.line(0);
   }
 
-  /** A última fala já traz a música da Terra, para onde a missão vai. */
+  /** A última fala já traz a música da Terra, para onde a missão vai. Aberta pelo menu, quem traz a música é ele, na volta. */
   private line(line: number): void {
     this.show({ id: 'dialogue', line, typed: 0 });
     this.events.push({ type: 'voice', voice: voiceOf(line) });
-    if (line === DIALOGUE.length - 1) this.song('terra');
+    if (line === DIALOGUE.length - 1 && !this.demo) this.song('terra');
   }
 
   private nextLine(screen: ScreenOf<'dialogue'>): void {

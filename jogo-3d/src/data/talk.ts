@@ -20,7 +20,7 @@ const toward = ({ to, name }: World) => `para ${to === 'à' ? 'a ' : ''}${name}`
  * para quem joga no toque.
  */
 export const TALK = {
-  control: (control: Control) => talk('normal', `Modo de controle: ${control === 'segurar' ? 'Segurando' : 'Toque'}`),
+  control: (control: Control) => talk('normal', `Modo de controle: ${control === 'segurar' ? 'Segurar' : 'Toque'}`),
 
   /** Na chegada a cada mundo. */
   travel: (world: World) => talk('excited', `Entrando na órbita ${of(world)}!`),

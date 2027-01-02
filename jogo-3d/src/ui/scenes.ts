@@ -1,6 +1,7 @@
 import { DIALOGUE } from '../data/dialogue';
 import { FACTS } from '../data/facts';
 import { order, WORLDS, worldOf } from '../data/worlds';
+import { TIME } from '../flow/flow';
 import { cat, face, heft } from './art';
 import { button, el, watch } from './dom';
 import { Speech } from './nova';
@@ -34,10 +35,8 @@ export const dialogue: Open<'dialogue'> = (ctx) => {
   };
 };
 
-/** Da viagem, em segundos: até quando o nome do mundo fica no visor, quanto a legenda espera sem voz... */
-const [NAME, SILENT] = [2, 9];
-/** ...e desde quando o fluxo aceita seguir em frente e, se o mundo não chega, voltar ao menu. */
-const [SKIP, STUCK] = [1, 3];
+/** Na viagem, até quando o nome do mundo fica no visor, em segundos. */
+const NAME = 2;
 
 /** O texto mora no visor da cabine, um passo por vez: o nome do mundo e, depois, o que a voz diz. */
 export const travel: Open<'travel'> = (ctx, { to, again }) => {
@@ -69,11 +68,11 @@ export const travel: Open<'travel'> = (ctx, { to, again }) => {
     main,
     update({ ready, time }) {
       // Uma voz que nem chega a tocar acaba antes do primeiro segundo.
-      heard ||= ctx.speaking && time > SKIP;
-      const late = !ready && time > SKIP && (hurry || (heard ? !ctx.speaking : time > SILENT));
+      heard ||= ctx.speaking && time > TIME.skip;
+      const late = !ready && time > TIME.skip && (hurry || (heard ? !ctx.speaking : time > TIME.silent));
       caption(!late && !again && time > NAME);
       loading(late);
-      stuck(late && time > STUCK);
+      stuck(late && time > TIME.travel);
     },
   };
 };

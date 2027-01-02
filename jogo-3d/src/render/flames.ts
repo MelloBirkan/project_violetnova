@@ -1,13 +1,4 @@
-import {
-  AdditiveBlending,
-  BoxGeometry,
-  Mesh,
-  MeshLambertMaterial,
-  MeshStandardMaterial,
-  ShaderMaterial,
-  type MeshLambertMaterialParameters,
-  type WebGLProgramParametersWithUniforms,
-} from 'three';
+import { AdditiveBlending, BoxGeometry, Mesh, ShaderMaterial } from 'three';
 import type { Tier } from './types';
 
 /** Bocais retangulares em metros, no espaço da nave: centro em ±x, y; meia largura e meia altura; z da saída. */
@@ -130,35 +121,3 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-
-export interface HeroOptions extends MeshLambertMaterialParameters {
-  key: string;
-  roughness: number;
-  /** Multiplica o preenchimento na sombra. */
-  fill?: number;
-  /** Mudança extra no shader. */
-  patch?: (shader: WebGLProgramParametersWithUniforms) => void;
-}
-
-/**
- * Luz só da personagem das cenas, para a silhueta aparecer até na sombra: preenchimento
- * neutro, rebatimento quente do chão e contorno fino.
- */
-export function heroMaterial(tier: Tier, { key, roughness, fill = 1, patch, ...params }: HeroOptions): MeshStandardMaterial | MeshLambertMaterial {
-  const material = tier > 0 ? new MeshStandardMaterial({ ...params, roughness }) : new MeshLambertMaterial(params);
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', HERO.replace('FILL', fill.toFixed(2)));
-    patch?.(shader);
-  };
-  material.customProgramCacheKey = () => `hero|${key}`;
-  return material;
-}
-
-const HERO = /* glsl */ `
-{
-  float up = dot(normal, viewMatrix[1].xyz);
-  float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-  vec3 fill = mix(vec3(0.22, 0.19, 0.15), vec3(0.16, 0.16, 0.165), up * 0.5 + 0.5);
-  totalEmissiveRadiance += diffuseColor.rgb * fill * FILL + vec3(0.10, 0.105, 0.12) * rim;
-}
-`;

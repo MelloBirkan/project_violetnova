@@ -4,9 +4,10 @@ import { Sound } from '../src/audio/sound';
 import { Speaker } from '../src/audio/speaker';
 import { tuneOf } from '../src/audio/tune';
 import { VOLUME } from '../src/audio/volume';
+import { Cues } from '../src/cues';
 import { SONGS } from '../src/data/songs';
 import { type WorldId, WORLDS } from '../src/data/worlds';
-import type { VoiceId } from '../src/flow/types';
+import type { Screen, State, VoiceId } from '../src/flow/types';
 
 /** Um elemento de áudio que só anda quando o teste manda. */
 class Tape {
@@ -227,6 +228,25 @@ describe('o som inteiro', () => {
     sound.song(null);
     await pass(1);
     expect([level(inside), inside.deck.paused]).toEqual([0, true]);
+  });
+
+  test('pausar cedo e voltar ao menu não deixa a música baixa', async () => {
+    const { sound, inside } = open();
+    const cues = new Cues(sound);
+    const see = async (screen: Screen) => {
+      cues.listen({ screen } as State);
+      await pass(0.1);
+      return level(inside);
+    };
+    sound.unlock();
+    sound.song('marte');
+    await pass(0.1);
+    sound.start();
+    expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.43);
+    expect(await see({ id: 'flight', paused: {} } as Screen)).toBeCloseTo(0.215);
+    expect(await see({ id: 'menu' } as Screen)).toBe(1);
+    sound.start();
+    expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.43);
   });
 
   test('pedidos em rajada param na última faixa, e apertar sem parar não adia a troca', async () => {

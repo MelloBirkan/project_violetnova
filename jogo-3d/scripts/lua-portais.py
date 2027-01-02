@@ -2,6 +2,8 @@
 
     python scripts/lua-portais.py <pasta de trabalho>
 
+Foi o primeiro dos scripts de portais e não usa formacoes.py, que nasceu dele.
+
 Precisa de numpy<2.6 scipy numba scikit-image opencv-python-headless embreex xatlas trimesh pillow
 fast-simplification meshoptimizer, e de npx. Baixa as rochas escaneadas da Poly Haven (CC0) e guarda
 cada etapa na pasta de trabalho: apague um arquivo de lá para refazer aquela etapa. Leva uns 40 minutos em dois núcleos.

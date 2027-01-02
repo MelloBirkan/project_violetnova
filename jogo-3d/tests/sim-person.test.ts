@@ -5,7 +5,7 @@ import { worldOf, WORLDS, type WorldId } from '../src/data/worlds';
 import { wantsThrust } from '../src/sim/bot';
 import { INSIDE } from '../src/sim/gates';
 import { rng } from '../src/sim/rng';
-import { Sim, type Flight } from '../src/sim/sim';
+import { Sim, type FlightSetup } from '../src/sim/sim';
 
 /**
  * Uma pessoa boa de jogo, em segundos e metros: o atraso entre ver e mexer o dedo, o aperto mais curto, o menor tempo com o dedo
@@ -30,7 +30,7 @@ class Person {
   private last: Move = { meant: -1, real: -1, on: false };
   private now = 0;
 
-  constructor(flight: Flight) {
+  constructor(flight: FlightSetup) {
     this.sim = new Sim(flight);
     this.rand = rng(flight.seed * 7919);
     this.plan(HAND.react, 0, true);
@@ -105,7 +105,7 @@ class Person {
 }
 
 /** Pontos de `runs` partidas, em ordem. Cada uma para na última batida ou na meta do mundo. */
-function scores(flight: Omit<Flight, 'seed'>, runs: number): number[] {
+function scores(flight: Omit<FlightSetup, 'seed'>, runs: number): number[] {
   return Array.from({ length: runs }, (_, i) => {
     const person = new Person({ ...flight, seed: i + 1 });
     while (person.sim.phase !== 'dead' && person.sim.score < flight.world.goal) person.step();
@@ -114,7 +114,7 @@ function scores(flight: Omit<Flight, 'seed'>, runs: number): number[] {
 }
 
 /** Quantas de `runs` partidas chegam à meta. */
-const arrive = (flight: Omit<Flight, 'seed'>, runs: number) => scores(flight, runs).filter((score) => score >= flight.world.goal).length;
+const arrive = (flight: Omit<FlightSetup, 'seed'>, runs: number) => scores(flight, runs).filter((score) => score >= flight.world.goal).length;
 
 describe('uma pessoa boa de jogo', () => {
   for (const id of ['mercurio', 'marte', 'lua'] as WorldId[]) {

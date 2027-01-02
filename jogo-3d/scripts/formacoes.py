@@ -1,5 +1,6 @@
 """Ferramentas para esculpir os portais de um mundo e assar a luz deles. O que é de cada mundo (forma, cor, pedra) fica no
-script dele, que descreve um `World` e chama `make`: lua-portais.py é o exemplo.
+script dele, que descreve um `World` e chama `make`: mercurio-portais.py é o exemplo mais curto. O da
+Lua veio antes deste arquivo e anda sozinho.
 
 Precisa de numpy<2.6 scipy numba scikit-image opencv-python-headless embreex xatlas trimesh pillow
 fast-simplification meshoptimizer, e de npx. Cada etapa fica guardada na pasta de trabalho, que é o primeiro

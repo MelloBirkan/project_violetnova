@@ -1,4 +1,4 @@
-import type { Material, WebGLProgramParametersWithUniforms } from 'three';
+import type { WebGLProgramParametersWithUniforms } from 'three';
 
 /** 1 onde não há ar (Lua e Mercúrio) e 0 nos outros mundos, em que o ar já esconde o que está longe. */
 export const BEND = { value: 1 };
@@ -23,10 +23,4 @@ export function bendShader(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nuniform float uBend;')
     .replace('#include <project_vertex>', `#include <project_vertex>\n${BEND_GLSL}`);
-}
-
-export function bendMaterial<M extends Material>(material: M, key = 'bend'): M {
-  material.onBeforeCompile = bendShader;
-  material.customProgramCacheKey = () => key;
-  return material;
 }

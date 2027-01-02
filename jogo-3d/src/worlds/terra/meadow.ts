@@ -131,7 +131,6 @@ function reliefTexture({ n, period, h }: Relief): DataTexture {
   return t;
 }
 
-/** Cartões da folha: [colunas, fileiras, linha de cima, altura da linha], em frações, e o tamanho de cada um em metros. Os mesmos números de scripts/terra-campo.py. */
 const vertex = (tier: Tier, { n, period }: Relief) => /* glsl */ `
 #include <common>
 #if NUM_DIR_LIGHT_SHADOWS > 0
@@ -182,6 +181,8 @@ void main() {
   // Que planta nasce aqui. Nas linhas de cima da folha, capim baixo, arbustos e pedras; nas de baixo, moitas, hastes secas e flores.
   float pick = b.x;
   float red = 0.01 + max(0.0, 0.6 * patchy.y - 0.3), white = 0.025 + max(0.0, 0.3 - 0.6 * patchy.y);
+  // O cartão na folha: qual deles, a faixa em que está (quartos da altura) e em quantas colunas e linhas ela se divide.
+  // Estes números e os tamanhos, em metros, são os de scripts/terra-campo.py.
   vec4 card;
   vec2 size;
   if (pick < red) { card = vec4(8.0 + floor(b.y * 3.999), 2.0, 8.0, 4.0); size = vec2(0.72); }
