@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>VioletNova</title>
-    <meta name="description" content="Pilote a NOVA-22 e atravesse as formações de rocha da Lua, na gravidade de lá. Segure para subir, solte para descer." />
+    <meta name="description" content="Viaje da Terra a Netuno com a gata Violet e a NOVA-22. São nove mundos, cada um com a sua gravidade: segure para subir, solte para descer." />
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/icone.svg" type="image/svg+xml" />
@@ -16,46 +16,37 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:title" content="VioletNova" />
-    <meta property="og:description" content="Um voo rasante sobre a Lua na nave NOVA-22. Segure para subir, solte para descer." />
+    <meta property="og:description" content="Nove mundos, cada um com a sua gravidade. Segure para subir, solte para descer." />
     <style>
-      html { background: #000; }
+      /* Vale desde o primeiro instante, e também se o estilo do jogo não chegar. */
+      html { background: #000; color: #fff; }
+      #voar { visibility: hidden; }
+      #espera { position: fixed; left: 24px; right: 24px; bottom: 32px; font: 26px/32px sans-serif; }
+      #espera p { margin: 0; }
+      #espera button { display: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+      .falhou #espera button { display: block; }
     </style>
   </head>
   <body>
     <canvas id="tela"></canvas>
-    <button id="voar" type="button" aria-label="Voar"></button>
-    <div id="hud">
-      <h1 class="titulo">VioletNova</h1>
-      <p class="dica"></p>
-      <div class="placar">
-        <div class="pontos" aria-hidden="true">0</div>
-        <p class="recorde"></p>
-        <p class="de-novo"></p>
-      </div>
-      <p class="aviso" role="status"></p>
-    </div>
-    <button id="som" type="button" aria-label="Som" aria-pressed="true">
-      <svg viewBox="-1 -1 14 13" aria-hidden="true">
-        <path d="M0 3h2v5H0zM2 2h1v7H2zM3 1h1v9H3zM4 0h1v11H4z" />
-        <path class="ligado" d="M6 4h1v3H6zM8 1h1v1H8zM9 2h1v7H9zM8 9h1v1H8z" />
-        <path class="mudo" d="M7 3h1v1H7zM11 3h1v1h-1zM8 4h1v1H8zM10 4h1v1h-1zM9 5h1v1H9zM8 6h1v1H8zM10 6h1v1h-1zM7 7h1v1H7zM11 7h1v1h-1z" />
-      </svg>
-    </button>
-    <p id="espera" role="status">Preparando a nave</p>
+    <button id="voar" type="button" aria-label="Voar" aria-describedby="instrucao"></button>
+    <main id="ui"></main>
+    <div id="espera"><p role="status">Preparando a nave</p><button type="button">Tentar de novo</button></div>
     <noscript>
       <style>#espera { display: none; }</style>
-      <p style="color: #fff">O jogo precisa do JavaScript ligado.</p>
+      <p>O jogo precisa do JavaScript ligado.</p>
     </noscript>
     <script>
       // Fica fora do jogo para avisar até quando o próprio jogo não baixa.
       (function () {
-        var wait = document.getElementById('espera');
+        var again = document.querySelector('#espera button');
         addEventListener('error', function (e) {
           if (e.target.tagName !== 'SCRIPT') return;
-          wait.textContent = 'O jogo não carregou. Toque para tentar de novo.';
+          document.querySelector('#espera p').textContent = 'O jogo não carregou.';
           document.documentElement.classList.add('falhou');
+          again.focus();
         }, true);
-        wait.addEventListener('click', function () { location.reload(); });
+        again.addEventListener('click', function () { location.reload(); });
       })();
     </script>
     <script type="module" src="/src/main.ts"></script>

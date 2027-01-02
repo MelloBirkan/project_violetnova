@@ -1,0 +1,87 @@
+/* O voo: pontos e vidas num canto, a pausa no outro. O resto só aparece na hora em que serve. */
+.voo { padding: 0; overflow: hidden; pointer-events: none; }
+.painel { position: absolute; inset: 0; }
+.voo button { pointer-events: auto; }
+
+/* ------------------------------------------------------------ placar */
+.placar { display: grid; grid-template-columns: auto minmax(0, auto); justify-content: start; column-gap: calc(0.5 * var(--t)); }
+.voo .placar { position: absolute; top: var(--topo); left: var(--esq); }
+/* Com entrelinha de 0,7 a caixa do algarismo é a tinta dele. */
+.pontos { --aperto: -0.03em; position: relative; grid-area: 1 / 1 / 3; font-size: var(--n); font-weight: var(--peso); line-height: 0.7; letter-spacing: var(--aperto); margin-right: calc(-1 * var(--aperto)); transform: translateX(calc(var(--folga) * -1em)); }
+/* Com a largura igual para todos, o 1 deixa um buraco ao lado dele. */
+.pontos[data-texto^='1']:not([data-texto='1']) { --aperto: -0.1em; }
+/* Um ponto: a letra engorda um instante (ver flight.ts). */
+.voo .pontos::after { content: attr(data-texto); position: absolute; left: 0; top: 0; font-weight: calc(var(--peso) + 320); text-shadow: none; opacity: 0; }
+.meta { align-self: start; line-height: 0.7; }
+.placar .vidas { grid-area: 2 / 2; align-self: end; margin-left: calc(-0.1 * var(--caca)); }
+
+/* Bateu: a nave cai do lugar, e fica o contorno. */
+.mudou.vazia .casco { animation: cai var(--calmo) var(--sai); }
+/* Ganhou: enche de baixo para cima. */
+.mudou:not(.vazia) .casco { animation: enche var(--calmo) var(--sai); }
+/* A última cresce, ganha o contorno branco das outras, e o vermelho pulsa dentro dele. */
+.ultima .vida:first-child { width: calc(1.5 * var(--caca)); height: calc(1.5 * var(--caca)); transform-origin: 50% 100%; animation: cresce var(--calmo) var(--sai); }
+.ultima .vida:first-child .contorno path { opacity: 1; transform: none; }
+.ultima .vida:first-child .casco { color: var(--alerta); animation: pulsa 1.6s ease-in-out infinite; }
+
+/* ------------------------------------------------------------ um escuro que nasce no canto, atrás do placar e da instrução ou da arma: nem se nota */
+/* Atrás da fala não há nenhum: no meio do céu liso, qualquer mancha solta aparece. */
+.penumbra { --penumbra: 0.16; position: absolute; z-index: -1; pointer-events: none; }
+.do-placar { left: 0; top: 0; width: calc(var(--esq) + 300px); height: calc(var(--topo) + 0.7 * var(--n) + 110px); background: radial-gradient(farthest-side at 0 0, rgb(var(--tinta) / var(--penumbra)), rgb(var(--tinta) / calc(0.93 * var(--penumbra))) 30%, rgb(var(--tinta) / calc(0.6 * var(--penumbra))) 58%, rgb(var(--tinta) / calc(0.2 * var(--penumbra))) 82%, transparent); }
+.do-pe { left: 0; bottom: 0; width: calc(var(--esq) + 340px); height: calc(var(--pe) + 190px); background: radial-gradient(farthest-side at 0 100%, rgb(var(--tinta) / var(--penumbra)), rgb(var(--tinta) / calc(0.86 * var(--penumbra))) 40%, rgb(var(--tinta) / calc(0.35 * var(--penumbra))) 75%, transparent); opacity: 0; transition: opacity var(--rapido) linear; }
+:is(.instrucao, .tiro):not([hidden]) ~ .do-pe { opacity: 1; }
+
+/* ------------------------------------------------------------ a voz: embaixo do placar em pé; ao lado dele, deitado; no meio do alto, no computador */
+/* Ao lado, o recuo conta com o placar mais largo que existe: dois algarismos no peso de Júpiter e cinco vidas. */
+.vozes { position: absolute; top: calc(var(--topo) + 0.7 * var(--n) + 18px); left: var(--esq); right: var(--dir); }
+.vozes .balao { margin-right: -10px; }
+
+/* ------------------------------------------------------------ como sair do lugar, e o tiro: do lado do outro polegar */
+.instrucao { position: absolute; left: var(--esq); bottom: var(--pe); font-size: var(--g); line-height: var(--gl); font-weight: 400; }
+.instrucao span { display: block; }
+/* O traço do anel passa da caixa dos 76 do desenho: os quatro pixels o encostam na margem. */
+.tiro { position: absolute; left: calc(var(--esq) - 4px); bottom: calc(var(--pe) + 4px); width: var(--tiro); height: var(--tiro); display: grid; place-items: center; border-radius: 50%; }
+.tiro svg { position: absolute; inset: 0; }
+.tiro path { transition: opacity var(--rapido) linear; }
+.tiro:focus-visible { border-radius: 50%; }
+.tiro kbd { font-size: var(--g); font-weight: 400; }
+.tiro .gasto { opacity: 0.28; }
+
+/* O que aparece no meio do voo chega do lado de fora, seis pixels, e some devagar. */
+.balao, .completo, .instrucao, .tiro { animation: chega var(--rapido) var(--sai); transition: opacity var(--rapido) linear, display var(--rapido) allow-discrete; }
+:is(.balao, .instrucao, .tiro)[hidden] { opacity: 0; }
+
+/* ------------------------------------------------------------ pausa e fim de jogo: o placar fica, a cena escurece */
+:is([data-screen='pause'] .voo, .fim)::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(0deg, rgb(var(--tinta) / 0.84), rgb(var(--tinta) / 0.66) 28%, rgb(var(--tinta) / 0.36) 62%, rgb(var(--tinta) / 0.4)); }
+[data-screen='pause'] .painel > :not(.placar) { visibility: hidden; }
+[data-screen='pause'] .ultima .vida:first-child .casco { animation: none; }
+.pausada { pointer-events: auto; animation: none; }
+/* Dois algarismos e o título não cabem ao lado do botão de som: o título vai na linha de baixo, onde não há botão. */
+.fim h2 { grid-area: 2 / 2; align-self: end; margin-bottom: calc((0.7em - var(--gl)) / 2); font-size: var(--g); line-height: var(--gl); font-weight: 400; }
+.recorde { grid-area: 1 / 2; margin: calc((0.7em - var(--tl)) / 2) calc(var(--icone) + 6px) 0 0; text-wrap: balance; }
+
+@keyframes cai { from { opacity: 1; } to { opacity: 0; transform: translateY(14px) rotate(18deg); } }
+@keyframes enche { from { opacity: 0; transform: scale(0.4); } }
+@keyframes cresce { from { transform: scale(0.67); } }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes cai { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes enche { from { opacity: 0; } }
+  @keyframes cresce { from { opacity: 0; } }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .vozes { top: calc(var(--topo) - 6px); left: calc(var(--esq) + 141px + 100 * var(--u)); right: calc(var(--dir) + 44px); }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .vozes { left: calc(var(--esq) + 136px + 84 * var(--u)); }
+}
+@media (min-width: 700px) and (min-height: 600px) {
+  .completo .rota { width: 520px; max-width: 100%; }
+}
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 600px) {
+  .vozes { --recuo: calc(var(--esq) + 174px + 150 * var(--u)); --nome: min(150px, 13vw); top: calc(var(--topo) - 8px); left: var(--recuo); right: calc(var(--dir) + 64px); display: grid; grid-template-columns: minmax(0, max-content); justify-content: start; }
+  .balao { max-width: 680px; }
+}
+@media (orientation: landscape) and (min-width: 1280px) and (min-height: 600px) {
+  .vozes { right: var(--recuo); justify-content: center; }
+}

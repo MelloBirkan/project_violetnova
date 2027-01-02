@@ -2,14 +2,14 @@ import { expect, test } from 'bun:test';
 import { AutoQuality } from '../src/quality';
 
 /** Simula uma tela e um aparelho: o quadro demora o que for maior, a tela ou o desenho. */
-async function play(screen: number, frameTime: (dpr: number, frame: number) => number, seconds = 20, dpr = 1.5) {
+async function play(screen: number, frameTime: (dpr: number, frame: number, lens: boolean) => number, seconds = 20, dpr = 1.5, lens = false) {
   let clock = 0;
   globalThis.requestAnimationFrame = ((done: FrameRequestCallback) => (queueMicrotask(() => done((clock += 1000 / screen))), 0)) as never;
-  const stage = { pixelRatio: dpr, slowShadows: false, setDpr: (n: number) => void (stage.pixelRatio = n) };
+  const stage = { pixelRatio: dpr, lens, slowShadows: false, setDpr: (n: number) => void (stage.pixelRatio = n) };
   const quality = new AutoQuality(stage, true);
   await quality.calibrate();
   for (let t = 0, i = 0; t < seconds; i++) {
-    const dt = Math.max(1 / screen, frameTime(stage.pixelRatio, i));
+    const dt = Math.max(1 / screen, frameTime(stage.pixelRatio, i, stage.lens));
     quality.sample(Math.min(dt, 1));
     t += dt;
   }
@@ -39,4 +39,15 @@ test('economia de energia ligada no meio do jogo não borra a imagem de vez', as
   let t = 0;
   const stage = await play(60, () => ((t += 1 / 60), t > 8 ? 1 / 30 : 0.004), 30);
   expect(stage.pixelRatio).toBe(1.5);
+});
+
+test('a lente sai antes de a nitidez cair demais, e não sai à toa', async () => {
+  const cost = (dpr: number, _: number, lens: boolean) => (lens ? 0.0075 : 0.005) * dpr ** 2;
+  expect(await play(60, cost, 20, 2, true)).toMatchObject({ pixelRatio: 1.5, lens: true });
+  expect(await play(60, (...a) => cost(...a) * 1.4, 20, 2, true)).toMatchObject({ pixelRatio: 1.5, lens: false });
+  expect(await play(60, (...a) => cost(...a) * 3, 20, 1, true)).toMatchObject({ pixelRatio: 1, lens: false });
+});
+
+test('se desligar a lente e baixar a nitidez não ajuda, as duas voltam', async () => {
+  expect(await play(60, () => 0.033, 20, 2, true)).toMatchObject({ pixelRatio: 2, lens: true });
 });

@@ -16,9 +16,12 @@ export function guessTier(): Tier {
 
 const STEPS = [2, 1.5, 1.25, 1, 0.8, 0.65];
 
+/** Abaixo disto a perda de nitidez aparece mais do que a falta da lente. */
+const LENS_DPR = 1.5;
+
 /**
- * Mede os quadros e baixa a nitidez quando o aparelho não acompanha. Só desce: subir e descer
- * sem parar incomoda mais do que uma imagem um pouco menos nítida.
+ * Mede os quadros e, quando o aparelho não acompanha, baixa a nitidez até 1,5, desliga a lente e só
+ * então continua a descer. Não volta a subir: ir e vir incomoda mais do que uma imagem menos nítida.
  */
 export class AutoQuality {
   fps = 0;
@@ -26,10 +29,10 @@ export class AutoQuality {
   private times: number[] = [];
   private sum = 0;
   private wait = 0.5;
-  /** Nitidez e quadros por segundo antes da primeira redução. */
-  private start?: { dpr: number; fps: number };
+  /** Nitidez, lente e quadros por segundo antes da primeira redução. */
+  private start?: { dpr: number; lens: boolean; fps: number };
 
-  constructor(private readonly stage: Pick<Stage, 'pixelRatio' | 'setDpr' | 'slowShadows'>, private enabled: boolean) {}
+  constructor(private readonly stage: Pick<Stage, 'pixelRatio' | 'setDpr' | 'lens' | 'slowShadows'>, private enabled: boolean) {}
 
   /** Mede a tela parada: em economia de energia o iPhone só entrega 30 quadros, e isso não é lentidão. */
   async calibrate(): Promise<void> {
@@ -59,18 +62,21 @@ export class AutoQuality {
   private lower(): void {
     const { stage, fps } = this;
     const dpr = stage.pixelRatio;
-    this.start ??= { dpr, fps };
-    // Se menos pixels não ajudaram, o limite é outro, como a economia de energia: devolve a nitidez.
+    this.start ??= { dpr, lens: stage.lens, fps };
+    // Se menos pixels não ajudaram, o limite é outro, como a economia de energia: devolve tudo.
     if (dpr <= 1 && dpr < this.start.dpr && fps < this.start.fps * 1.05) {
       stage.setDpr(this.start.dpr);
+      if (this.start.lens) stage.lens = true;
       this.target = fps;
       this.start = undefined;
       return this.clear(0.5);
     }
     // Vai direto ao degrau que deve bastar; abaixo de 1, um de cada vez.
     const want = dpr * Math.sqrt(fps / this.target) * 1.03;
-    const next = STEPS.find((s) => s < dpr - 0.01 && (s <= want || s <= 1));
-    if (next !== undefined) stage.setDpr(next);
+    const floor = stage.lens ? LENS_DPR : 1;
+    const next = STEPS.find((s) => s < dpr - 0.01 && (s <= want || s <= floor));
+    if (stage.lens && !(next! >= floor)) stage.lens = false;
+    else if (next !== undefined) stage.setDpr(next);
     else {
       this.enabled = false;
       stage.slowShadows = true;

@@ -1,4 +1,49 @@
-VioletNova 3D usa o three.js e a fonte Jersey 15.
+VioletNova 3D
+O que o jogo usa, de onde veio e com que licença.
+
+===== Arte e personagens =====
+Violet, a NOVA-22 e a arte original são de Daniela Brazolin Flauto.
+As cenas com a Violet e os céus dos mundos foram gerados no Higgsfield, a partir dessa arte. A nave é construída por
+scripts/nave.py; as vistas de estúdio usadas na pintura dela também vieram de lá.
+
+===== Sons =====
+Vêm do jogo original, o Project VioletNova, as vozes, os miados, o impulso, a batida, a explosão e estas músicas, de
+mellogbirkan:
+- Terra: Cosmic Dreams
+- Mercúrio: Adorable Walk
+- Vênus: Aurora's Lullaby
+- Júpiter: Interstellar Odyssey
+- Saturno: Odyssey
+- Lua: Lunar Tides
+- Urano: Stellar Journey
+- Netuno: Cosmic Dreams 2
+
+A música de Marte, Red Horizon, foi gerada no Higgsfield para esta versão. Os outros sons são sintetizados pelo próprio jogo.
+
+===== Rochas, chão e pedras =====
+Feitos a partir de escaneamentos da Poly Haven, todos em domínio público, CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). Cada um fica em https://polyhaven.com/a/<nome>.
+- Terra, as muralhas: large_sandstone_blocks_01 e medieval_blocks_03.
+- Mercúrio: boulder_01, namaqualand_boulder_03, 04, 05 e 06, moon_rock_02 e 06, rock_face_03, rock_boulder_dry,
+  rock_boulder_cracked, moon_01 a 04, moon_macro_01 e moon_dusted_05.
+- Vênus: dark_rock, seaside_rock, rock_face_03, dry_riverbed_rock, rock_boulder_cracked, sand_03, dense_sand,
+  dry_ground_rocks, boulder_01, namaqualand_boulder_02, 03 e 04, rock_07, rock_09 e coast_rocks_05.
+- Marte: rock_boulder_cracked, rock_pitted_mossy, worn_rock_natural_01, cliff_side, rock_face_03, gravelly_sand,
+  sandy_gravel_02, red_laterite_soil_stones, sand_03, namaqualand_boulder_03, 04, 05 e 06, rock_07, rock_09 e boulder_01.
+- Lua: boulder_01, namaqualand_boulder_03 e 04, moon_rock_01 a 07, rock_face_03, rock_boulder_dry, moon_macro_01,
+  moon_01 a 04 e moon_dusted_05.
+
+===== Fotos e relevo do espaço =====
+- A Terra vista da Lua: NASA EPIC Team.
+- Relevo da Lua: NASA/GSFC/Arizona State University, NAC_DTM_APOLLO17.
+- Via Láctea de Mercúrio, recortada de "Deep Star Maps 2020" (https://svs.gsfc.nasa.gov/4851): NASA/Goddard Space Flight
+  Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC.
+- Planetas vistos da cabine e da vitória: mapas do Solar System Scope (https://www.solarsystemscope.com/textures/), licença
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Foram projetados em esferas e iluminados para as cenas.
+
+===== Folhas e reflexos =====
+- Hera da Terra: LeafSet017 e LeafSet029, da ambientCG (https://ambientcg.com), CC0 1.0.
+- Reflexo dos itens e do escudo: klippad_dawn_1, da Poly Haven (https://polyhaven.com/a/klippad_dawn_1), CC0 1.0.
 
 ===== three.js =====
 The MIT License
@@ -23,12 +68,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-===== Jersey 15 =====
-Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
+===== Letra Jost =====
+Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://openfontlicense.org
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------

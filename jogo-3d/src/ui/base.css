@@ -1,0 +1,200 @@
+/*
+ * A regra de tudo: o que é grande pesa o que o mundo pesa (--peso), e o que é pequeno não muda nunca. Cada tela tem
+ * no máximo três tamanhos de letra. Branco em duas forças, e uma cor só para uma coisa só: perigo (--alerta).
+ * Nada de caixa: o que se lê em cima da cena leva a sombra colada na letra.
+ */
+@font-face {
+  font-family: Jost;
+  src: url('@fontsource-variable/jost/files/jost-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* Até ela chegar, a letra do aparelho, ajustada para ocupar o mesmo lugar. */
+@font-face { font-family: 'Reserva Arial'; src: local('Arial'), local('Helvetica'), local('Liberation Sans'); size-adjust: 99%; ascent-override: 108%; descent-override: 38%; line-gap-override: 0%; }
+@font-face { font-family: 'Reserva Roboto'; src: local('Roboto'); size-adjust: 111%; ascent-override: 96%; descent-override: 34%; line-gap-override: 0%; }
+
+/* ------------------------------------------------------------ medidas: celular em pé */
+:root {
+  /* Um ponto de letra. Acompanha o tamanho do texto no aparelho, até 1,4 vez; os desenhos não crescem. */
+  --raiz: 16;
+  --u: clamp(1px, 1rem / var(--raiz), 1.4px);
+
+  --t: calc(18 * var(--u)); /* para ler */
+  --tl: calc(25 * var(--u));
+  --g: calc(26 * var(--u)); /* para escolher */
+  --gl: calc(32 * var(--u));
+  --n: calc(var(--t) + 2.857 * var(--tl)); /* os pontos: a tinta tem a altura de três linhas de texto */
+  --nome: min(84px, 21.5vw); /* o nome de um mundo */
+  --titulo: 66px;
+  --mundos: 34px; /* os nove nomes, na vitória */
+
+  --peso: 400; /* 200 mais 200 vezes a gravidade do mundo: a Terra é o peso normal da letra */
+  --traco: 2px;
+  --caca: 20px; /* lado de cada vida */
+  --caca-vao: 4px;
+  --rosto: 34px;
+  --icone: 24px;
+  --pausa-alta: 18px;
+  --pausa-barra: 3px;
+  --pausa-vao: 5px;
+  --tiro: 80px;
+  --marca: 14px; /* cada um dos dois traços em volta do escolhido */
+  --entra: calc(var(--marca) + 10px); /* quanto o escolhido anda, para o traço cair na margem */
+
+  --mira-traco: 2.5px; /* a mira do voo (aim.css); dobrada por inteiro, ela engrossa */
+  --mira-fora: 3px;
+
+  --branco: #fff;
+  --meio: rgb(255 255 255 / 0.82);
+  --alerta: #ff4d38;
+  --tinta: 7 10 18; /* só com ela se escurece: nas cenas, a noite; no voo, o céu do mundo quase preto */
+  /* Colada na letra: escurece só em volta dela, seja qual for o fundo. A letra grande precisa de menos. */
+  --sombra: 0 0 3px rgb(var(--tinta)), 0 0 3px rgb(var(--tinta)), 0 0 4px rgb(var(--tinta)), 0 0 4px rgb(var(--tinta)), 0 0 6px rgb(var(--tinta)), 0 0 6px rgb(var(--tinta)), 0 0 8px rgb(var(--tinta)), 0 0 8px rgb(var(--tinta)), 0 0 10px rgb(var(--tinta)), 0 0 12px rgb(var(--tinta));
+  --sombra-g: 0 0 3px rgb(var(--tinta)), 0 0 4px rgb(var(--tinta)), 0 0 6px rgb(var(--tinta)), 0 0 9px rgb(var(--tinta)), 0 0 14px rgb(var(--tinta) / 0.8);
+  --sombra-d: drop-shadow(0 0 1px rgb(var(--tinta))) drop-shadow(0 0 1px rgb(var(--tinta))) drop-shadow(0 0 1.5px rgb(var(--tinta) / 0.7)) drop-shadow(0 0 2px rgb(var(--tinta))) drop-shadow(0 0 3px rgb(var(--tinta)));
+
+  --topo: max(env(safe-area-inset-top, 0px) + 9px, 22px);
+  --esq: max(env(safe-area-inset-left, 0px), 24px);
+  --dir: max(env(safe-area-inset-right, 0px), 24px);
+  --pe: max(env(safe-area-inset-bottom, 0px) + 8px, 24px);
+
+  --sai: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --rapido: 160ms;
+  --calmo: 220ms;
+}
+:root:is([data-screen='flight'], [data-screen='pause'], [data-screen='leaving'], [data-screen='over']) { --tinta: var(--noite); }
+
+/* celular pequeno em pé */
+@media (max-width: 350px) {
+  :root { --t: calc(16 * var(--u)); --tl: calc(22 * var(--u)); --g: calc(22 * var(--u)); --gl: calc(28 * var(--u)); --nome: 68px; --titulo: 54px; --mundos: 29px; --caca: 18px; --caca-vao: 3px; --tiro: 76px; --esq: 20px; --dir: 20px; --pe: 16px; }
+}
+/* celular deitado */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --t: calc(17 * var(--u)); --tl: calc(24 * var(--u)); --g: calc(24 * var(--u)); --gl: calc(30 * var(--u)); --nome: 88px; --topo: max(env(safe-area-inset-top, 0px) + 9px, 20px); --pe: max(env(safe-area-inset-bottom, 0px), 18px); }
+}
+/* celular pequeno deitado */
+@media (orientation: landscape) and (max-height: 380px) {
+  :root { --t: calc(16 * var(--u)); --tl: calc(22 * var(--u)); --g: calc(22 * var(--u)); --gl: calc(28 * var(--u)); --nome: 74px; --titulo: 54px; --mundos: 29px; --caca: 18px; --caca-vao: 3px; --tiro: 76px; --pe: 14px; }
+}
+/* computador e tablet */
+@media (min-width: 700px) and (min-height: 600px) {
+  :root { --t: calc(22 * var(--u)); --tl: calc(32 * var(--u)); --g: calc(32 * var(--u)); --gl: calc(42 * var(--u)); --nome: 150px; --titulo: 120px; --mundos: 56px; --caca: 26px; --caca-vao: 5px; --rosto: 44px; --icone: 32px; --pausa-alta: 24px; --pausa-barra: 4px; --pausa-vao: 6px; --tiro: 92px; --marca: 18px; --topo: 48px; --esq: 56px; --dir: 56px; --pe: 48px; }
+}
+
+/* ------------------------------------------------------------ base */
+/* Dois toques seguidos nunca dão zoom; no iPhone e no iPad, o tamanho de texto do sistema chega pela fonte abaixo. */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@supports (-webkit-touch-callout: none) { html { --raiz: 17; font: -apple-system-body; } }
+
+*, ::before, ::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+body { color: var(--branco); font: 500 var(--t) / var(--tl) Jost, 'Reserva Arial', 'Reserva Roboto', sans-serif; font-variant-numeric: lining-nums tabular-nums; font-synthesis: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+h1, h2, p, ul, dl, dd { margin: 0; padding: 0; font: inherit; }
+ul { list-style: none; }
+b, em, strong, kbd { font: inherit; }
+a { color: inherit; text-decoration: none; }
+[hidden] { display: none !important; }
+
+#tela, #voar { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+:where(button) { margin: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: start; text-shadow: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* Apertou: o desenho encolhe, e a palavra, que não pode tremer, só baixa a luz. */
+button > svg { transition: transform 120ms var(--sai); }
+button:active > svg { transform: scale(0.92); }
+:is(.item, .seguir, .voltar, .pular):active { opacity: 0.6; }
+#voar, #ui { user-select: none; -webkit-user-select: none; }
+#voar { touch-action: none; -webkit-touch-callout: none; outline: none; cursor: default; }
+[data-screen='flight'] #voar { visibility: visible; }
+html:not(.pronto) :is(#tela, #ui) { visibility: hidden; }
+
+:where(#ui) svg { display: block; flex: none; overflow: visible; fill: none; stroke: currentColor; stroke-width: var(--traco); stroke-linecap: round; stroke-linejoin: round; }
+.cheio { fill: currentColor; stroke: none; }
+.pontos, .titulo, .destino, .mundos { text-shadow: var(--sombra-g); }
+/* Vai no desenho inteiro: o Safari não aplica filtro numa peça de dentro dele. */
+.contorno, .nova, .rota, .toca, .barras, .som svg, .tiro svg { filter: var(--sombra-d); }
+
+/* O foco do teclado. Nas listas e nas telas de um botão só, quem tem o foco já está entre os dois traços. */
+:where(#ui) :focus-visible { outline: var(--traco) solid; outline-offset: 6px; border-radius: 2px; filter: var(--sombra-d); }
+/* Ele anda sozinho com as telas: quem joga com o dedo ou o mouse não precisa ver por onde. */
+html:not(.teclado) :focus-visible, :is(.item, .seguir):focus-visible { outline: none; filter: none; }
+.aviso { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ------------------------------------------------------------ peças */
+/* A tinta encosta na margem: --folga é o que a caixa da letra passa dela. */
+.titulo, .destino { margin-left: calc(var(--folga) * -1em); white-space: nowrap; }
+/* Quanto mais pesado o mundo, mais larga a letra; e, ao lado do título, fica o botão de som. */
+.titulo { font-size: min(var(--titulo), (100vw - var(--esq) - var(--dir) - 42px) / (3.9 + 0.0018 * var(--peso))); font-weight: var(--peso); line-height: 0.95; letter-spacing: -0.015em; }
+.destino { font-size: var(--nome); line-height: 1; letter-spacing: -0.012em; }
+
+/* O escolhido fica na mira: os mesmos dois traços que, no voo, dizem que a nave passa. */
+.alvo { position: relative; display: inline-block; }
+.alvo::before, .alvo::after { content: ''; position: absolute; top: calc(0.5 * var(--gl)); width: var(--marca); height: var(--traco); background: currentColor; opacity: 0; transition: opacity var(--rapido) linear, transform var(--rapido) var(--sai); }
+.alvo::before { right: calc(100% + 10px); transform: translateX(-8px); }
+.alvo::after { left: calc(100% + 10px); transform: translateX(8px); }
+:is(.aqui, .item:focus, .seguir) .alvo::before, :is(.aqui, .item:focus, .seguir) .alvo::after { opacity: 1; transform: none; }
+
+/* As vidas: uma fila de naves. */
+.vidas { display: flex; align-items: end; gap: var(--caca-vao); }
+.vida { position: relative; width: var(--caca); height: var(--caca); }
+.vida svg { position: absolute; inset: 0; }
+/* Encolhido, o contorno tem por fora o mesmo tamanho da nave cheia, e some atrás dela. */
+.contorno path { stroke-width: 1.5px; vector-effect: non-scaling-stroke; opacity: 0.9; transform: scale(0.93); transform-origin: 12px 23px; }
+.casco { transform-origin: 50% 96%; }
+.vazia .casco { opacity: 0; }
+
+/* A viagem: nove paradas numa linha. */
+.rota { position: relative; width: 100%; max-width: 420px; height: 20px; }
+.caminho { position: absolute; inset: 9px 0 auto; height: var(--traco); background: currentColor; transform: scaleX(var(--onde)); transform-origin: 0 50%; }
+.rota i { position: absolute; top: 7px; left: calc(var(--i) * 100%); width: 6px; height: 6px; margin-left: -3px; border: 3px solid; border-radius: 50%; }
+.rota .falta { border-width: 1.5px; }
+.rota .aqui { visibility: hidden; }
+.vai { position: absolute; inset: 0; transform: translateX(calc(var(--onde) * 100%)); }
+.vai svg { position: absolute; left: -10px; width: 20px; height: 20px; transform: rotate(90deg); }
+
+/* A NOVA-22: um anel e dois olhos. Ela pisca ao começar a falar e, de vez em quando, até a voz acabar. */
+.nova { width: var(--rosto); height: var(--rosto); }
+.olhos { transform-origin: 0 -1px; }
+.falando .olhos { animation: pisca 2.8s linear infinite; }
+.balao { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: start; }
+.balao .nova { margin-top: calc((1.5 * var(--tl) - var(--rosto)) / 2); }
+/* Linhas do mesmo tamanho: o olho volta mais cedo para a nave. */
+.fala { text-wrap: balance; white-space: pre-line; }
+.resto { visibility: hidden; }
+
+/* Os cantos têm 44 px de toque e um desenho pequeno. No voo fica a pausa, e o som mora dentro dela. */
+.canto { position: fixed; top: calc(var(--topo) - 13px); right: calc(var(--dir) - 13px); width: 44px; height: 44px; display: grid; justify-items: end; padding: 13px; }
+.barras { width: calc(2 * var(--pausa-barra) + var(--pausa-vao)); height: var(--pausa-alta); shape-rendering: crispEdges; }
+.som { place-items: center; padding: 0; top: calc(var(--topo) - 11px); right: calc(var(--dir) + var(--icone) / 2 - 22px); }
+.som svg { width: var(--icone); height: var(--icone); }
+.som[aria-pressed='true'] .mudo, .som:not([aria-pressed='true']) .ligado { display: none; }
+:is([data-screen='flight'], [data-screen='pause'], [data-screen='leaving']) .som { display: none; }
+
+/* ------------------------------------------------------------ a espera do carregamento, na linha em que a abertura vai chamar */
+#espera { left: var(--esq); right: var(--dir); bottom: var(--pe); font: 400 var(--g) / max(44px, var(--gl)) Jost, 'Reserva Arial', 'Reserva Roboto', sans-serif; }
+#espera :is(p, button) { position: relative; width: fit-content; margin-left: var(--entra); }
+#espera :is(p, button)::before, #espera :is(p, button)::after { content: ''; position: absolute; top: 50%; width: var(--marca); height: var(--traco); background: currentColor; }
+#espera ::before { right: calc(100% + 10px); }
+#espera ::after { left: calc(100% + 10px); }
+/* Só opacidade: a luz não trava enquanto o jogo monta o mundo. */
+#espera p::before, #espera p::after { animation: pulsa 1.6s ease-in-out infinite; }
+.pronto #espera { display: none; }
+.falhou #espera { display: block; }
+.falhou #espera p { margin: 0 0 8px; font: 500 var(--t) / var(--tl) Jost, 'Reserva Arial', 'Reserva Roboto', sans-serif; }
+.falhou #espera p::before, .falhou #espera p::after { content: none; }
+.falhou :is(#tela, #voar, #ui) { display: none; }
+
+@keyframes surge { from { opacity: 0; } }
+@keyframes chega { from { opacity: 0; transform: translateX(-6px); } }
+@keyframes pulsa { 50% { opacity: 0.4; } }
+@keyframes pisca { from { transform: scaleY(0.1); } 6%, to { transform: none; } }
+
+@media (hover: hover) and (pointer: fine) {
+  .item:not(.aqui):hover .alvo::before, .item:not(.aqui):hover .alvo::after { opacity: 0.5; transform: none; }
+  :is(.voltar, .pular):hover { text-decoration: underline var(--traco); text-underline-offset: 6px; }
+}
+/* Com menos movimento nada anda: o que se movia só aparece ou some. O resto fica em flight.css. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes chega { from { opacity: 0; } }
+  @keyframes pulsa { from { opacity: 1; } }
+  @keyframes pisca { from { transform: none; } }
+  *, ::before, ::after { transition-property: opacity, visibility, display !important; }
+}

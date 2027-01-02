@@ -1,4 +1,4 @@
-import type { World } from './config';
+import type { World } from './data/worlds';
 
 /** Cada mundo tem o seu recorde. */
 const key = (world: World) => `violetnova3d.recorde${world.id === 'lua' ? '' : `.${world.id}`}`;

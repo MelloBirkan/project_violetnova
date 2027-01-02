@@ -1,8 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { groundHeight, heightfield, PERIOD } from '../src/render/heightfield';
-import { placeRocks } from '../src/render/scatter';
+import { heightAt } from '../src/worlds/kit/land';
+import { heightfield, PERIOD, placeRocks } from '../src/worlds/lua/heightfield';
+
+const groundHeight = (x: number, z: number) => heightAt(heightfield(), x, z);
 
 describe('chão da Lua', () => {
+  test('ao lado de um portal o chão não desce além do que o pé da rocha alcança', () => {
+    let lowest = 0;
+    for (let z = 0; z < PERIOD; z++) for (let x = -20; x <= 20; x++) lowest = Math.min(lowest, groundHeight(x, -z));
+    expect(lowest).toBeGreaterThan(-3);
+  });
+
   test('no caminho da nave o chão fica a menos de 0,4 m de y = 0', () => {
     let worst = 0;
     for (let z = 0; z < PERIOD; z += 0.5) for (let x = -8; x <= 8; x += 0.5) worst = Math.max(worst, Math.abs(groundHeight(x, -z)));

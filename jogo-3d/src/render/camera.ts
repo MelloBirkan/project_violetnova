@@ -18,7 +18,7 @@ export class CameraRig {
   private look = 0;
   /** 1 no menu, 0 em jogo: afasta e sobe um pouco a câmera para apresentar a nave. */
   private intro = 1;
-  /** Desliga tremor e mudança de campo de visão. */
+  /** Desliga balanço, tremor e mudança de campo de visão. */
   calm = false;
 
   constructor(private readonly camera: PerspectiveCamera) {
@@ -73,15 +73,17 @@ export class CameraRig {
 
     this.trauma = Math.max(0, this.trauma - realDt * 1.4);
     this.kick = damp(this.kick, f.thrust ? 1 : 0, f.thrust ? 9 : 5, realDt);
-    const s = this.calm ? 0 : this.trauma ** 2;
+    const live = this.calm ? 0 : 1;
+    const s = live * this.trauma ** 2 * degToRad(1.6);
     const t = f.time * 15;
-    const max = degToRad(1.6);
+    // Balanço lento de quem segura a câmera e o tremor fino do motor: menos de um décimo de grau, para não atrapalhar a mira.
+    const sway = (k: number) => live * degToRad(0.07 * wobble(f.time * 1.9, k) + 0.018 * this.kick * wobble(f.time * 62, k));
     // Numa subida longa a câmera ainda está presa no vão que passou: ela ergue os olhos para a nave não sair por cima.
     const top = Math.atan2(f.ship.y + 1.2 - this.camera.position.y, this.distance) - Math.atan(0.6 * Math.tan(degToRad(this.camera.fov / 2)));
     this.camera.rotation.set(
-      lerp(Math.max(degToRad(this.pitch), top), down, this.look) + s * max * wobble(t, 1),
-      s * max * wobble(t, 2),
-      s * max * 1.6 * wobble(t, 3),
+      lerp(Math.max(degToRad(this.pitch), top), down, this.look) + s * wobble(t, 1) + sway(4),
+      s * wobble(t, 2) + sway(5),
+      s * 1.6 * wobble(t, 3) + sway(6),
     );
     const fov = this.baseFov + (this.calm ? 0 : this.kick * 0.9 + clamp((f.speed - 20) / 11, 0, 1) * 3);
     if (Math.abs(fov - this.camera.fov) > 0.01) {

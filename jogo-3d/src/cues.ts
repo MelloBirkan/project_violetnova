@@ -1,0 +1,37 @@
+import type { Sound } from './audio/sound';
+import type { Action, Screen, State } from './flow/types';
+
+/** Os sons das telas. Os do voo são com o voo. */
+export class Cues {
+  private screen?: Screen;
+  private typed = 0;
+  private level = 1;
+
+  constructor(private readonly sound: Sound) {}
+
+  /** Um pedido da pessoa que mudou alguma coisa na tela. */
+  asked({ type }: Action): void {
+    if (type === 'up' || type === 'down') this.sound.move();
+    else if (type === 'back') this.sound.back();
+    else this.sound.choose();
+  }
+
+  /** A cada quadro: o que soa sem ninguém ter pedido. */
+  listen({ screen, nova }: State): void {
+    const { sound } = this;
+    if (screen !== this.screen) {
+      if (screen.id === 'leaving') sound.goal();
+      else if (screen.id === 'victory') sound.victory();
+      else if (screen.id === 'over' && screen.isNew) sound.record();
+    }
+    this.screen = screen;
+
+    const typed = screen.id === 'dialogue' ? screen.typed : (nova?.typed ?? 0);
+    if (typed > this.typed) sound.type();
+    this.typed = typed;
+
+    // Na pausa a música continua, mais baixa.
+    const level = screen.id === 'flight' && screen.paused ? 0.5 : 1;
+    if (level !== this.level) sound.duck((this.level = level));
+  }
+}

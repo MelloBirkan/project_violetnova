@@ -5,7 +5,7 @@
     "": {
       "name": "violetnova-3d",
       "dependencies": {
-        "@fontsource/jersey-15": "^6.0.1",
+        "@fontsource-variable/jost": "^6.0.2",
         "three": "^0.188.0",
       },
       "devDependencies": {
@@ -19,7 +19,7 @@
   "packages": {
     "@dimforge/rapier3d-compat": ["@dimforge/rapier3d-compat@0.21.0", "", {}, "sha512-tCl1HPGwOhn5aCQbgqWbOH+Nx/5fnr3IPAnzQuR7zIhC/raqi2yxC6LhvZqjdI2El5hQgY5RDAwDrAjAi2FdPA=="],
 
-    "@fontsource/jersey-15": ["@fontsource/jersey-15@6.0.1", "", {}, "sha512-9lyvTe1LSkSVdTi8/bYsSbT4TKF8nq7L18faAlvlHKUxyx3RajLlapxIk91pT2kUeaRnyItueYhyaxIk55Z/jA=="],
+    "@fontsource-variable/jost": ["@fontsource-variable/jost@6.0.2", "", {}, "sha512-00DivdqiwfnrRoV3YImrxZOjKS2Xv6eFQPO/4wROrN9tuiYqQorK6x8Q5ZV1w4CsrviiJubyp6Gir2GqLUT+BA=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.164.0", "", {}, "sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g=="],
 

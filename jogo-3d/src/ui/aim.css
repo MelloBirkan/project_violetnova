@@ -1,0 +1,10 @@
+/* Mira: uma linha em cada ponta de asa, no plano do próximo vão (ver aim.ts). Sempre branca: quem avisa é a dobra. */
+.mira { position: fixed; inset: 0; pointer-events: none; }
+.mira svg { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; fill: none; stroke-linecap: round; stroke-linejoin: round; will-change: transform; }
+/* A sombra são três traços, e não um filtro, que pesaria em algo que anda a cada quadro. */
+.mira path { stroke: rgb(0 0 0 / 0.15); stroke-width: 13px; }
+.mira path:nth-child(2) { stroke: rgb(0 0 0 / 0.26); stroke-width: 9.5px; }
+.mira path:nth-child(3) { stroke: rgb(0 0 0 / 0.4); stroke-width: 6.5px; }
+.mira path:nth-child(4) { stroke: #fff; stroke-width: 2.5px; }
+.mira .fora path:nth-child(4) { stroke-width: 3px; }
+html:not([data-screen='flight']) .mira { display: none; }
