@@ -78,10 +78,12 @@ export class CameraRig {
     const t = f.time * 15;
     // Balanço lento de quem segura a câmera e o tremor fino do motor: menos de um décimo de grau, para não atrapalhar a mira.
     const sway = (k: number) => live * degToRad(0.07 * wobble(f.time * 1.9, k) + 0.018 * this.kick * wobble(f.time * 62, k));
-    // Numa subida longa a câmera ainda está presa no vão que passou: ela ergue os olhos para a nave não sair por cima.
-    const top = Math.atan2(f.ship.y + 1.2 - this.camera.position.y, this.distance) - Math.atan(0.6 * Math.tan(degToRad(this.camera.fov / 2)));
+    // Presa no vão que passou, a câmera vira os olhos para a nave não sair da tela: por cima, numa subida longa, ou por
+    // baixo, numa queda.
+    const tilt = (y: number, share: number) => Math.atan2(f.ship.y + y - this.camera.position.y, this.distance) + Math.atan(share * Math.tan(degToRad(this.camera.fov / 2)));
+    const gaze = clamp(degToRad(this.pitch), tilt(1.2, -0.6), tilt(-0.6, 0.85));
     this.camera.rotation.set(
-      lerp(Math.max(degToRad(this.pitch), top), down, this.look) + s * wobble(t, 1) + sway(4),
+      lerp(gaze, down, this.look) + s * wobble(t, 1) + sway(4),
       s * wobble(t, 2) + sway(5),
       s * 1.6 * wobble(t, 3) + sway(6),
     );
