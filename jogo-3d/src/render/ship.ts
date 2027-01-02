@@ -134,6 +134,11 @@ export class Ship implements Part {
     this.gun.value.y = force;
   }
 
+  /** A rocha joga a nave para trás: os 15 pixels do original, uns 30 cm, e ela volta ao lugar. */
+  knock(): void {
+    this.kick.v += 16;
+  }
+
   /** Uma peça entrou: a cor dela corre do bico à cauda. */
   sweep(color: Vector3): void {
     this.flash.value.set(color.x, color.y, color.z, NOSE.z - 0.3);

@@ -41,7 +41,7 @@ function fakeShip() {
 
 const frame = (patch: Partial<Frame> = {}) =>
   ({
-    dt: 1 / 60, time: 1, phase: 'playing', ship: new Vector3(0, 6, 0), vy: 0, thrust: false, speed: 20, gates: [], items: [], shots: [], shield: 0, weapon: 0,
+    dt: 1 / 60, time: 1, phase: 'playing', ship: new Vector3(0, 6, 0), vy: 0, thrust: false, speed: 20, range: 50, gates: [], items: [], shots: [], shield: 0, weapon: 0,
     camera: { position: new Vector3(0, 8, 9.6) }, ...patch,
   }) as unknown as Frame;
 
@@ -202,7 +202,7 @@ describe('tiros', () => {
     const [shots, items] = [started(new Shots(1, ship)), started(new Items(1, ship))];
     const height = (bend: number) => {
       BEND.value = bend;
-      const f = frame({ shots: [shot(120)], items: [item('vida', 120)] });
+      const f = frame({ shots: [shot(40)], items: [item('vida', 40)] });
       shots.update(f);
       items.update(f);
       const at = new Matrix4();
@@ -210,17 +210,30 @@ describe('tiros', () => {
       return [streaks(shots).attributes.aBorn.getY(0), at.elements[13]];
     };
     const [flat, curved] = [height(0), height(1)];
-    for (const i of [0, 1]) expect(flat[i] - curved[i]).toBeCloseTo(bendDrop(129.6), 4);
+    for (const i of [0, 1]) expect(flat[i] - curved[i]).toBeCloseTo(bendDrop(49.6), 4);
   });
 
   test('segurando o gatilho, nenhum dardo fica sem ser desenhado', () => {
-    // O pior caso é Netuno: 54 m/s à frente da nave, um tiro a cada 0,15 s, até 200 m.
+    // Na Terra: 72 m/s à frente da nave, um tiro a cada 0,15 s, até 50 m do bico.
     const shots = started(new Shots(1, fakeShip().ship));
-    const flying = Array.from({ length: 25 }, (_, i) => ({ id: i, z: 2.1 + (24 - i) * 54 * 0.15, y: 6 }));
+    const flying = Array.from({ length: 5 }, (_, i) => ({ id: i, z: 2.1 + (4 - i) * 72 * 0.15, y: 6 }));
     shots.update(frame({ shots: flying }));
     const newest = streaks(shots).attributes.aBorn;
     const drawn = Array.from({ length: newest.count }, (_, i) => -newest.getZ(i));
-    for (const { z } of flying) if (z < 185) expect(drawn.some((d) => Math.abs(d - z) < 0.01)).toBe(true);
+    for (const { z } of flying) expect(drawn.some((d) => Math.abs(d - z) < 0.01)).toBe(true);
+  });
+
+  test('numa rajada rente ao chão e perto da rocha, nenhuma luz fica de fora', () => {
+    const { ship } = fakeShip();
+    ship.nose.y = 3;
+    const shots = started(new Shots(1, ship));
+    const flying = Array.from({ length: 5 }, (_, i) => ({ id: i, z: 10 + i * 8, y: 3 }));
+    const gates = flying.map(({ z }, index) => ({ index, z: z + 4, y: 9, gap: 5.2, look: 0, passed: false, broken: false }));
+    shots.fire(flying[0]);
+    shots.blast(new Vector3(0, 3, -30));
+    shots.update(frame({ dt: 0, shots: flying, gates }));
+    // Cinco dardos, cada um no chão e na rocha, o clarão no bico e os dois do impacto.
+    expect((shots.root.children[0] as Spill).geometry.instanceCount).toBe(13);
   });
 
   test('atirar dá o coice; o impacto some sozinho e o recomeço apaga tudo', () => {
@@ -270,7 +283,7 @@ describe('tiros', () => {
   test('uma rajada e vários impactos seguidos cabem na memória reservada', () => {
     const shots = started(new Shots(2, fakeShip().ship));
     for (let i = 0; i < 12; i++) shots.blast(new Vector3(0, 6, -20 - i));
-    shots.update(frame({ shots: Array.from({ length: 30 }, (_, i) => shot(4 + i * 5)) }));
+    shots.update(frame({ shots: Array.from({ length: 30 }, (_, i) => shot(4 + i * 1.5)) }));
     const g = streaks(shots) as BufferGeometry & { instanceCount: number };
     expect(g.instanceCount).toBeLessThanOrEqual(g.attributes.aBorn.count);
   });

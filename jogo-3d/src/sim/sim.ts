@@ -22,11 +22,13 @@ export interface FlightSetup {
 
 /** Até onde os portais existem à frente; eles nascem atrás do horizonte. */
 const GATE_HORIZON = 500;
-/** Até onde vão os tiros, e onde nascem os colecionáveis: de longe, são só um ponto. */
+/** Onde nascem os colecionáveis: de longe, são só um ponto. */
 const SIGHT = 200;
 /** O que fica para trás some depois destes metros. */
 const BEHIND = 60;
 
+/** Do meio da nave à ponta do bico. */
+const NOSE = CFG.ship.visual[2] / 2;
 /** Metade da altura da nave que colide. */
 const HALF = CFG.ship.hit[1] / 2;
 /** Mais baixo que isto, a nave está no chão. */
@@ -263,7 +265,7 @@ export class Sim {
     if (this.fireQueued && this.cooldown <= 0) {
       this.fireQueued = false;
       this.cooldown = CFG.weapon.every;
-      const shot = { id: this.fired++, z: this.z + CFG.ship.visual[2] / 2, y: this.y };
+      const shot = { id: this.fired++, z: this.z + NOSE, y: this.y };
       this.shots.push(shot);
       this.events.push({ type: 'shot', shot });
     }
@@ -272,7 +274,7 @@ export class Sim {
       // Dentro do vão, passa direto e segue para o portal seguinte.
       const g = this.gates.find((x) => !x.passed && !x.broken && Math.abs(shot.z - x.z) < CFG.gate.depth / 2 && Math.abs(shot.y - x.y) > x.gap / 2);
       if (g) this.blast(g, shot);
-      return !g && shot.z < this.z + SIGHT;
+      return !g && shot.z < this.z + NOSE + this.course.range;
     });
   }
 

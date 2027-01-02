@@ -13,7 +13,7 @@ export class Flyby {
   private readonly frame: Frame;
 
   constructor(private readonly ship: Ship, camera: Camera) {
-    this.frame = { dt: 0, time: 0, phase: 'playing', ship: ship.root.position, vy: 0, thrust: true, speed: 0, gates: [], items: [], shots: [], shield: 0, weapon: 0, camera };
+    this.frame = { dt: 0, time: 0, phase: 'playing', ship: ship.root.position, vy: 0, thrust: true, speed: 0, range: 0, gates: [], items: [], shots: [], shield: 0, weapon: 0, camera };
   }
 
   /** `way` é para onde o nariz aponta, e `bank` quanto a asa esquerda abaixa; os dois no espaço de `scene`. */

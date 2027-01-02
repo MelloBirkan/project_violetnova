@@ -349,6 +349,13 @@ describe('arma', () => {
     return sim;
   }
   const hover = (sim: Sim) => () => (sim.v = sim.physics.gravity * CFG.step);
+  /** Leva a nave até esse portal ficar ao alcance, com os vãos na mesma altura em relação a ela, e atira. */
+  const fireAt = (sim: Sim, gate: number) => {
+    const { y } = sim;
+    until(sim, () => sim.gates[gate].z - sim.z < sim.course.range, hover(sim));
+    for (const g of sim.gates) g.y += sim.y - y;
+    sim.fire();
+  };
 
   test('sem a arma, atirar não faz nada', () => {
     const sim = armed({}, 4);
@@ -373,6 +380,23 @@ describe('arma', () => {
     expect(sim.shots[0].z - sim.z).toBeCloseTo(CFG.ship.visual[2] / 2 + sim.course.shot * CFG.step);
   });
 
+  test('o tiro se apaga onde, no original, saía da tela: a 2,8 s de voo na Terra, e mais perto em cada mundo', () => {
+    WORLDS.forEach((world, i) => {
+      const { range, speed } = launch({ world }).course;
+      expect(range / speed).toBeCloseTo(500 / (180 * (1 + 0.1 * i)));
+    });
+    // De onde a nave larga, a primeira rocha ainda está longe demais.
+    const sim = armed({}, 4);
+    sim.fire();
+    let far = 0;
+    until(sim, () => far > 0 && !sim.shots.length, () => {
+      hover(sim)();
+      for (const shot of sim.shots) far = Math.max(far, shot.z - sim.z);
+    });
+    expect(sim.gates[0].broken).toBe(false);
+    expect(far).toBeCloseTo(CFG.ship.visual[2] / 2 + sim.course.range, 0);
+  });
+
   test('há no mínimo 0,15 s entre dois tiros', () => {
     const sim = armed({}, 0, 0, 0);
     play(sim, 1, () => {
@@ -386,7 +410,7 @@ describe('arma', () => {
     for (const above of [CFG.gate.gap / 2 + 0.05, -CFG.gate.gap / 2 - 0.05]) {
       const sim = armed({}, above);
       const [gate] = sim.gates;
-      sim.fire();
+      fireAt(sim, 0);
       until(sim, () => gate.broken, hover(sim));
       expect(sim.events.at(-1)).toMatchObject({ type: 'blast', gate: 0, score: 2 });
       expect([gate.passed, sim.shots.length]).toEqual([true, 0]);
@@ -397,8 +421,8 @@ describe('arma', () => {
 
   test('o tiro no vão passa e segue para o portal seguinte', () => {
     for (const above of [CFG.gate.gap / 2 - 0.05, 0.05 - CFG.gate.gap / 2]) {
-      const sim = armed({ level: LEVELS.medio }, above, -4);
-      sim.fire();
+      const sim = armed({ level: LEVELS.dificil }, above, -4);
+      fireAt(sim, 1);
       until(sim, () => types(sim.events).includes('blast'), hover(sim));
       expect(sim.gates.slice(0, 2).map((g) => g.broken)).toEqual([false, true]);
       expect(sim.score).toBe(2);
@@ -483,10 +507,12 @@ describe('mundo completo', () => {
   test('destruir uma formação também completa o mundo', () => {
     const sim = launch({ world: { ...worldOf('terra'), goal: 2 } });
     sim.phase = 'playing';
-    sim.weapon = 1;
+    sim.weapon = CFG.weapon.seconds;
     sim.gates[0].y = sim.y + 4;
-    sim.fire();
-    until(sim, () => sim.auto, () => (sim.v = 0));
+    until(sim, () => sim.auto, () => {
+      sim.v = 0;
+      sim.fire();
+    });
     expect(types(sim.events).slice(-2)).toEqual(['blast', 'goal']);
   });
 
@@ -507,12 +533,13 @@ describe('mundo completo', () => {
   });
 
   test('a arma se recolhe: o tiro pedido não sai mais, e o que já voava desfaz a rocha sem valer ponto', () => {
-    const sim = launch({ world: { ...worldOf('terra'), goal: 2 } });
+    const sim = launch({ world: { ...worldOf('terra'), goal: 2 }, level: LEVELS.dificil });
     sim.phase = 'playing';
     sim.weapon = 5;
     sim.gates[0].y = sim.y + 4;
     sim.gates[1].y = sim.y - 4;
     const hover = () => (sim.v = sim.physics.gravity * CFG.step);
+    until(sim, () => sim.gates[1].z - sim.z < sim.course.range, hover);
     sim.fire();
     until(sim, () => sim.shots.length > 0, hover);
     // Um tiro no vão do primeiro portal, que segue para o segundo.

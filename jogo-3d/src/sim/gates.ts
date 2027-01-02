@@ -28,6 +28,8 @@ export interface Course {
   items: number;
   /** Velocidade do tiro. Passa a da nave pelo mesmo tanto do original, em tempo de chegada à rocha. */
   shot: number;
+  /** Metros à frente do bico em que o tiro se apaga. No original ele saía da tela ali; o que vale é o tempo de voo até esse ponto. */
+  range: number;
 }
 
 /** O que vale é o tempo entre portais, igual ao do original; a distância só não deixa uma rocha colar na outra. */
@@ -42,6 +44,7 @@ export function courseFor(world: World, level: Level): Course {
     spacing: speed * seconds,
     items: (speed * rhythm.items) / pace,
     shot: speed * (1 + original.shot / (original.scroll * pace)),
+    range: (speed * original.range) / (original.fps * original.scroll * pace),
   };
 }
 

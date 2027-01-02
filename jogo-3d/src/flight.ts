@@ -73,6 +73,7 @@ export class Flight {
       vy: 0,
       thrust: false,
       speed: 0,
+      range: sim.course.range,
       gates: sim.gates,
       items: sim.items,
       shots: sim.shots,
@@ -182,7 +183,10 @@ export class Flight {
         rig.shake(event.lives ? 0.7 : 1);
         if (!event.lives) this.crash(event.what);
         else if (event.gate === null) world.burst(this.nose());
-        else this.topple(this.gate(event.gate), this.nose(event.what));
+        else {
+          ship.knock();
+          this.topple(this.gate(event.gate), this.nose(event.what));
+        }
         break;
       case 'shield':
         sound.shield(event.on);

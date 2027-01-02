@@ -16,9 +16,10 @@ export const CFG = {
   /**
    * Números do jogo original (pygame), em pixels por quadro, a 60 quadros por segundo.
    * Apertar dá um tranco (`kick`), segurar empurra sem parar (`push`), soltar deixa a gravidade agir.
-   * A batida dá um tranco para longe da rocha (`knock`). O cenário anda `scroll` na Terra, e o tiro, `shot`.
+   * A batida dá um tranco para longe da rocha (`knock`). O cenário anda `scroll` na Terra, e o tiro, `shot`, até
+   * sair da tela, `range` pixels à frente do bico.
    */
-  original: { fps: 60, gravity: 0.25, kick: 3.5, push: 0.6, knock: 2.8, scroll: 3, shot: 12 },
+  original: { fps: 60, gravity: 0.25, kick: 3.5, push: 0.6, knock: 2.8, scroll: 3, shot: 12, range: 500 },
   /** Metros por pixel: os 660 pixels entre o chão e o teto do original viram os 14,5 m daqui. */
   pixel: 14.5 / 660,
 

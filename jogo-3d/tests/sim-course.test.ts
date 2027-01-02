@@ -78,6 +78,28 @@ describe('percurso', () => {
   });
 });
 
+test('mais da metade dos colecionáveis pede um desvio: quem só mira nos vãos leva, em média, menos da metade', () => {
+  const caught: number[] = [];
+  each((world, level) => {
+    const sim = new Sim({ world: { ...world, goal: Infinity }, level, control: 'segurar', seed: 5 });
+    let taken = 0;
+    while (sim.score < 120) {
+      // Sem ver os colecionáveis, o piloto não vai atrás de nenhum.
+      const { items } = sim;
+      sim.items = [];
+      fly(sim);
+      sim.items = items;
+      sim.step();
+      taken += sim.events.filter((e) => e.type === 'item').length;
+      sim.events.length = 0;
+    }
+    caught.push(taken / take(itemStream(5, sim.physics, sim.course), 2000).filter((i) => i.z < sim.z).length);
+  });
+  expect(caught.reduce((a, b) => a + b) / caught.length).toBeLessThan(0.5);
+  // Na Lua a nave mal sai do lugar: lá quase tudo fica perto.
+  expect(Math.max(...caught)).toBeLessThan(0.85);
+});
+
 describe('piloto', () => {
   for (const control of ['segurar', 'toque'] as Control[]) {
     test(`${control}: joga 200 portais em cada combinação sem bater, e pega os colecionáveis do caminho`, () => {
@@ -93,9 +115,10 @@ describe('piloto', () => {
           }
           sim.events.length = 0;
         }
-        // Dos que já ficaram para trás, quase todos: é a prova de que estão ao alcance de quem não quer bater.
+        // Dos que já ficaram para trás, quase todos: é a prova de que estão ao alcance de quem não quer bater. No toque a
+        // nave desvia menos, e no Difícil ele abre mão de alguns para não arriscar.
         const born = take(itemStream(3, sim.physics, sim.course), 2000).filter((i) => i.z < sim.z - 5).length;
-        expect(taken / born).toBeGreaterThan(0.9);
+        expect(taken / born).toBeGreaterThan(control === 'toque' && level.id === 'dificil' ? 0.8 : 0.9);
       });
     });
   }

@@ -20,6 +20,8 @@ export interface Frame {
   /** O motor está ligado. */
   thrust: boolean;
   speed: number;
+  /** Metros à frente do bico em que um tiro se apaga. */
+  range: number;
   gates: readonly Gate[];
   items: readonly Item[];
   shots: readonly Shot[];

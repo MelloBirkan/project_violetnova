@@ -7,12 +7,10 @@ import { Spill } from './spill';
 import { Shape, Streaks } from './streaks';
 import type { Frame, Part, Tier } from './types';
 
-/** Velocidade do tiro em relação à nave, em m/s: vai de 54 em Netuno a 72 na Terra. Só para o tamanho do rastro e das faíscas. */
+/** Velocidade do tiro em relação à nave, em m/s: de 53 a 72 no Fácil e no Médio, 96 no Difícil. Um valor do meio basta ao rastro e às faíscas. */
 const PACE = 62;
-/** Metros à frente da nave em que o dardo some de vez. */
-const SIGHT = 190;
-/** Tiros desenhados ao mesmo tempo: os que cabem até lá em Netuno, com um a cada 0,15 s. */
-const DARTS = 24;
+/** Tiros desenhados ao mesmo tempo: em qualquer mundo um tiro vive 0,7 s, e sai um a cada 0,15 s. */
+const DARTS = 8;
 /** Metade da profundidade de uma formação: a face dela fica um pouco antes do centro. */
 const FACE = CFG.gate.depth / 2;
 /** Segundos do clarão no bico e no impacto. */
@@ -22,7 +20,8 @@ const [MUZZLE, IMPACT] = [0.09, 0.22];
 export class Shots implements Part {
   readonly root = new Group();
   private readonly streaks: Streaks;
-  private readonly spill = new Spill(DARTS);
+  /** Cada dardo ilumina o chão e a rocha, e ainda há o clarão no bico e o impacto. */
+  private readonly spill = new Spill(2 * DARTS);
   private readonly sparks: number;
   /** Onde foi o último impacto, e há quanto tempo. */
   private readonly struck = new Vector3();
@@ -110,16 +109,15 @@ export class Shots implements Part {
       const y = shot.y + gap - drop;
       // O rastro cresce até o tamanho inteiro: nunca começa atrás do bico.
       const trail = Math.min(7.5, Math.max(ahead, 0.4));
-      // Afina no fim da vista: mais fino que um ponto da tela, ele é desenhado mais fraco.
-      const radius = 0.15 * MathUtils.smoothstep(SIGHT - ahead, 0, 60);
-      if (!radius) continue;
-      streaks.move(Shape.Dart, 0, y, z, 0, (-gap / 7) * PACE, -PACE, radius, trail / PACE, (shot.id * 0.618) % 1);
-      if (ahead > 90) continue;
-      spill.floor(y + drop, z, trail, 2.2);
+      // No último terço do alcance ele se apaga: afina, encurta e ilumina menos.
+      const left = MathUtils.smoothstep(f.range - ahead, 0, f.range / 3);
+      if (!left) continue;
+      streaks.move(Shape.Dart, 0, y, z, 0, (-gap / 7) * PACE, -PACE, 0.15 * left, (trail * left) / PACE, (shot.id * 0.618) % 1);
+      spill.floor(y + drop, z, trail, 2.2 * left);
       for (const gate of f.gates) {
         if (gate.z + FACE <= shot.z - trail) continue;
         // Com a formação já em cima da nave, a luz nela cobriria meia tela.
-        spill.rock(y, z, trail, FACE - gate.z, 3.2 * MathUtils.smoothstep(nose.z + gate.z - FACE, 4, 20));
+        spill.rock(y, z, trail, FACE - gate.z, 3.2 * left * MathUtils.smoothstep(nose.z + gate.z - FACE, 4, 20));
         break;
       }
     }
