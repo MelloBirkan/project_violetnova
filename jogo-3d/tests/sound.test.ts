@@ -218,7 +218,7 @@ describe('o som inteiro', () => {
     expect(inside.deck.src).toBe('');
     sound.unlock();
     await pass(0.1);
-    expect(inside.deck.src).toEndWith('musica/marte.mp3');
+    expect(inside.deck.src).toEndWith('musica/melancholia.mp3');
     sound.start();
     sound.gate(1);
     expect(level(inside)).toBeCloseTo(0.6);

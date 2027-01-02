@@ -7,18 +7,19 @@ As cenas com a Violet e os céus dos mundos foram gerados no Higgsfield, a parti
 scripts/nave.py; as vistas de estúdio usadas na pintura dela também vieram de lá.
 
 ===== Sons =====
-Vêm do jogo original, o Project VioletNova, as vozes, os miados, o impulso, a batida, a explosão e estas músicas, de
-mellogbirkan:
+Vêm do jogo original, o Project VioletNova, as vozes, os miados, o impulso, a batida, a explosão e as músicas, todas de
+Marcello Gonzatto Birkan (mellogbirkan):
 - Terra: Cosmic Dreams
 - Mercúrio: Adorable Walk
 - Vênus: Aurora's Lullaby
+- Marte: Melancholia (Cover)
 - Júpiter: Interstellar Odyssey
 - Saturno: Odyssey
 - Lua: Lunar Tides
 - Urano: Stellar Journey
 - Netuno: Cosmic Dreams 2
 
-A música de Marte, Red Horizon, foi gerada no Higgsfield para esta versão. Os outros sons são sintetizados pelo próprio jogo.
+Os outros sons são sintetizados pelo próprio jogo.
 
 ===== Rochas, chão, pedras e árvores =====
 Feitos a partir de escaneamentos e modelos da Poly Haven, todos em domínio público, CC0 1.0 Universal

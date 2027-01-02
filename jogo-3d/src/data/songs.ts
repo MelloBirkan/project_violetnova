@@ -6,12 +6,12 @@ export interface Song {
   readonly title: string;
 }
 
-/** A música de cada mundo. A de Marte no original é um cover que não pode ser usado: aqui ela é outra. */
+/** A música de cada mundo, as mesmas do original. */
 export const SONGS: Record<WorldId, Song> = {
   terra: { file: 'cosmic-dreams', title: 'Cosmic Dreams' },
   mercurio: { file: 'adorable-walk', title: 'Adorable Walk' },
   venus: { file: 'auroras-lullaby', title: "Aurora's Lullaby" },
-  marte: { file: 'marte', title: 'Red Horizon' },
+  marte: { file: 'melancholia', title: 'Melancholia (Cover)' },
   jupiter: { file: 'interstellar-odyssey', title: 'Interstellar Odyssey' },
   saturno: { file: 'odyssey', title: 'Odyssey' },
   lua: { file: 'lunar-tides', title: 'Lunar Tides' },

@@ -1,9 +1,8 @@
 #!/bin/bash
 # Prepara os sons gravados a partir do jogo original: tira o silêncio das pontas, iguala o volume e comprime.
-#   scripts/sons.sh [faixa de Marte]
-# A música de Marte é nova e não está em assets/. Sem o argumento, fica a que já existe. Precisa do ffmpeg.
+#   scripts/sons.sh
+# Precisa do ffmpeg.
 set -euo pipefail
-mars=${1:-}
 root="$(cd "$(dirname "$0")/.." && pwd)"
 assets="$root/../assets"
 out="$root/public/audio"
@@ -26,14 +25,14 @@ pack() {
 }
 
 # song <original> <nome no jogo> [fim da introdução, s]
-# Quatro faixas passam meio minuto bem abaixo do resto, e um voo dura quase isso: a introdução delas sobe 3 dB.
+# Cinco faixas passam até um minuto bem abaixo do resto, e um voo dura quase isso: a introdução delas sobe 3 dB.
 song() {
   pack "$1" "$out/musica/$2.mp3" -16 "$(edges -50dB 4),volume='pow(10, 0.15 * clip((${3:-0} - t) / 4, 0, 1))':eval=frame" -b:a 112k
 }
 song "$assets/musics/Cosmic Dreams.mp3" cosmic-dreams 39
 song "$assets/musics/Adorable Walk.mp3" adorable-walk 55
 song "$assets/musics/Aurora's Lullaby.mp3" auroras-lullaby
-if [ -n "$mars" ]; then song "$mars" marte; fi
+song "$assets/musics/Melancholia (Cover).mp3" melancholia 22
 song "$assets/musics/Interstellar Odyssey.mp3" interstellar-odyssey 33
 song "$assets/musics/Odyssey.mp3" odyssey 31
 song "$assets/musics/Lunar Tides.mp3" lunar-tides

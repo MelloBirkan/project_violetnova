@@ -60,7 +60,6 @@ O que é diferente:
 - **Os vãos são sempre possíveis.** No original, alguns nasciam encostados no chão ou no teto.
 - **Encostar no teto não tira vida.**
 - **A rocha em que a nave bate, com vida de sobra, se desfaz.**
-- **A música de Marte é outra.** A original era uma versão de uma música de outra pessoa.
 
 ## Publicar na Vercel
 
@@ -69,8 +68,8 @@ Este jogo mora numa pasta do repositório. Ao importar o repositório na Vercel,
 ## Créditos
 
 - Violet, NOVA-22 e a arte original: Daniela Brazolin Flauto. Programação do jogo original: Marcello Gonzatto Birkan.
-- As cenas com a Violet e os céus dos mundos foram gerados no Higgsfield, a partir dessa arte. A nave é construída por `scripts/nave.py`; as fotos de estúdio usadas na pintura dela também vieram de lá, assim como a música de Marte.
-- As outras músicas, as vozes, os miados, o impulso, a batida e a explosão vêm do jogo original. O resto do som é feito em código.
+- As cenas com a Violet e os céus dos mundos foram gerados no Higgsfield, a partir dessa arte. A nave é construída por `scripts/nave.py`; as fotos de estúdio usadas na pintura dela também vieram de lá.
+- As músicas, as vozes, os miados, o impulso, a batida e a explosão vêm do jogo original. O resto do som é feito em código.
 - Rochas e chão: partes escaneadas do [Poly Haven](https://polyhaven.com) (CC0) e relevo da Lua da NASA. A Terra vista da Lua é uma foto da NASA.
 - A lista completa, com as licenças, está em `public/licencas.txt`.
 
