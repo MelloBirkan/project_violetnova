@@ -15,6 +15,7 @@ export const dialogue: Open<'dialogue'> = (ctx) => {
   const line = watch<number>((n) => {
     const { who, text, mood, action } = DIALOGUE[n];
     const nova = who === 'nova';
+    base.classList.toggle('primeira', n === 0);
     const speaker = nova ? 'NOVA-22' : 'Violet';
     name.replaceChildren(speaker, ' ', el('span', 'valor', glue(action ?? '')));
     speech.set(nova ? face(mood) : cat(), text);
@@ -79,10 +80,10 @@ export const travel: Open<'travel'> = (ctx, { to, again }) => {
 
 export const victory: Open<'victory'> = (ctx) => {
   const main = onward(ctx, aim(NEXT_HINT));
-  const names = WORLDS.flatMap((world) => {
+  const names = WORLDS.flatMap((world, i) => {
     const name = el('b', '', world.name);
     name.style.fontWeight = String(heft(world));
-    return [name, ' '];
+    return [name, i % 3 === 2 ? '\n' : ' '];
   });
   const title = el('h2', '', 'Parabéns! Sistema Solar explorado!');
   return { root: stage('vitoria', 'Vitória', el('header', 'topo', title, el('p', 'mundos', ...names)), el('div', 'base', main)), main };

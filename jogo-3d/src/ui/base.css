@@ -64,9 +64,9 @@
 }
 :root:is([data-screen='flight'], [data-screen='pause'], [data-screen='leaving'], [data-screen='over']) { --tinta: var(--noite); }
 
-/* celular pequeno em pé */
-@media (max-width: 350px) {
-  :root { --t: calc(16 * var(--u)); --tl: calc(22 * var(--u)); --g: calc(22 * var(--u)); --gl: calc(28 * var(--u)); --nome: 68px; --titulo: 54px; --mundos: 29px; --caca: 18px; --caca-vao: 3px; --tiro: 76px; --esq: 20px; --dir: 20px; --pe: 16px; }
+/* celular pequeno em pé, ou um maior com as barras do navegador à mostra */
+@media (max-width: 350px), (orientation: portrait) and (max-height: 600px) {
+  :root { --topo: max(env(safe-area-inset-top, 0px) + 9px, 18px); --t: calc(16 * var(--u)); --tl: calc(22 * var(--u)); --g: calc(22 * var(--u)); --gl: calc(28 * var(--u)); --nome: 68px; --titulo: 54px; --mundos: 29px; --caca: 18px; --caca-vao: 3px; --tiro: 76px; --esq: 20px; --dir: 20px; --pe: max(env(safe-area-inset-bottom, 0px) + 8px, 16px); }
 }
 /* celular deitado */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -74,11 +74,15 @@
 }
 /* celular pequeno deitado */
 @media (orientation: landscape) and (max-height: 380px) {
-  :root { --t: calc(16 * var(--u)); --tl: calc(22 * var(--u)); --g: calc(22 * var(--u)); --gl: calc(28 * var(--u)); --nome: 74px; --titulo: 54px; --mundos: 29px; --caca: 18px; --caca-vao: 3px; --tiro: 76px; --pe: 14px; }
+  :root { --t: calc(16 * var(--u)); --tl: calc(22 * var(--u)); --g: calc(22 * var(--u)); --gl: calc(28 * var(--u)); --nome: 74px; --titulo: 54px; --mundos: 29px; --caca: 18px; --caca-vao: 3px; --tiro: 76px; --pe: max(env(safe-area-inset-bottom, 0px), 14px); }
 }
 /* computador e tablet */
 @media (min-width: 700px) and (min-height: 600px) {
   :root { --t: calc(22 * var(--u)); --tl: calc(32 * var(--u)); --g: calc(32 * var(--u)); --gl: calc(42 * var(--u)); --nome: 150px; --titulo: 120px; --mundos: 56px; --caca: 26px; --caca-vao: 5px; --rosto: 44px; --icone: 32px; --pausa-alta: 24px; --pausa-barra: 4px; --pausa-vao: 6px; --tiro: 92px; --marca: 18px; --topo: 48px; --esq: 56px; --dir: 56px; --pe: 48px; }
+}
+/* portátil: das 768 linhas da tela, as barras do navegador deixam umas 620 */
+@media (min-width: 700px) and (min-height: 600px) and (max-height: 719px) {
+  :root { --t: calc(20 * var(--u)); --tl: calc(28 * var(--u)); --g: calc(28 * var(--u)); --gl: calc(36 * var(--u)); --titulo: 96px; --topo: 32px; --pe: 28px; }
 }
 
 /* ------------------------------------------------------------ base */
@@ -158,6 +162,8 @@ html:not(.teclado) :focus-visible, :is(.item, .seguir):focus-visible { outline: 
 .balao .nova { margin-top: calc((1.5 * var(--tl) - var(--rosto)) / 2); }
 /* Linhas do mesmo tamanho: o olho volta mais cedo para a nave. */
 .fala { text-wrap: balance; white-space: pre-line; }
+/* Uma linha só fica na altura dos olhos. */
+.balao .fala { align-self: center; }
 .resto { visibility: hidden; }
 
 /* Os cantos têm 44 px de toque e um desenho pequeno. No voo fica a pausa, e o som mora dentro dela. */

@@ -4,7 +4,7 @@ import { SONGS } from '../data/songs';
 import { order, type WorldId, WORLDS, worldOf } from '../data/worlds';
 import { fleet, playing } from './art';
 import { el, watch } from './dom';
-import { aim, back, big, glue, List, mouse, onward, type Open, Options, route, stage } from './parts';
+import { aim, back, big, gap, glue, List, mouse, onward, type Open, Options, route, stage } from './parts';
 
 const logo = () => big('h1', 'titulo', 'VioletNova');
 
@@ -28,7 +28,8 @@ export const level: Open<'level'> = (ctx, _screen, { save }) => {
   const levels = Object.values(LEVELS);
   const rows = levels.map((l) => {
     const ships = el('span', 'vidas', ...fleet(l.lives, l.maxLives));
-    return [aim(l.name, ships), ' ', el('span', 'detalhe', el('em', '', `${l.tagline}. `), glue(`${l.lines.join('. ')}.`))];
+    const facts = l.lines.flatMap((line) => [' ', el('span', '', glue(`${line}.`))]);
+    return [aim(l.name, ships), ' ', el('span', 'detalhe', el('em', '', `${l.tagline}.`), ...facts)];
   });
   const choices = new List('niveis', rows, (index) => ctx.send({ type: 'choose', index }));
   choices.items[levels.findIndex((l) => l.id === save.level)].setAttribute('aria-current', 'true');
@@ -40,7 +41,7 @@ export const level: Open<'level'> = (ctx, _screen, { save }) => {
 
 export const music: Open<'music'> = (ctx, { unlocked }) => {
   // As barras ficam na faixa que toca: tocar nela de novo é parar.
-  const rows = unlocked.map((id) => [aim(worldOf(id).name, ' ', el('span', 'valor', SONGS[id].title), playing())]);
+  const rows = unlocked.map((id) => [aim(worldOf(id).name, gap(), el('span', 'valor', SONGS[id].title), playing())]);
   const tracks = new List('faixas', rows, (index) => ctx.send({ type: 'choose', index }));
   const now = el('p');
   const song = watch<WorldId | null>((id) => {

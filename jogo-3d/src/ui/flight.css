@@ -71,6 +71,17 @@
   @keyframes cresce { from { opacity: 0; } }
 }
 
+/* Em pé, "Nova missão desde a Terra" cabe entre as margens com os dois traços. */
+@media (max-width: 399px) and (min-height: 601px) {
+  .fim { --g: calc(24 * var(--u)); }
+}
+@media (max-width: 374px) and (min-height: 601px) {
+  .fim { --g: calc(23 * var(--u)); }
+}
+@media (max-width: 350px) {
+  .fim { --g: calc(20 * var(--u)); }
+}
+
 /* Deitado, a fala e o nome do mundo ficam ao lado das vidas; o nome, bem maior, pede mais folga que a fala. */
 @media (orientation: landscape) and (max-height: 500px) {
   .vozes { top: calc(var(--topo) - 6px); left: calc(var(--esq) + 141px + 100 * var(--u)); right: calc(var(--dir) + 44px); }

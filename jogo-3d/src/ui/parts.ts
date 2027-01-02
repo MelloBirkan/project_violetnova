@@ -43,6 +43,9 @@ export function big<K extends 'h1' | 'h2' | 'b'>(tag: K, name: string, text: str
 /** O que fica na mira: o nome e, ao lado, o que mais houver, entre os dois traços. */
 export const aim = (...content: (Node | string)[]): HTMLElement => el('span', 'alvo', ...content);
 
+/** O espaço entre o nome e o valor. */
+export const gap = (): HTMLElement => el('span', 'vao', ' ');
+
 export const item = (act: () => void, ...content: (Node | string)[]): HTMLButtonElement => button('item', act, el('span', 'bloco', ...content));
 export const list = (name: string, ...items: HTMLElement[]): HTMLElement => el('ul', `lista ${name}`, ...items.map((node) => el('li', '', node)));
 
@@ -75,7 +78,7 @@ export class Options extends List {
 
   constructor(options: readonly Option[], choose: (index: number) => void) {
     const values = options.map(() => el('span', 'valor'));
-    super('opcoes', options.map((o, i) => [aim(o.label, ' ', values[i])]), choose);
+    super('opcoes', options.map((o, i) => [aim(o.label, gap(), values[i])]), choose);
     this.values = values;
   }
 

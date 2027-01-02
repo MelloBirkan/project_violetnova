@@ -50,9 +50,19 @@
   }
 }
 @media (orientation: portrait) {
+  /* Com recorte no alto da tela, o "Pular" desce, e ela desce junto: as orelhas ficam longe dele. */
   #cenas .filme > div {
+    top: calc(0.6 * env(safe-area-inset-top, 0px));
     bottom: 38%;
     transform-origin: 50% 30%;
+  }
+  #cenas .filme > div::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: -1px 0 auto;
+    height: calc(2 * env(safe-area-inset-top, 0px));
+    background: linear-gradient(#06070b, transparent);
   }
   #cenas .filme > div::after {
     content: '';
