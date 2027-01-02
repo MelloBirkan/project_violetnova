@@ -12,10 +12,10 @@ import { VOLUME } from './volume';
 const KEY = 'violetnova3d.som';
 const AUDIO = `${import.meta.env.BASE_URL}audio/`;
 /** A música começa um voo mais baixa e sobe depois de 2 pontos, como no original. */
-const LOW = 0.6;
+const LOW = 0.8;
 const RISE = 2;
 /** Com uma fala no ar, a música desce a isto. */
-const UNDER = 0.25;
+const UNDER = 0.18;
 /** Falas da NOVA-22 e miados gravados. */
 const LINES = 10;
 const MEOWS = 3;

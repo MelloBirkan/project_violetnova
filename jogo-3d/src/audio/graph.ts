@@ -1,7 +1,7 @@
 import { chips, noise, room } from './textures';
 
-/** O compressor do navegador aumenta o volume por conta própria; este ganho depois dele desfaz isso. */
-export const OUT = 0.8;
+/** O compressor do navegador aumenta o volume por conta própria; com este ganho depois dele, o pico fica pouco abaixo de 0 dB. */
+export const OUT = 1.05;
 
 /** Tudo que depende do contexto de áudio, criado no primeiro toque. */
 export function buildGraph(ctx: AudioContext) {

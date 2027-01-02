@@ -221,7 +221,7 @@ describe('o som inteiro', () => {
     expect(inside.deck.src).toEndWith('musica/melancholia.mp3');
     sound.start();
     sound.gate(1);
-    expect(level(inside)).toBeCloseTo(0.6);
+    expect(level(inside)).toBeCloseTo(0.8);
     sound.gate(2);
     expect(level(inside)).toBe(1);
     sound.duck(0.5);
@@ -243,11 +243,11 @@ describe('o som inteiro', () => {
     sound.song('marte');
     await pass(0.1);
     sound.start();
-    expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.6);
-    expect(await see({ id: 'flight', paused: {} } as Screen)).toBeCloseTo(0.3);
+    expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.8);
+    expect(await see({ id: 'flight', paused: {} } as Screen)).toBeCloseTo(0.4);
     expect(await see({ id: 'menu' } as Screen)).toBe(1);
     sound.start();
-    expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.6);
+    expect(await see({ id: 'flight' } as Screen)).toBeCloseTo(0.8);
   });
 
   test('pedidos em rajada param na última faixa, e apertar sem parar não adia a troca', async () => {
@@ -296,7 +296,7 @@ describe('o som inteiro', () => {
     for (const [how, cut] of ends) {
       const line = watch(sound.voice('bem-vindo-lua'));
       await pass(0.1);
-      expect(level(inside)).toBeCloseTo(0.25);
+      expect(level(inside)).toBeCloseTo(0.18);
       expect(line.done).toBe(false);
       cut();
       await pass(0);
