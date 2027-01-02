@@ -45,37 +45,6 @@ ARCHES = [
 
 
 @jit
-def blocks(x, y, z, size, seed):
-    """Em que bloco o ponto está: metros até a fenda mais perto, o número e o centro do bloco."""
-    x, y, z = x / size, y / size, z / size
-    i, j, k = int(np.floor(x)), int(np.floor(y)), int(np.floor(z))
-    best, bi, bj, bk, bx, by, bz = 1e9, 0, 0, 0, 0.0, 0.0, 0.0
-    for a in range(i - 1, i + 2):
-        for b in range(j - 1, j + 2):
-            for c in range(k - 1, k + 2):
-                u, v, w = [t + 0.5 + 0.84 * (cell(a, b, c, seed + n) - 0.5) for n, t in ((0, a), (1, b), (2, c))]
-                d = (u - x) ** 2 + (v - y) ** 2 + (w - z) ** 2
-                if d < best:
-                    best, bi, bj, bk, bx, by, bz = d, a, b, c, u, v, w
-    edge = 1e9
-    for a in range(bi - 1, bi + 2):
-        for b in range(bj - 1, bj + 2):
-            for c in range(bk - 1, bk + 2):
-                if a == bi and b == bj and c == bk:
-                    continue
-                u, v, w = [t + 0.5 + 0.84 * (cell(a, b, c, seed + n) - 0.5) for n, t in ((0, a), (1, b), (2, c))]
-                du, dv, dw = u - bx, v - by, w - bz
-                edge = min(edge, (((u + bx) / 2 - x) * du + ((v + by) / 2 - y) * dv + ((w + bz) / 2 - z) * dw) / np.sqrt(du * du + dv * dv + dw * dw + 1e-9))
-    return edge * size, bi, bj, bk, bx * size, by * size, bz * size
-
-
-@jit
-def crooked(x, y, z, seed):
-    """Fratura de pedra serpenteia um pouco: bloco partido, não tijolo serrado."""
-    return [t + 0.24 * noise(x / 1.5, y / 1.5, z / 1.5, seed + n) + 0.07 * noise(x / 0.42, y / 0.42, z / 0.42, seed + 3 + n) for n, t in ((0, x), (1, y), (2, z))]
-
-
-@jit
 def body(x0, y0, z0, cones, sill, top, seed):
     """Distância até o maciço ainda liso: a espinha e, no caminho da nave, a profundidade que bate."""
     side = ramp(2.4, 5.5, abs(x0))
@@ -165,19 +134,6 @@ def field(xs, ys, zs, cones, sill, top, seed, win, size, R, B, river, face, step
                 wx = x0 + side * 0.7 * noise(x0 / 3.5, y0 / 3.5, z0 / 3.5, seed + 7)
                 wy = y0 + side * 0.5 * noise(x0 / 3.5, y0 / 3.5, z0 / 3.5, seed + 9)
                 o[i, j, k] = smax(f, -(window(wx, wy - 0.06, win) + side * 0.8 * luck[0]), 0.3)
-    return o
-
-
-@pjit
-def shards(P, size, seed):
-    """Lascas de um tamanho menor: metros até a beirada, a sorte de cada uma e a rampa da face."""
-    o = np.empty((len(P), 3), np.float32)
-    for i in nb.prange(len(P)):
-        x, y, z = P[i]
-        a, b, c = crooked(x, y, z, seed)
-        edge, u, v, w, cx, cy, cz = blocks(a, b, c, size, seed + 8)
-        o[i, 0], o[i, 1] = edge, cell(u, v, w, seed + 12) - 0.5
-        o[i, 2] = ((a - cx) * (cell(u, v, w, seed + 13) - 0.5) + (b - cy) * (cell(u, v, w, seed + 14) - 0.5) + (c - cz) * (cell(u, v, w, seed + 15) - 0.5)) / size
     return o
 
 

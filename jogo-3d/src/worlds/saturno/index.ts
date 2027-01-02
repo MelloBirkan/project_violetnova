@@ -36,7 +36,9 @@ export const FLOCKS: Flock[] = [
 
 export const make: MakeWorld = (tier) => {
   const assets = new Assets('mundos/saturno');
-  const air = new Air({ clear: 30, gone: 400, curve: 0.95 });
+  // No nível 0, que desenha menos portais, o ar se fecha antes: nenhum surge no meio do céu.
+  const gone = tier ? 400 : 300;
+  const air = new Air({ clear: 34, gone, curve: 0.65 });
   const weather = new Weather(tier, assets, air, TONES, FLOCKS, SEED);
   const sea = new CloudSea(weather, {
     size: [256, 512],
@@ -48,7 +50,7 @@ export const make: MakeWorld = (tier) => {
     shade: SEA_SHADE,
   });
   const mirror = { zenith: new Color(0.14, 0.082, 0.035), horizon: new Color(0.9, 0.52, 0.26), ground: new Color(0.42, 0.22, 0.095) };
-  const gates = new AmberGates({ weather, gravity: physicsFor(worldOf('saturno')).gravity, ground: (x, z) => sea.height(x, z), mirror });
+  const gates = new AmberGates({ weather, gravity: physicsFor(worldOf('saturno')).gravity, ground: (x, z) => sea.height(x, z), gone, mirror });
   const spray = new Spray(weather, { puffs: ['tufo-1', 'tufo-2'], tone: [0.55, 1] });
   return {
     look: {

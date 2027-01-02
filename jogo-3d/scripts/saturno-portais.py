@@ -14,7 +14,9 @@ SKY = 0.14
 ROCKS = ['boulder_01', 'namaqualand_boulder_03', 'namaqualand_boulder_04', 'moon_rock_03', 'moon_rock_06']
 # A sorte de cada uma delas aparecer na parede.
 ODDS = [0.28, 0.24, 0.24, 0.12, 0.12]
-MAPS = {'dark_rock': ('disp', 'diff', 'nor'), 'rock_face_03': ('disp', 'diff'), 'seaside_rock': ('disp', 'diff', 'nor')}
+MAPS = {'dark_rock': ('disp', 'diff'), 'rock_face_03': ('disp', 'diff', 'nor'), 'rock_pitted_mossy': ('disp', 'diff', 'nor')}
+# As lascas de que a parede é feita, e as lascas delas: metros de lado e começo do sorteio.
+LARGE, SMALL = (3.1, 70), (1.0, 90)
 
 # tubes: espinha do maciço, em pontos (x, y, z, raio, achatamento em z).
 # win: metade da largura à esquerda e à direita, metade da altura e quanto o vão é quadrado.
@@ -24,38 +26,38 @@ MAPS = {'dark_rock': ('disp', 'diff', 'nor'), 'rock_face_03': ('disp', 'diff'), 
 # gems: os cristais que dão a cara da forma: x, y, raio, quanto sai da rocha em raios, giro em graus e fogo.
 ARCHES = [
     # Monte de dois picos, o do alvo.
-    dict(seed=4, top=11.7, win=(6.1, 5.7, 2.66, 2.45), sill=(8.5, 0), size=(2.0, 5.0), column=0,
-         tubes=[[(-16.8, -14, 1.2, 5.3, 1.15), (-13.4, -7, 0.7, 5.0, 1.2), (-10.4, -0.5, 0.3, 4.5, 1.25), (-7.9, 5.2, 0, 4.3, 1.4), (-4.9, 9.8, 0, 3.7, 1.5), (-3.9, 12.7, 0, 2.2, 1.35)],
+    dict(seed=4, top=11.7, win=(6.1, 5.7, 2.66, 2.45), sill=(8.5, 0.6), size=(2.0, 5.0), column=0,
+         tubes=[[(-17.0, -14, 1.6, 5.2, 1.15), (-14.6, -7, 1.2, 5.4, 1.15), (-11.4, -0.5, 0.6, 5.0, 1.2), (-8.0, 5.4, 0.1, 4.4, 1.35), (-5.0, 10.0, 0, 3.4, 1.5), (-4.3, 13.0, 0, 1.9, 1.35)],
                 [(-3.4, 8.4, 0, 4.2, 1.5), (2.4, 8.8, 0, 4.4, 1.5)],
-                [(17.0, -14, 1.2, 5.2, 1.15), (13.6, -7, 0.7, 5.0, 1.2), (10.7, -0.8, 0.3, 4.6, 1.2), (8.2, 5.6, 0, 4.4, 1.35), (5.2, 11.2, 0, 4.0, 1.45), (4.3, 15.4, 0, 2.5, 1.3)]],
+                [(17.2, -14, 1.8, 5.0, 1.15), (15.4, -7.5, 1.7, 4.6, 1.1), (11.0, -1.2, 0.7, 4.9, 1.2), (8.2, 5.6, 0.1, 4.5, 1.35), (5.2, 11.4, 0, 3.8, 1.45), (4.5, 15.6, 0, 2.1, 1.3)]],
          joints=[(0.8, 0.45, 0.3, -3.6, 0.5, 0.06), (-0.5, 0.85, 0.1, 4.9, -0.45, 0.05), (0.95, -0.2, 0.2, 5.6, 0.45, 0.06), (0.3, 0.95, -0.1, -4.5, 0.5, 0.05)],
-         gems=[(3.5, 9.7, 1.28, 0.75, 12, 1), (6.9, 5.2, 0.98, 0.7, 35, 1), (-6.5, 7.4, 0.8, 0.8, 50, 0.95), (-8.9, 1.9, 0.72, 1.0, 20, 0.9), (8.4, -5.0, 1.34, 0.7, 28, 1), (-9.2, -1.7, 0.95, 0.9, 5, 1),
-               (-8.0, -7.4, 0.8, 0.8, 40, 0.9), (10.7, 2.3, 0.72, 1.25, 10, 0.8), (1.7, 3.72, 0.66, 0.45, 22, 1), (-1.3, 13.2, 0.5, 0.9, 0, 0.9), (2.4, -7.6, 0.55, 0.6, 15, 0.8), (-3.6, -5.2, 0.62, 0.6, 33, 0.6)]),
+         gems=[(3.5, 9.7, 1.54, 0.75, 12, 1), (6.9, 5.2, 1.18, 0.7, 35, 1), (-6.5, 7.4, 0.96, 0.8, 50, 0.95), (-8.9, 1.9, 0.86, 1.0, 20, 0.9), (8.4, -5.0, 1.61, 0.7, 28, 1), (-9.2, -1.7, 1.14, 0.9, 5, 1),
+               (-8.0, -7.4, 0.96, 0.8, 40, 0.9), (10.7, 2.3, 0.86, 1.25, 10, 0.8), (1.7, 3.72, 0.79, 0.45, 22, 1), (-1.3, 13.2, 0.6, 0.9, 0, 0.9), (2.4, -7.6, 0.66, 0.6, 15, 0.8), (-3.6, -5.2, 0.74, 0.6, 33, 0.6)]),
     # Agulha de um lado, arco baixo do outro.
-    dict(seed=11, top=11.5, win=(5.7, 6.7, 2.63, 2.5), sill=(8.5, 0), size=(1.9, 5.0), column=0,
-         tubes=[[(-14.6, -14, 1.4, 6.9, 1.1), (-13.0, -2, 0.8, 6.0, 1.1), (-11.4, 7, 0.3, 5.0, 1.15), (-9.4, 13.4, 0.1, 3.3, 1.2), (-7.9, 17.2, 0, 1.5, 1.15)],
-                [(-10, 6, 0.2, 5, 1.3), (-3, 7.9, 0, 4.3, 1.5), (3.2, 7.7, 0, 4.2, 1.5), (8.7, 3.3, 0.1, 3.4, 1.2), (10.8, -4, 0.4, 3.6, 1.1), (13.6, -14, 0.9, 5.4, 1.1)]],
+    dict(seed=11, top=11.5, win=(5.7, 6.7, 2.63, 2.5), sill=(8.5, 0.6), size=(1.9, 5.0), column=0,
+         tubes=[[(-16.0, -14, 2.0, 6.0, 1.1), (-14.2, -5, 1.4, 6.2, 1.1), (-11.4, 2.5, 0.7, 5.4, 1.15), (-9.0, 9.2, 0.2, 3.9, 1.2), (-7.6, 13.4, 0, 2.3, 1.2), (-6.7, 16.2, 0, 1.0, 1.15)],
+                [(-9, 5, 0.2, 5, 1.3), (-3, 8.2, 0, 4.3, 1.5), (2.8, 7.8, 0, 4.2, 1.5), (7.6, 4.2, 0.1, 3.4, 1.25), (11.6, -3.6, 0.8, 3.9, 1.1), (16.2, -14, 1.5, 5.6, 1.1)]],
          joints=[(0.9, 0.1, 0.4, -7.2, 0.7, 0.07), (0.35, 0.9, 0.1, 3.2, -0.4, 0.05), (-0.6, 0.75, 0.2, 7.4, 0.5, 0.05), (0.85, -0.5, 0.1, 8.8, -0.5, 0.06), (0.1, 0.97, 0.2, -6.2, 0.5, 0.05)],
-         gems=[(-9.7, 7.6, 1.36, 0.8, 8, 1), (-11.3, 4.4, 0.85, 1.2, 40, 0.95), (-7.3, 5.2, 0.78, 0.8, 25, 1), (-8.9, 12.6, 0.7, 1.1, 15, 0.9), (-12.4, -2.4, 1.05, 0.8, 30, 1), (-8.6, -6.3, 0.8, 0.9, 55, 0.85),
-               (4.1, 8.3, 0.86, 0.75, 18, 1), (8.9, 3.0, 0.68, 1.0, 45, 0.9), (10.6, -4.8, 0.9, 0.8, 5, 1), (-1.9, 3.7, 0.62, 0.45, 38, 1), (1.2, -4.6, 0.6, 0.55, 12, 0.8), (1.6, 11.0, 0.5, 0.8, 50, 0.8)]),
+         gems=[(-9.7, 7.6, 1.63, 0.8, 8, 1), (-11.3, 4.4, 1.02, 1.2, 40, 0.95), (-7.3, 5.2, 0.94, 0.8, 25, 1), (-8.9, 12.6, 0.84, 1.1, 15, 0.9), (-12.4, -2.4, 1.26, 0.8, 30, 1), (-8.6, -6.3, 0.96, 0.9, 55, 0.85),
+               (4.1, 8.3, 1.03, 0.75, 18, 1), (8.9, 3.0, 0.82, 1.0, 45, 0.9), (10.6, -4.8, 1.08, 0.8, 5, 1), (-1.9, 3.7, 0.74, 0.45, 38, 1), (1.2, -4.6, 0.72, 0.55, 12, 0.8), (1.6, 11.0, 0.6, 0.8, 50, 0.8)]),
     # Colunas de basalto de seis lados, como tubos de um órgão, e um teto pesado.
-    dict(seed=27, top=11.8, win=(6.5, 6.0, 2.66, 2.7), sill=(8.5, 0), size=(2.4, 4.6), column=1.35,
-         tubes=[[(-14.0, -14, 0.9, 6.0, 1.15), (-12.2, -4, 0.5, 5.0, 1.15), (-10.9, 4, 0.2, 4.5, 1.25), (-9.4, 10.5, 0.1, 4.0, 1.3)],
-                [(-8.5, 8.2, 0, 4.4, 1.5), (0, 8.5, 0, 4.4, 1.5), (8.6, 6.8, 0, 4.4, 1.5)],
-                [(14.6, -14, 0.9, 5.9, 1.15), (12.2, -5, 0.5, 4.7, 1.15), (10.6, 2.5, 0.2, 4.5, 1.25)]],
+    dict(seed=27, top=11.8, win=(6.5, 6.0, 2.66, 2.7), sill=(8.5, 0.6), size=(2.4, 4.6), column=1.35,
+         tubes=[[(-16.8, -14, 1.5, 5.2, 1.15), (-14.4, -6, 1.1, 5.2, 1.15), (-11.4, 1.5, 0.5, 4.6, 1.2), (-8.6, 7.6, 0.1, 4.2, 1.35), (-5.6, 12.2, 0, 2.8, 1.4)],
+                [(-7.5, 7.6, 0, 4.0, 1.5), (0, 8.8, 0, 4.3, 1.5), (7.2, 6.2, 0, 4.2, 1.5)],
+                [(17.0, -14, 1.5, 5.0, 1.15), (14.6, -7, 1.2, 4.6, 1.15), (11.6, 0, 0.5, 4.5, 1.2), (8.0, 5.8, 0.1, 4.1, 1.35)]],
          joints=[],
-         gems=[(7.4, 6.1, 1.3, 0.75, 30, 1), (9.9, 4.2, 0.8, 1.1, 5, 0.9), (4.6, 5.0, 0.7, 0.7, 44, 1), (-9.0, 9.4, 0.95, 0.9, 16, 1), (-11.2, 1.0, 1.1, 0.85, 36, 1), (-8.4, -2.9, 0.75, 0.9, 10, 0.95),
-               (-11.5, -7.5, 0.9, 0.8, 50, 0.9), (10.6, -3.4, 0.85, 1.0, 24, 1), (8.6, -7.2, 0.7, 0.8, 12, 0.85), (-1.6, 3.74, 0.66, 0.45, 8, 1), (-3.0, 10.4, 0.55, 0.7, 30, 0.8), (-2.2, -5.0, 0.6, 0.5, 20, 0.7)]),
+         gems=[(7.4, 6.1, 1.56, 0.75, 30, 1), (9.9, 4.2, 0.96, 1.1, 5, 0.9), (4.6, 5.0, 0.84, 0.7, 44, 1), (-9.0, 9.4, 1.14, 0.9, 16, 1), (-11.2, 1.0, 1.32, 0.85, 36, 1), (-8.4, -2.9, 0.9, 0.9, 10, 0.95),
+               (-11.5, -7.5, 1.08, 0.8, 50, 0.9), (10.6, -3.4, 1.02, 1.0, 24, 1), (8.6, -7.2, 0.84, 0.8, 12, 0.85), (-1.6, 3.74, 0.79, 0.45, 8, 1), (-3.0, 10.4, 0.66, 0.7, 30, 0.8), (-2.2, -5.0, 0.72, 0.5, 20, 0.7)]),
     # Arco mais leve, para vãos do meio para cima, com um feixe de cristais na ombreira.
-    dict(seed=35, top=7.3, win=(6.8, 6.5, 2.66, 2.4), sill=(5.2, 0.45), size=(1.8, 4.0), column=0,
-         tubes=[[(-15.2, -14, 0.8, 5.2, 1.15), (-12.6, -5, 0.3, 3.9, 1.1), (-10.2, 1.4, 0.1, 3.2, 1.15), (-8.6, 5.6, 0, 2.5, 1.2), (-8.3, 9.0, 0, 1.3, 1.15)],
-                [(-10, 1.6, 0.1, 3.0, 1.15), (-5.2, 5.0, 0, 2.7, 1.2), (0.5, 5.5, 0, 2.6, 1.2), (5.8, 4.5, 0, 2.8, 1.2), (10.0, 0.6, 0.1, 3.2, 1.1), (12.4, -6, 0.4, 4.2, 1.1), (14.8, -14, 0.9, 5.6, 1.1)]],
+    dict(seed=35, top=7.3, win=(6.8, 6.5, 2.66, 2.4), sill=(8.2, 0.9), size=(1.8, 4.0), column=0,
+         tubes=[[(-16.8, -14, 1.5, 5.0, 1.15), (-14.0, -5.5, 0.9, 4.3, 1.1), (-10.6, 1.2, 0.3, 3.4, 1.15), (-8.6, 5.8, 0, 2.5, 1.2), (-7.9, 9.4, 0, 1.1, 1.15)],
+                [(-10, 1.6, 0.1, 3.0, 1.15), (-5.2, 5.0, 0, 2.7, 1.2), (0.5, 5.5, 0, 2.6, 1.2), (5.8, 4.5, 0, 2.8, 1.2), (10.2, 0.4, 0.2, 3.3, 1.1), (13.6, -6, 0.9, 4.3, 1.1), (16.6, -14, 1.5, 5.2, 1.1)]],
          joints=[(0.85, 0.4, 0.3, -5.2, 0.45, 0.06), (-0.6, 0.75, 0.1, 5.2, -0.45, 0.05), (0.9, -0.35, 0.2, 7.6, 0.45, 0.06), (0.2, 0.97, -0.1, -7.5, 0.5, 0.05)],
-         gems=[(8.0, 3.2, 1.05, 0.85, 20, 1), (9.9, 1.5, 0.75, 1.2, 46, 0.95), (6.0, 5.6, 0.7, 1.1, 8, 0.9), (-7.6, 4.4, 0.85, 0.85, 33, 1), (-10.6, 0.4, 0.9, 0.9, 12, 1), (-12.1, -5.0, 1.15, 0.8, 26, 1),
-               (11.3, -4.6, 0.95, 0.9, 50, 1), (-8.7, -8.4, 0.8, 0.8, 5, 0.85), (0.9, 3.66, 0.6, 0.45, 40, 1), (-2.2, 6.3, 0.5, 0.8, 18, 0.85), (1.2, -5.2, 0.62, 0.6, 30, 0.8), (-3.0, -9.0, 0.7, 0.6, 15, 0.7)]),
+         gems=[(8.0, 3.2, 1.26, 0.85, 20, 1), (9.9, 1.5, 0.9, 1.2, 46, 0.95), (6.0, 5.6, 0.84, 1.1, 8, 0.9), (-7.6, 4.4, 1.02, 0.85, 33, 1), (-10.6, 0.4, 1.08, 0.9, 12, 1), (-12.1, -5.0, 1.38, 0.8, 26, 1),
+               (11.3, -4.6, 1.14, 0.9, 50, 1), (-8.7, -8.4, 0.96, 0.8, 5, 0.85), (0.9, 3.66, 0.72, 0.45, 40, 1), (-2.2, 6.3, 0.6, 0.8, 18, 0.85), (1.2, -5.2, 0.74, 0.6, 30, 0.8), (-3.0, -9.0, 0.84, 0.6, 15, 0.7)]),
 ]
 # Cristais pequenos que nascem em volta dos grandes, por portal.
-SMALL = 34
+SEEDS = 32
 
 
 @jit
@@ -93,17 +95,18 @@ def body(x0, y0, z0, cones, sill, top, seed):
     """Distância até o maciço ainda liso: a espinha, com bojos e reentrâncias, e no caminho da nave a profundidade que bate."""
     side = ramp(2.4, 5.5, abs(x0))
     far = max(side, ramp(5.5, 9, abs(y0)) * 0.6)
-    x = x0 + far * (1.35 * noise(x0 / 6.5, y0 / 6.5, z0 / 6.5, seed) + 0.5 * noise(x0 / 2.6, y0 / 2.6, z0 / 2.6, seed + 1))
-    y = y0 + far * (1.2 * noise(x0 / 6.5, y0 / 6.5, z0 / 6.5, seed + 2) + 0.5 * noise(x0 / 2.6, y0 / 2.6, z0 / 2.6, seed + 3))
-    z = z0 + (0.16 + far) * (1.5 * noise(x0 / 5, y0 / 5, z0 / 5, seed + 4) + 0.6 * noise(x0 / 2.2, y0 / 2.2, z0 / 2.2, seed + 5))
+    x = x0 + far * (1.5 * noise(x0 / 6.5, y0 / 6.5, z0 / 6.5, seed) + 0.45 * noise(x0 / 2.6, y0 / 2.6, z0 / 2.6, seed + 1))
+    y = y0 + far * (1.3 * noise(x0 / 6.5, y0 / 6.5, z0 / 6.5, seed + 2) + 0.45 * noise(x0 / 2.6, y0 / 2.6, z0 / 2.6, seed + 3))
+    z = z0 + (0.16 + far) * (2.1 * noise(x0 / 5, y0 / 7, z0 / 5, seed + 4) + 0.4 * noise(x0 / 2.2, y0 / 2.2, z0 / 2.2, seed + 5))
     f = outline = 1e3
     for q in range(len(cones)):
         f = smin(f, cone(x, y, z, cones[q]), 1.2)
         outline = min(outline, cone(x, y, cones[q][2], cones[q]))
     # Uma reentrância funda para numa parede, em vez de virar buraco.
     f = min(f, max(outline + 1.1, z0 - 0.2))
-    # No caminho da nave a rocha tem a profundidade que bate.
-    f = smin(f, box(x0, y0 - (2.7 + top) / 2, z, min(3.6, 1.5 + top * 0.5), (top - 2.7) / 2, 2.0, 1.0), 1.0)
+    # No caminho da nave a rocha tem a profundidade que bate. Para cima ela se estreita e acaba torta: o topo não é o de uma caixa.
+    wide = min(3.6, 1.5 + top * 0.5) - 0.9 * ramp(0.45 * top, top, y0)
+    f = smin(f, box(x0 - 0.5 * noise(y0 / 3, 0.0, 0.0, seed + 6), y0 - (2.7 + top) / 2, z, wide, (top - 2.7) / 2, 2.0, 1.0), 1.6)
     return smin(f, box(x0, y0 + 8.7, z - 0.22 * max(0.0, -4.5 - y0), sill[0] + sill[1] * max(0.0, -2.8 - y0), 5.9, 2.0, 1.0), 1.0)
 
 
@@ -174,29 +177,37 @@ def grooves(P, size, seed):
 
 
 def sculpt(k):
-    """Malha densa de um portal, com uns 5 cm entre vértices."""
+    """Malha densa de um portal, com uns 7 cm entre vértices."""
     v, s = ARCHES[k], k * 100
-    r, G = np.random.default_rng(v['seed']), grids(ROCKS)
+    r, G, win = np.random.default_rng(v['seed']), grids(ROCKS), np.array(v['win'], float)
     cones = np.array([[*a[:4], *b[:4], (a[4] + b[4]) / 2] for t in v['tubes'] for a, b in zip(t, t[1:])], float)
-    rest = np.array(v['win'], float), np.array(v['joints'], float).reshape(-1, 6), np.array(v['sill'], float), float(v['top']), float(v['column']), v['seed']
+    rest = win, np.array(v['joints'], float).reshape(-1, 6), np.array(v['sill'], float), float(v['top']), float(v['column']), v['seed']
     axes = lambda side, h: (np.arange(-side, side, h), np.arange(-13, 20, h), np.arange(-3.6, 9.6, h))
-    coarse, fine = axes(20, 0.3), axes(23, 0.11)
+    coarse, fine = axes(20, 0.3), axes(23, 0.15)
     inst = cover(v['size'], ODDS, r, field(*coarse, cones, G, np.zeros((0, 14)), *rest), *coarse, G)
     # Entre as colunas só cabe uma ou outra rocha solta.
     inst = inst[:: 6 if v['column'] else 1]
-    p, q = skin(field(*fine, cones, G, inst, *rest), fine)
+    p, q = skin(field(*fine, cones, G, inst, *rest), fine, (0.3, 0.2))
     a = links(len(p), q)
-    M = mass(normals(p, q), a, 10)
-    away = np.maximum(smooth(2.6, 5, np.abs(p[:, 0])), smooth(4.2, 6, np.abs(p[:, 1])))
+    M = mass(normals(p, q), a, 8)
+    # Na beirada do vão, no caminho da nave, a pedra mexe pouco: ali ela é a que bate.
+    away = np.maximum(smooth(2.6, 5, np.abs(p[:, 0])), smooth(0.6, 2.2, rim(p.astype(float), win)))
     rough = 0.35 + 0.8 * smooth(-0.35, 0.45, fbm(p, 4.5, s + 1, 3))
-    d = (0.10 + 0.22 * away) * rough * wrap(p, M, height('rock_face_03'), 12, 0.4, 0.13) + 0.1 * (0.4 + 0.6 * away) * rough * wrap(p, M, height('dark_rock'), 6.3, 1.1, 0.57)
+    # Pedra que se partiu em faces, cada uma virada para um lado: é a inclinação delas que o sol desenha. O miúdo só arranha.
+    (edge, luck, slope), (_, luck2, slope2) = [shards(p.astype(float), size, s + n).T for size, n in (LARGE, SMALL)]
+    # A fenda entre elas é fina, torta e some em muitos trechos: inteira em volta de cada face, pareceria couro.
+    crack = (1 - smooth(0.0, 0.1, edge + 0.09 * fbm(p, 0.5, s + 2, 3))) * smooth(-0.1, 0.4, fbm(p, 2.4, s + 3, 2))
+    d = (0.15 + 0.85 * away) * rough * (0.24 * luck + 1.5 * slope + 0.09 * luck2 + 0.34 * slope2 - 0.1 * crack)
+    d += (0.02 + 0.06 * away) * rough * wrap(p, M, height('rock_face_03'), 12, 0.4, 0.13) + 0.02 * rough * wrap(p, M, height('dark_rock'), 6.3, 1.1, 0.57)
     if v['column']:
         edge, joint, luck = grooves(p.astype(float), v['column'], v['seed']).T
-        d = 0.5 * d + 0.07 * luck - (0.16 * (1 - smooth(0.0, 0.17, edge)) + 0.05 * (1 - smooth(0.0, 0.07, joint))) * (0.4 + 0.6 * away)
+        # No meio a parede é chata, e fenda funda nela viraria casco de tartaruga: ali manda a pedra partida.
+        side = smooth(2.4, 5.5, np.abs(p[:, 0]))
+        d = (0.9 - 0.5 * side) * d + (0.2 + 0.8 * side) * (0.07 * luck - (0.16 * (1 - smooth(0.0, 0.17, edge)) + 0.05 * (1 - smooth(0.0, 0.07, joint))) * (0.4 + 0.6 * away))
     p = (p + M * d[:, None]).astype(np.float32)
     M = mass(normals(p, q), a, 3)
     rough = 0.3 + 0.8 * smooth(-0.3, 0.4, fbm(p, 1.7, s + 5, 3))
-    d = 0.045 * rough * wrap(p, M, height('dark_rock'), 2.8, 2.3, 0.31) + 0.014 * wrap(p, M, height('seaside_rock', 0.1), 2.1, -0.7, 0.77)
+    d = 0.016 * rough * wrap(p, M, height('dark_rock', 0.2), 3.1, 2.3, 0.31) + 0.010 * rough * wrap(p, M, height('rock_pitted_mossy', 0.1), 2.1, -0.7, 0.77)
     return dict(p=(p + M * d[:, None]).astype(np.float32), q=q)
 
 
@@ -300,7 +311,7 @@ def through(P, D, N, gem, C, basis):
 
 
 def gems(k, p, q):
-    """Os cristais de um portal: colunas de seis lados e tampo chato, com a quina chanfrada e um degrau na borda."""
+    """Os cristais de um portal: colunas de seis lados e tampo chato, com as quinas chanfradas."""
     v, r = ARCHES[k], np.random.default_rng(900 + k)
     rock, tree, N, win = scene(p, q), cKDTree(p), normals(p, q), np.array(v['win'], float)
     P, NN, Q, UV, CH, COL, FAR, FINE, OF = [], [], [], [], [], [], [], [], []
@@ -328,7 +339,7 @@ def gems(k, p, q):
             return dirs * ((w - 0.5 * n) * 4 / 3)[:, None] + np.roll(dirs, -1, 0) * ((n - 0.5 * w) * 4 / 3)[:, None]
 
         world = lambda c, z: base + c[0] * U + c[1] * V + z * A
-        edge, out, inner, sunk = ring(0), ring(0.085 * R), ring(0.25 * R), ring(0.30 * R)
+        edge, out = ring(0), ring(0.11 * R)
         corners = np.array([world(c, z) for c in edge for z in (deep, L)])
         g = np.array([window(c[0], c[1], win) for c in corners])
         lane = np.abs(corners[:, 0]) < 2.9
@@ -347,8 +358,8 @@ def gems(k, p, q):
             COL.append(np.tile([luck, fire, 0, 0], (len(pts), 1))), FAR.append(np.array(flat)), FINE.extend([fine] * len(tri)), OF.extend([me] * len(tri))
 
         luck, lid = r.random(), me * 7 + 6
-        # Nos pequenos não se veriam as quinas nem o degrau do tampo.
-        big, bevel = R > 0.42, 0.10 * R
+        # Nos pequenos não se veriam as quinas.
+        big, bevel = R > 0.42, 0.11 * R
         cut = 0.055 * R * big
         t = np.array([unit((edge[i] - edge[i - 1])[None])[0] for i in range(6)])
         for i in range(6):
@@ -361,16 +372,12 @@ def gems(k, p, q):
             e = wide - cut + np.linalg.norm(r0 - l1)
             if big:
                 face([world(l1, 0), world(r0, 0), world(r0, top), world(l1, top)], [world(a1, 0)] * 2 + [world(a1, L)] * 2, [(wide - cut, 0), (e, 0), (e, top), (wide - cut, top)], me * 7 + i, True)
-            # O chanfro, a borda e o degrau, todos no recorte do tampo.
-            o0, o1, i0, i1, s0, s1 = out[i - 1], out[i], inner[i - 1], inner[i], sunk[i - 1], sunk[i]
+            # O chanfro vai no recorte do tampo.
+            o0, o1 = out[i - 1], out[i]
             if big:
                 face([world(l1, top), world(r0, top), world(o1, L)], [world(a1, L)] * 3, [l1, r0, o1], lid, True)
             face([world(l0, top), world(l1, top), world(o1, L), world(o0, L)], [world(a0, L), world(a1, L), world(a1, L), world(a0, L)], [l0, l1, o1, o0], lid, True)
-            if not big:
-                continue
-            face([world(o0, L), world(o1, L), world(i1, L), world(i0, L)], [world(a0, L), world(a1, L), world(a1, L), world(a0, L)], [o0, o1, i1, i0], lid, True)
-            face([world(i0, L), world(i1, L), world(s1, L - 0.07 * R), world(s0, L - 0.07 * R)], [world(a0, L), world(a1, L), world(a1, L), world(a0, L)], [i0, i1, s1, s0], lid, True)
-        face([world(c, L - 0.07 * R * big) for c in (sunk if big else out)], [world(c, L) for c in edge], list(sunk if big else out), lid, False)
+        face([world(c, L) for c in out], [world(c, L) for c in edge], list(out), lid, False)
         # Três focos no fundo, do lado em que a rocha está mais perto, e duas fraturas.
         m = np.array([M @ U, M @ V, M @ A])
         low = -m[:2] / (np.linalg.norm(m[:2]) + 1e-6)
@@ -383,13 +390,13 @@ def gems(k, p, q):
         plant(x, y, R, high, spin, fire, 0.05)
     first = len(taken)
     for i in range(4000):
-        if len(taken) >= first + SMALL:
+        if len(taken) >= first + SEEDS:
             break
         at, R = taken[r.integers(first)]
         a, far = r.uniform(0, 2 * np.pi), (R + 0.3) * r.uniform(0.9, 1.9)
         size = 0.25 + 0.4 * r.random() ** 2
         # Uns poucos pequenos estão apagados: são eles que fazem os acesos brilharem.
-        plant(at[0] + np.cos(a) * far, at[1] + np.sin(a) * far, size, r.uniform(0.7, 1.5), r.uniform(0, 60), 0.22 if r.random() < 0.25 else r.uniform(0.6, 1), 0.28)
+        plant(at[0] + np.cos(a) * far, at[1] + np.sin(a) * far, size, r.uniform(0.7, 1.5), r.uniform(0, 60), 0.4 if r.random() < 0.25 else r.uniform(0.6, 1), 0.28)
     P, NN, UV, COL, FAR = (np.vstack(x) for x in (P, NN, UV, COL, FAR))
     Q, CH, FINE, OF = np.array(Q, np.int32), np.array(CH), np.array(FINE), np.array(OF)
     C, basis = np.array(C), np.array(basis)
@@ -424,10 +431,12 @@ def gems(k, p, q):
 def albedo(P, M, N, hollow, k):
     """Claridade da rocha em cada ponto. Não há pó."""
     s, mid = k * 100, fbm(P, 1.5, k * 100 + 40, 3)
-    a = 0.22 * fbm(P, 7, s + 30, 3) + 0.14 * mid + 0.18 * wrap(P, M, tone('dark_rock'), 2.8, 2.3, 0.31) + 0.15 * wrap(P, M, tone('rock_face_03'), 12, 0.4, 0.13)
+    a = 0.26 * fbm(P, 7, s + 30, 3) + 0.14 * mid + 0.10 * wrap(P, M, tone('dark_rock'), 2.8, 2.3, 0.31) + 0.14 * wrap(P, M, tone('rock_face_03'), 12, 0.4, 0.13)
+    a += 0.45 * shards(P.astype(float), SMALL[0], s + SMALL[1])[:, 1]
     # Fundo de fenda é quase preto; quina gasta é clara.
     a = ROCK * np.exp(a) * (1 - 0.6 * smooth(0, 1, hollow)) * (1 + 0.45 * smooth(0.15, 0.9, -hollow))
-    a *= 1 + 0.5 * (1 - smooth(0.1, 1.1, rim(P.astype(float), np.array(ARCHES[k]['win'], float)) + 0.5 * mid))
+    # A beirada do vão é escura: do outro lado o ar é sempre claro.
+    a *= 1 - 0.3 * (1 - smooth(0.1, 1.1, rim(P.astype(float), np.array(ARCHES[k]['win'], float)) + 0.5 * mid))
     return a, np.zeros(len(P), np.float32)
 
 
@@ -450,15 +459,14 @@ def grain(size):
         s = -n[..., :2] / np.maximum(n[..., 2:], 0.2) * [1, -1]
         return s - gaussian_filter(s, (0.06 * size, 0.06 * size, 0), mode='wrap')
 
-    s = 0.85 * slope('dark_rock') + 0.45 * slope('seaside_rock')
+    s = 0.9 * slope('rock_face_03') + 0.4 * slope('rock_pitted_mossy')
     # Furo é escuro e quina é clara: a altura entra na claridade.
-    t = 0.6 * fit(tone('dark_rock', 0.06)) + 0.4 * fit(tone('seaside_rock', 0.06)) + 0.5 * fit(height('dark_rock', 0.03)) + 0.4 * fit(height('seaside_rock', 0.03))
+    t = sum(0.5 * fit(tone(name, 0.06)) + 0.45 * fit(height(name, 0.03)) for name in ('rock_face_03', 'rock_pitted_mossy'))
     return (np.clip(np.dstack([s * 0.5, t * 0.15]) + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
 if __name__ == '__main__':
     download(ROCKS, MAPS)
-    # As peças distantes levam também o fundo das frestas (`sealed`). No nível 0, com menos triângulos que isto, a distante
-    # perde o pé e a próxima avança no caminho da nave.
-    NEAR[0], FAR[0], FAR[1], FAR[2] = (3500, 400), (900, 80), (1650, 160), (1650, 160)
-    make(World('saturno', len(ARCHES), arch, 0, None, albedo, tint, grain, ground=GROUND, rock=ROCK, sky=SKY, full=SKY, sheets={2: (3968, 6), 1: (2496, 8), 0: (1024, 6)}, sealed=True, gems=gems))
+    # Nos níveis 1 e 2 o recorte do vão, rente à câmera, pede mais. No 0, com menos que isto a próxima avança no caminho da nave.
+    NEAR.update({2: (22000, 0), 1: (9500, 0), 0: (3500, 0)})
+    make(World('saturno', len(ARCHES), arch, 0, None, albedo, tint, grain, ground=GROUND, rock=ROCK, sky=SKY, full=SKY, soft=12, far={2: (1650, 0), 1: (1650, 0), 0: (900, 0)}, sheets={2: (3968, 6), 1: (2496, 8), 0: (1024, 6)}, sealed=True, gems=gems))

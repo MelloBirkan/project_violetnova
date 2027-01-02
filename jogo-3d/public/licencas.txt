@@ -31,7 +31,7 @@ Feitos a partir de escaneamentos e modelos da Poly Haven, todos em domínio púb
   dry_ground_rocks, boulder_01, namaqualand_boulder_02, 03 e 04, rock_07, rock_09 e coast_rocks_05.
 - Marte: rock_boulder_cracked, rock_pitted_mossy, worn_rock_natural_01, cliff_side, rock_face_03, gravelly_sand,
   sandy_gravel_02, red_laterite_soil_stones, sand_03, namaqualand_boulder_03, 04, 05 e 06, rock_07, rock_09 e boulder_01.
-- Saturno: boulder_01, namaqualand_boulder_03 e 04, moon_rock_03 e 06, dark_rock, rock_face_03 e seaside_rock.
+- Saturno: boulder_01, namaqualand_boulder_03 e 04, moon_rock_03 e 06, dark_rock, rock_face_03 e rock_pitted_mossy.
 - Lua: boulder_01, namaqualand_boulder_03 e 04, moon_rock_01 a 07, rock_face_03, rock_boulder_dry, moon_macro_01,
   moon_01 a 04 e moon_dusted_05.
 

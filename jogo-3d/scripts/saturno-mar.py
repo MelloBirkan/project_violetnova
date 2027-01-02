@@ -91,7 +91,7 @@ def desenho():
     lente = lente * degrau(0.4, 0.7, faixa)
     po = le(6, [(9, 3.2, 1.0), (4, 1.6, 0.7)], novo, (2048, 1024))
     cor = 0.24 + 0.48 * faixa + 0.04 * fios + 0.02 * fino + 0.01 * po
-    cor += (0.66 - cor) * filete * 0.45 * (1 - faixa) + (0.95 - cor) * filete * 0.5 * faixa
+    cor += (0.66 - cor) * filete * 0.3 * (1 - faixa) + (0.95 - cor) * filete * 0.3 * faixa
     cor -= (cor - 0.12) * 0.75 * lente
     # Uma faixa creme, rara, no meio do ouro mais largo.
     cor += (0.95 - cor) * 0.55 * degrau(1.0, 1.9, perfil + 0.15 * fios)
@@ -119,14 +119,14 @@ def mar():
     f = np.load(TRABALHO / "desenho.npz")
     faixa, lente = f["faixa"], f["lente"]
     n = faixa.shape
-    # Ondas baixas e compridas, deitadas de través; em alguns trechos do ouro a nuvem sobe em cordões fofos.
-    onda = N.ondas(n, LADOS, [(110, 26, 1.0), (60, 14, 0.7)], 22)
-    cordao = degrau(0.0, 1.8, N.ondas(n, LADOS, [(64, 15, 1.0), (28, 8, 0.8)], 21)) * (0.45 + 0.55 * faixa)
-    altura = NIVEL + 1.7 * onda + 4.4 * borra(cordao, 2) + 1.6 * (borra(faixa, 8) - 0.5) - 3.0 * borra(lente, 6)
-    gomo = 1.1 + 2.6 * borra(cordao, 3) + 0.4 * N.ondas(n, LADOS, [(70, 30, 1.0)], 23)
-    mole = np.clip(0.55 - 0.45 * cordao + 0.2 * N.ondas(n, LADOS, [(60, 24, 1.0)], 24), 0.05, 0.9)
+    # Ondas baixas e compridas, deitadas de través; em boa parte delas a nuvem sobe em cordões fofos, de barriga escura.
+    onda = N.ondas(n, LADOS, [(90, 30, 1.0), (44, 16, 0.7)], 22)
+    cordao = degrau(-0.5, 1.5, N.ondas(n, LADOS, [(52, 17, 1.0), (24, 9, 0.8)], 21)) * (0.6 + 0.4 * faixa)
+    altura = NIVEL + 1.7 * onda + 4.8 * borra(cordao, 2) + 1.6 * (borra(faixa, 8) - 0.5) - 3.0 * borra(lente, 6)
+    gomo = 1.4 + 3.8 * borra(cordao, 3) + 0.4 * N.ondas(n, LADOS, [(50, 30, 1.0)], 23)
+    mole = np.clip(0.42 - 0.34 * cordao + 0.2 * N.ondas(n, LADOS, [(50, 24, 1.0)], 24), 0.05, 0.9)
     vento = (f["novo"] + np.array([LADOS[1] / 2, LADOS[0] / 2])) / PONTO
-    r = N.mar(altura, np.clip(gomo, 0.6, 5), mole, comprido(vento, 3), 32, grao=32, sigma=0.5, amostras=4, raio=5)
+    r = N.mar(altura, np.clip(gomo, 0.6, 6.5), mole, comprido(vento, 2), 32, grao=32, sigma=0.5, amostras=4, raio=5)
     np.savez(TRABALHO / "mar.npz", **r)
 
 
