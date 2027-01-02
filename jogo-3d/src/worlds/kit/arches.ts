@@ -3,6 +3,7 @@ import { CFG } from '../../config';
 import type { Frame, Part, Tier } from '../../render/types';
 import type { Gate } from '../../sim/gates';
 import { rng } from '../../sim/rng';
+import { breath } from '../../pace';
 import type { Assets } from './assets';
 import { fracture, mirror, nuclei, whole } from './fracture';
 import { bricks, cards, shed } from './masonry';
@@ -170,6 +171,7 @@ export class Arches implements Part {
     const loose = foliage && unpack(meshes.get('soltas')!);
     for (const [name, mesh] of meshes) {
       if (/^soltas$|-(longe|folhas|sombra)$/.test(name)) continue;
+      await breath();
       const solid = whole(unpack(mesh));
       const own = 'split' in options ? options.split?.(solid, rng(this.arches.length + 1)) : undefined;
       const fine = own?.near ?? solid;
@@ -179,34 +181,39 @@ export class Arches implements Part {
       const coarse = whole(unpack(meshes.get(`${name}-longe`)!));
       const far = both(coarse, veil && whole(veil));
       const shade = (by: Pair, of: Pair) => of.forEach((id, flip) => (this.shadeOf[id] = by[flip]));
+      await breath();
       const bulk = own ? both(own.shade) : meshes.has(`${name}-sombra`) ? both(whole(unpack(meshes.get(`${name}-sombra`)!))) : farShade && far;
       if (bulk) for (const of of [near, far]) shade(bulk, of);
       if (name.startsWith('pedras')) {
         this.stones.push({ near, far, base: footing(fine) });
         continue;
       }
-      // Partir uma malha leva um instante. Entre uma e outra, quem estiver na tela anda um quadro.
-      await new Promise((go) => setTimeout(go));
+      // Partir uma malha leva um instante: entre uma e outra, quem estiver na tela anda um quadro.
+      await breath();
       const rand = rng(this.arches.length + 1);
-      const split = (): Pair => {
+      const split = async (): Promise<Pair> => {
         // No nível 0 quem se parte é a malha leve: aberta em blocos, a inteira passa do que ele aguenta.
         if (faces) return both(bricks(tier ? fine : coarse, faces, rand), twig && shed(twig, loose!, [250, 700, 1600][tier], rand));
         const cores = nuclei(fine, rand);
         const luck = cores.map(rand);
-        const broken = both(fracture(lean && tier < 2 ? coarse : fine, cores, rand, tier, luck));
+        await breath();
+        const blocks = fracture(lean && tier < 2 ? coarse : fine, cores, rand, tier, luck);
+        await breath();
+        const broken = both(blocks);
         // A malha de longe se parte nos mesmos pedaços, e a sombra acompanha o voo deles.
         if (lean && tier === 2) shade(both(fracture(coarse, cores, rand, tier, luck)), broken);
         return broken;
       };
-      const broken = stony ? split() : own ? both(own.ruin.broken) : near;
-      if (own) shade(both(own.ruin.shade), broken);
+      const ruin = own?.ruin;
+      const broken = stony ? await split() : ruin ? both(ruin.broken) : near;
+      if (ruin) shade(both(ruin.shade), broken);
       this.arches.push({ near, far, broken, top: crown(fine), flip: 0 });
     }
-    const body = this.draw(geometries, material);
+    const body = await this.draw(geometries, material);
     body.castShadow = true;
     body.customDepthMaterial = shadow;
     this.cheapen(body);
-    if (foliage) this.draw(twigs, foliage);
+    if (foliage) await this.draw(twigs, foliage);
     const piece = (flip: 0 | 1, id: number) => ({ id, flip });
     this.slots = Array.from({ length: SLOTS }, (_, i) => ({ arch: piece(0, i * 3), wide: 1, broken: false, stones: [piece(0, i * 3 + 1), piece(1, i * 3 + 2)] }));
   }
@@ -250,12 +257,15 @@ export class Arches implements Part {
   }
 
   /** Um desenho com todas as peças, ainda escondidas. */
-  private draw(geometries: readonly BufferGeometry[], material: Material): BatchedMesh {
+  private async draw(geometries: readonly BufferGeometry[], material: Material): Promise<BatchedMesh> {
     const sum = (count: (g: BufferGeometry) => number) => geometries.reduce((n, g) => n + count(g), 0);
     const batch = new BatchedMesh(SLOTS * 3, sum((g) => g.attributes.position.count), sum((g) => g.index!.count), material);
     batch.receiveShadow = true;
     batch.frustumCulled = batch.sortObjects = false;
-    for (const g of geometries) batch.addGeometry(g);
+    for (const g of geometries) {
+      await breath();
+      batch.addGeometry(g);
+    }
     for (let i = 0; i < SLOTS * 3; i++) {
       batch.setVisibleAt(batch.addInstance(0), false);
       // A tabela de cores tem que existir antes de o programa ser compilado, senão ele sai sem ela e trava o primeiro portal.

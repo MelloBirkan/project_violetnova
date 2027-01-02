@@ -26,7 +26,7 @@ const SPINE = new Vector3(0, 0, -0.3);
 /** Colecionáveis: coração de esmeralda, estrela de esmalte e cristal com uma pergunta dentro. */
 export class Items implements Part {
   readonly root = new Group();
-  private readonly assets = new Assets('itens');
+  private readonly assets = new Assets('itens', true);
   private readonly pieces: Record<Kind, InstancedMesh<BufferGeometry, ShaderMaterial>>;
   private readonly auras = new Auras(CROWD * 2);
   private readonly shards: Shards;

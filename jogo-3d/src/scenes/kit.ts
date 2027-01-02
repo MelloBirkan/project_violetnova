@@ -13,8 +13,10 @@ export interface Kit {
   readonly layer: HTMLElement;
   /** A pessoa pediu menos movimento. */
   readonly calm: boolean;
-  /** Abre a imagem fora do fio principal e já a manda para a placa de vídeo: nada trava quando ela aparece. */
+  /** Entrega a imagem, que vai para a placa de vídeo já ou, com a nave na tela, só atrás da cortina: nada trava, nem o voo nem a cena quando ela aparece. */
   upload(map: Promise<Texture>): Promise<Texture>;
+  /** Volta quando o mundo que vem já chegou: o que não faz falta logo baixa depois dele. */
+  quiet(): Promise<void>;
 }
 
 /** Uma cena fora do voo. */

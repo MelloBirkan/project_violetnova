@@ -1,16 +1,18 @@
-import { MathUtils } from 'three';
 import { rng } from '../../sim/rng';
 import type { Relief } from '../kit/land';
 
-const { smoothstep } = MathUtils;
+/** A mesma conta do three.js, que aqui não entra: este arquivo também roda no `kit/worker.ts`. */
+const smoothstep = (x: number, low: number, high: number) => {
+  const t = Math.min(1, Math.max(0, (x - low) / (high - low)));
+  return t * t * (3 - 2 * t);
+};
 /** Metade da faixa quase plana por onde a nave passa: ali a altura dela tem que ser fácil de ler. */
 export const LANE = 12;
 /** Metros até as colinas se repetirem. */
 export const PERIOD = 512;
 
 /** Colinas de pasto: ondas largas que sobem para os lados, feitas só de senos que cabem inteiros no período. */
-export function makeRelief(): Relief {
-  const n = 256;
+export function makeRelief(n = 256): Relief {
   const h = new Float32Array(n * n);
   // Sorteio escolhido a dedo: um morro de cada lado já na primeira vista do jogo.
   const rand = rng(23);

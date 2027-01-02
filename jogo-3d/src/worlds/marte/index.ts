@@ -2,7 +2,9 @@ import { Color } from 'three';
 import { physicsFor } from '../../config';
 import { worldOf } from '../../data/worlds';
 import { Assets } from '../kit/assets';
+import { reliefOf } from '../kit/away';
 import { Dust } from '../kit/dust';
+import type { Relief } from '../kit/land';
 import { Air, PlateSky } from '../kit/sky';
 import type { MakeWorld } from '../types';
 import { sandstone } from './rock';
@@ -10,10 +12,10 @@ import { GONE, Terrain } from './terrain';
 import { DustDevil } from './wind';
 
 /** Marte: ar ralo cheio de poeira fina. O céu cor de caramelo clareia a sombra, e o longe desbota para o salmão. */
-export const make: MakeWorld = (tier) => {
+export const make: MakeWorld = async (tier) => {
   const assets = new Assets('mundos/marte');
   const air = new Air({ clear: 35, gone: GONE, curve: 1.15 });
-  const terrain = new Terrain(tier, assets, air);
+  const terrain = new Terrain(tier, assets, air, await reliefOf<Relief>('marte', tier === 0 ? 512 : 1024));
   const gates = sandstone(tier, assets, terrain.land, air);
   const dust = new Dust({
     tier,

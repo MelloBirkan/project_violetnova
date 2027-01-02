@@ -4,16 +4,15 @@ import { worldOf } from '../../data/worlds';
 import type { Tier } from '../../render/types';
 import { Arches } from '../kit/arches';
 import type { Assets } from '../kit/assets';
-import { heightAt } from '../kit/land';
+import { heightAt, type Relief } from '../kit/land';
 import { moonMaterial } from '../kit/moon';
-import { heightfield } from './heightfield';
 
 /** Portais da Lua: rocha escaneada, com poeira nos patamares e no pé. */
-export const moonArches = (tier: Tier, assets: Assets): Arches =>
+export const moonArches = (tier: Tier, assets: Assets, field: Relief): Arches =>
   new Arches({
     tier,
     assets,
-    ground: (x, z) => heightAt(heightfield(), x, z),
+    ground: (x, z) => heightAt(field, x, z),
     gravity: physicsFor(worldOf('lua')).gravity,
     near: [80, 80, 110][tier],
     past: 10,

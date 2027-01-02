@@ -2,11 +2,11 @@ import { Color, Group, type Texture } from 'three';
 import type { Frame, Part, Tier } from '../../render/types';
 import type { Assets } from '../kit/assets';
 import { SHADOW, TOP } from '../kit/ground';
-import { Land } from '../kit/land';
+import { Land, type Relief } from '../kit/land';
 import { Scatter } from '../kit/scatter';
 import type { Air } from '../kit/sky';
 import { FIRE } from './fire';
-import { PERIOD, placeRocks, relief } from './relief';
+import { PERIOD, placeRocks } from './relief';
 
 /** O pó ocre e o basalto: a parte da luz que cada um devolve. */
 const DUST = new Color(0.43, 0.22, 0.063);
@@ -100,9 +100,7 @@ export class Ground implements Part {
   readonly time = { value: 0 };
   private readonly maps = Object.fromEntries(['uRelevo', 'uManchas', 'uLajes', 'uAltura', 'uLava', 'uPo', 'uBasalto'].map((k) => [k, { value: null as Texture | null }]));
 
-  constructor(private readonly tier: Tier, private readonly assets: Assets, air: Air) {
-    // Um ponto por metro: o passo da malha mais fina.
-    const field = relief(PERIOD);
+  constructor(private readonly tier: Tier, private readonly assets: Assets, air: Air, field: Relief) {
     this.land = new Land(tier, assets, field);
     this.land.mesh.material = air.material({
       blur: 0,

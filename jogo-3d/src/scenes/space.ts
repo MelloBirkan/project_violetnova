@@ -70,7 +70,7 @@ const at = new Vector3();
 /** Abertura e menus: a Violet flutua diante de um planeta carmesim, e cada tela é um passo da câmera para outro lado. */
 export class Space implements Scene {
   readonly root = new Group();
-  private readonly assets = new Assets('cenas');
+  private readonly assets = new Assets('cenas', true);
   private readonly violet = new Violet(this.assets);
   private readonly framing: Framing;
   private readonly ship: Flyby;

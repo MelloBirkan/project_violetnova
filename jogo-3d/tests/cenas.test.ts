@@ -7,7 +7,7 @@ import { openAt, planetAt, visorAt } from '../src/scenes/cabin';
 import { ARC } from '../src/scenes/planet';
 import { BODIES } from '../src/scenes/planets';
 import { bodyAt, roomFor, WIDE, type Box } from '../src/scenes/room';
-import { keyOf, neededBy } from '../src/scenes/scenes';
+import { keyOf, type Moment, neededBy, paceOf } from '../src/scenes/scenes';
 import { ACTS, TURNS } from '../src/scenes/talk';
 import { arrival } from '../src/scenes/travel';
 
@@ -16,21 +16,44 @@ const kilobytes = (...files: string[]) => files.reduce((sum, f) => sum + statSyn
 const SCREENS = [[320, 568], [390, 844], [667, 375], [844, 390], [1024, 768], [1280, 720], [1920, 1080], [2560, 1440]] as const;
 
 describe('a cena de cada tela', () => {
+  const calm: Moment = { met: false, ending: false, resting: false };
   test('o voo não tem cena e não guarda nenhuma na memória', () => {
     expect(keyOf('flight', 'marte')).toBeUndefined();
     expect(keyOf('over', 'marte')).toBeUndefined();
-    expect(neededBy({ id: 'flight', paused: null }, 'marte')).toEqual([]);
+    expect(neededBy({ id: 'flight', paused: null }, 'marte', calm)).toEqual([]);
+    expect(neededBy({ id: 'flight', paused: null }, 'marte', { ...calm, ending: true })).toEqual([]);
   });
 
   test('a viagem começa a chegar antes de a cabine aparecer', () => {
     const leaving = { id: 'leaving', to: 'jupiter', time: 0 } as unknown as Screen;
-    expect(neededBy(leaving, 'marte')).toEqual(['travel:jupiter']);
-    expect(neededBy({ id: 'dialogue', line: 0, typed: 0 }, 'terra')).toContain('travel:terra');
-    expect(neededBy({ id: 'over', score: 0, best: 0, isNew: false, retry: true }, 'lua')).toContain('travel:lua');
+    expect(neededBy(leaving, 'marte', calm)).toEqual(['travel:jupiter']);
+    expect(neededBy({ id: 'dialogue', line: 0, typed: 0 }, 'terra', calm)).toContain('travel:terra');
+    expect(neededBy({ id: 'over', score: 0, best: 0, isNew: false, retry: true }, 'lua', calm)).toContain('travel:lua');
   });
 
-  test('a vitória espera pronta durante o voo de Netuno', () => {
-    expect(neededBy({ id: 'flight', paused: null }, 'netuno')).toEqual(['victory:']);
+  test('a vitória só ocupa a memória quando o voo de Netuno está acabando', () => {
+    expect(neededBy({ id: 'flight', paused: null }, 'netuno', calm)).toEqual([]);
+    expect(neededBy({ id: 'flight', paused: null }, 'netuno', { ...calm, ending: true })).toEqual(['victory:']);
+  });
+
+  test('uma pausa curta não traz a cena do menu', () => {
+    const pause = { id: 'flight', paused: { cursor: 0, options: [] } } as const;
+    expect(neededBy(pause, 'lua', calm)).toEqual([]);
+    expect(neededBy(pause, 'lua', { ...calm, resting: true })).toEqual(['space:']);
+  });
+
+  test('só as cenas paradas andam mais devagar, e a vitória só depois da volta da nave', () => {
+    expect([0, 5, 30, 90].map((quiet) => paceOf('space:', quiet))).toEqual([0, 1 / 30, 1 / 30, 1 / 15]);
+    expect([5, 16, 18, 90].map((quiet) => paceOf('victory:', quiet))).toEqual([0, 0, 1 / 30, 1 / 15]);
+    for (const key of ['travel:marte', 'talk:', undefined] as const) expect(paceOf(key, 90)).toBe(0);
+  });
+
+  test('os filmes da conversa só vêm para quem ainda não a viu, ou pediu para ver', () => {
+    const menu = { id: 'menu', cursor: 0, options: [] } as const;
+    expect(neededBy({ id: 'opening' }, 'terra', calm)).toContain('talk:');
+    expect(neededBy({ id: 'opening' }, 'marte', { ...calm, met: true })).not.toContain('talk:');
+    expect(neededBy(menu, 'marte', { ...calm, met: true })).not.toContain('talk:');
+    expect(neededBy({ id: 'dialogue', line: 0, typed: 0 }, 'marte', { ...calm, met: true })).toContain('talk:');
   });
 });
 

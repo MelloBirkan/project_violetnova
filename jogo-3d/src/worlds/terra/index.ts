@@ -1,22 +1,22 @@
 import { Color } from 'three';
 import { Assets } from '../kit/assets';
+import { reliefOf } from '../kit/away';
 import { Air, PlateSky } from '../kit/sky';
-import { heightAt } from '../kit/land';
+import { heightAt, type Relief } from '../kit/land';
 import type { MakeWorld } from '../types';
 import { Birds } from './birds';
 import { Bits } from './bits';
 import { Ruins } from './gates';
 import { Ground } from './ground';
 import { Meadow } from './meadow';
-import { makeRelief } from './relief';
 import { Woods } from './woods';
 
 /** Terra: um campo florido numa tarde de sol, sob um céu pintado de nuvens pequenas. */
-export const make: MakeWorld = (tier) => {
+export const make: MakeWorld = async (tier) => {
   const assets = new Assets('mundos/terra');
   // O ar só engrossa bem depois da última touceira: o capim em pé não precisa saber dele.
   const air = new Air({ clear: 150, gone: 415, curve: 4 });
-  const relief = makeRelief();
+  const relief = await reliefOf<Relief>('terra', 256);
   const ground = new Ground(tier, assets, relief, air);
   const meadow = new Meadow(tier, assets, relief, ground.maps);
   const woods = new Woods(tier, assets, relief, ground.maps, air);

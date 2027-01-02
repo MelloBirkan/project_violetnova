@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { heightAt } from '../src/worlds/kit/land';
 import { placeRocks } from '../src/worlds/lua/heightfield';
-import { heightfield, PERIOD } from '../src/worlds/mercurio/heightfield';
+import { PERIOD, relief } from '../src/worlds/mercurio/heightfield';
 
-const field = heightfield();
+const field = relief(1024);
 const ground = (x: number, z: number) => heightAt(field, x, z);
 
 describe('chão de Mercúrio', () => {

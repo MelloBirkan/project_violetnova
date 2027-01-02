@@ -23,18 +23,12 @@ import { SUN_DIR } from '../../render/stage';
 import type { Frame, Tier } from '../../render/types';
 import { rng } from '../../sim/rng';
 import type { Paint } from '../types';
+import { breath } from '../../pace';
 import type { Assets } from './assets';
 import { SHADOW, shoulder, TOP } from './ground';
 import type { Land } from './land';
 import { AIR_GLSL, type Air } from './sky';
-
-/** Uma pedra solta, em metros. */
-export interface Rock {
-  x: number;
-  z: number;
-  /** Raio. */
-  r: number;
-}
+import { SMALL, type Rock } from './stones';
 
 export interface ScatterOptions {
   tier: Tier;
@@ -55,8 +49,6 @@ export interface ScatterOptions {
   air?: { air: Air; shade: number; tint?: Color };
 }
 
-/** Pedras até este raio só aparecem perto; as maiores, até o horizonte. */
-export const SMALL = 0.65;
 /** Metros à frente até onde vão as grandes em detalhe e todas as grandes. */
 const SEEN = { fine: 112, large: 400 };
 /** Metros atrás da nave que a câmera ainda pode ver. */
@@ -120,10 +112,15 @@ export class Scatter {
     // De longe, e na sombra, uma forma mais simples basta.
     const [rock, shadow] = [this.rock(SEEN.large), this.shadow(SEEN.large)];
     this.add(stones(small, level, seen), this.rock(seen), 0, seen);
+    await breath();
     this.add(shadows(small, 2, seen), this.shadow(seen), 0, seen);
+    await breath();
     this.add(stones(large, level, SEEN.fine), rock, 0, SEEN.fine);
+    await breath();
     this.add(shadows(large, tier ? 1 : 2, SEEN.fine), shadow, 0, SEEN.fine);
+    await breath();
     this.add(stones(large, () => 2, SEEN.large), rock, SEEN.fine, SEEN.large);
+    await breath();
     this.add(shadows(large, 2, SEEN.large), shadow, SEEN.fine, SEEN.large);
   }
 

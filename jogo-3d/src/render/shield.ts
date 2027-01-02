@@ -10,7 +10,7 @@ const [CLOSE, OPEN] = [0.09, 0.42];
  * cauda, pulsam como no jogo original e no fim murcham uma a uma.
  */
 export class Shield extends Mesh<BufferGeometry, ShaderMaterial> {
-  private readonly assets = new Assets('itens');
+  private readonly assets = new Assets('itens', true);
   private left = 0;
   private age = 0;
   /** Até o primeiro quadro, que sai vazio: a placa de vídeo se prepara nele, e a primeira batida não trava a tela. */

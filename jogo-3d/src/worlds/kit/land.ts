@@ -93,7 +93,10 @@ export function heightAt({ n, period, h }: Relief, x: number, z: number, step = 
 
 /** Alturas para o vértice. */
 function heightTexture({ n, h }: Relief): DataTexture {
-  const t = new DataTexture(Uint16Array.from(h, DataUtils.toHalfFloat), n, n, RedFormat, HalfFloatType);
+  // Um milhão de pontos: `Uint16Array.from` faria antes uma lista com todos, e custaria dez vezes mais.
+  const half = new Uint16Array(h.length);
+  for (let i = 0; i < half.length; i++) half[i] = DataUtils.toHalfFloat(h[i]);
+  const t = new DataTexture(half, n, n, RedFormat, HalfFloatType);
   t.minFilter = t.magFilter = LinearFilter;
   t.wrapS = t.wrapT = RepeatWrapping;
   t.needsUpdate = true;

@@ -1,6 +1,6 @@
 import { rng } from '../../sim/rng';
 import type { Relief } from '../kit/land';
-import { SMALL, type Rock } from '../kit/scatter';
+import { SMALL, type Rock } from '../kit/stones';
 
 /** O relevo se repete a cada tantos metros, em x e em z. */
 export const PERIOD = 512;
@@ -143,13 +143,6 @@ export function relief(n: number, loose = 1): Heightfield {
   const room = Float32Array.from({ length: n }, (_, i) => loose * (0.38 + (Math.max(0, Math.abs(i * f.cell - PERIOD / 2) - 9) / 6) ** 1.6));
   for (let k = 0; k < h.length; k++) h[k] /= Math.sqrt(1 + (h[k] / room[k & (n - 1)]) ** 2);
   return f;
-}
-
-let cached: Heightfield | undefined;
-
-/** O relevo da malha, feito uma vez. A primeira chamada decide a resolução. */
-export function heightfield(n: 512 | 1024 = 1024): Heightfield {
-  return (cached ??= relief(n));
 }
 
 /** Sorteia as pedras: muitas pequenas, poucas grandes, juntas em volta das crateras novas. */

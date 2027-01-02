@@ -46,5 +46,5 @@ export interface PaintOptions extends MeshLambertMaterialParameters {
 /** Como um mundo pinta o que é dele: `moonMaterial` onde não há ar, `air.material` onde há. */
 export type Paint = (options: PaintOptions) => Material;
 
-/** O que a pasta de cada mundo exporta. */
-export type MakeWorld = (tier: Tier) => WorldScene;
+/** O que a pasta de cada mundo exporta. Quem tem relevo espera por ele, que é calculado fora do fio principal (`kit/away.ts`). */
+export type MakeWorld = (tier: Tier) => WorldScene | Promise<WorldScene>;

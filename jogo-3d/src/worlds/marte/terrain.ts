@@ -3,11 +3,11 @@ import { SUN_DIR } from '../../render/stage';
 import type { Frame, Part, Tier } from '../../render/types';
 import type { Assets } from '../kit/assets';
 import { SHADOW, TOP } from '../kit/ground';
-import { Land } from '../kit/land';
+import { Land, type Relief } from '../kit/land';
 import { OFFSET, PLANES } from '../kit/rock';
 import { Scatter } from '../kit/scatter';
 import type { Air } from '../kit/sky';
-import { PERIOD, placeRocks, relief } from './relief';
+import { PERIOD, placeRocks } from './relief';
 import { blow, STREAKS, windUniforms } from './wind';
 
 /** Metros em que a poeira do ar já cobriu tudo. */
@@ -75,8 +75,8 @@ export class Terrain implements Part {
     uGraos: { value: null as Texture | null },
   };
 
-  constructor(private readonly tier: Tier, private readonly assets: Assets, air: Air) {
-    this.land = new Land(tier, assets, relief(tier === 0 ? 512 : 1024));
+  constructor(private readonly tier: Tier, private readonly assets: Assets, air: Air, relief: Relief) {
+    this.land = new Land(tier, assets, relief);
     this.land.mesh.material = air.material({
       blur: 0,
       key: `chao${tier}`,

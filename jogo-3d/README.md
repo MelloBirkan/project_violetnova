@@ -33,6 +33,7 @@ bun run build    # gera dist/, um site estático
 - `src/ui/`: placar e telas.
 - `src/audio/`: música, vozes e efeitos. Os volumes de cada som estão em `volume.ts`; os que a pessoa regula, em `src/data/volumes.ts`.
 - `src/app.ts` e `src/flight.ts`: onde tudo isso se encontra.
+- `src/pace.ts` e `src/quality.ts`: o que segura a taxa de quadros. O próximo mundo é montado aos poucos atrás da cabine, e num aparelho lento a nitidez desce um degrau de cada vez.
 - `scripts/`: o que gera os arquivos de `public/`. Cada um explica no começo do que precisa.
 
 ## Endereços úteis

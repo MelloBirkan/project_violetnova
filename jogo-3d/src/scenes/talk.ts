@@ -82,6 +82,7 @@ export class Talk implements Scene {
   private async bring(): Promise<void> {
     await this.listen.load();
     this.listen.open();
+    await this.kit.quiet();
     await this.act.load();
     this.act.open(this.next);
   }

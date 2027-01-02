@@ -183,10 +183,3 @@ export function relief(n: number, loose = 1): Field {
   for (let k = 0; k < h.length; k++) h[k] /= Math.sqrt(1 + (h[k] / room[k & (n - 1)]) ** 2);
   return f;
 }
-
-let cached: Field | undefined;
-
-/** O relevo da malha, feito uma vez. A primeira chamada decide a resolução. */
-export function heightfield(n: 512 | 1024 = 1024): Field {
-  return (cached ??= relief(n));
-}

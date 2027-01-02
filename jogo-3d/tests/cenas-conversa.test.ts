@@ -62,7 +62,7 @@ afterAll(() => void Object.assign(world, before));
 /** A conversa aberta, com ela ouvindo e o primeiro gesto pronto. */
 async function open() {
   films.length = 0;
-  const talk = new Talk({ layer: { prepend() {} } } as unknown as Kit);
+  const talk = new Talk({ layer: { prepend() {} }, quiet: () => Promise.resolve() } as unknown as Kit);
   const [listen, act] = films;
   await talk.load();
   while (!act.src) await Bun.sleep(1);

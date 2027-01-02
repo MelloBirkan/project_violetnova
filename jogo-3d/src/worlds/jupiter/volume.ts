@@ -1,5 +1,6 @@
 import { Data3DTexture, LinearFilter, RedFormat, RepeatWrapping } from 'three';
 import type { Tier } from '../../render/types';
+import { breath } from '../../pace';
 import type { Assets } from '../kit/assets';
 
 /** A caixa de cada volume, em metros a partir do meio do vão, e o lado de um ponto dele. Os mesmos números de scripts/jupiter-portal.py. */
@@ -20,13 +21,15 @@ export const size = (tier: Tier) => LO.map((lo, i) => Math.round((HI[i] - lo) / 
 /** Os pontos de uma folha cinza, quatro números cada um. */
 async function pixels(assets: Assets, file: string): Promise<ImageData> {
   const map = await assets.texture(file, { gray: true });
-  const image = map.image as HTMLImageElement;
+  const image = map.image as ImageBitmap;
   // Só interessa o que está nela: não vai para a placa de vídeo.
   assets.textures.delete(map);
-  const canvas = new OffscreenCanvas(image.width, image.height);
+  const { width, height } = image;
+  const canvas = new OffscreenCanvas(width, height);
   const pen = canvas.getContext('2d', { willReadFrequently: true })!;
   pen.drawImage(image, 0, 0);
-  return pen.getImageData(0, 0, image.width, image.height);
+  image.close();
+  return pen.getImageData(0, 0, width, height);
 }
 
 /** Passa a folha da torre `k`, de `width` pontos de largura e quatro números por ponto, para o lugar dela no volume. */
@@ -58,13 +61,16 @@ export function crest(data: Uint8Array, tier: Tier, k: number): number {
 
 export async function openVolumes(assets: Assets, tier: Tier): Promise<{ map: Data3DTexture; tops: number[] }> {
   const data = blank(tier);
-  const all = Array.from({ length: SHAPES }, (_, k) => k);
-  for (const k of all) {
-    const { data: from, width } = await pixels(assets, `torre-${k}-${tier}.webp`);
+  const sheets = await Promise.all(Array.from({ length: SHAPES }, (_, k) => pixels(assets, `torre-${k}-${tier}.webp`)));
+  const tops: number[] = [];
+  for (const [k, { data: from, width }] of sheets.entries()) {
+    await breath();
     unfold(from, width, tier, k, data);
+    await breath();
+    tops.push(crest(data, tier, k));
   }
   const [nx, ny, nz] = size(tier);
-  return { map: keep(assets, new Data3DTexture(data, nx, ny, nz * SHAPES)), tops: all.map((k) => crest(data, tier, k)) };
+  return { map: keep(assets, new Data3DTexture(data, nx, ny, nz * SHAPES)), tops };
 }
 
 /** O ladrilho de bolotas miúdas. */

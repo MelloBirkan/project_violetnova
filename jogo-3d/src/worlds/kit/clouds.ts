@@ -26,6 +26,7 @@ import { SUN_DIR } from '../../render/stage';
 import type { Gate } from '../../sim/gates';
 import type { Frame, Part, Tier } from '../../render/types';
 import { rng } from '../../sim/rng';
+import { breath } from '../../pace';
 import type { Assets } from './assets';
 import { Land, type Relief } from './land';
 import { AIR_GLSL, type Air } from './sky';
@@ -178,7 +179,8 @@ export class CloudSea implements Part {
     uniforms.uBaked.value = baked;
     uniforms.uSwirl.value = swirl;
 
-    const land = (this.land = new Land(tier, assets, reliefFrom(relief.image as HTMLImageElement, options)));
+    await breath();
+    const land = (this.land = new Land(tier, assets, reliefFrom(relief.image as CanvasImageSource & { width: number; height: number }, options)));
     const material = new MeshLambertMaterial();
     material.onBeforeCompile = (shader) => {
       land.shape(shader);
@@ -212,7 +214,7 @@ export class CloudSea implements Part {
 }
 
 /** A imagem do relevo, repetida de través até virar o quadrado que `Land` pede. */
-function reliefFrom(image: HTMLImageElement, { size: [side, along], relief: [low, high] }: SeaOptions): Relief {
+function reliefFrom(image: CanvasImageSource & { width: number; height: number }, { size: [side, along], relief: [low, high] }: SeaOptions): Relief {
   const { width, height } = image;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -533,6 +535,7 @@ export class CloudBanks implements Part {
   async load(): Promise<void> {
     const [sheet, deep] = await Promise.all([this.weather.load(), this.weather.assets.texture('nuvens-fundo.webp', { gray: true })]);
     this.uniforms.uDeep.value = deep;
+    await breath();
     this.fill(this.weather.clouds, sheet);
   }
 

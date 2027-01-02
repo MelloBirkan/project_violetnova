@@ -7,6 +7,7 @@ import { type Crew, Flight } from './flight';
 import { Flow } from './flow/flow';
 import type { Action, FlowEvent, Run, Save } from './flow/types';
 import type { Throttle } from './input';
+import { hold } from './pace';
 import { AutoQuality } from './quality';
 import { CameraRig } from './render/camera';
 import { Items } from './render/items';
@@ -56,9 +57,13 @@ export class App implements Throttle {
   private stopped = false;
   /** O quadro do voo parado já está na tela. */
   private still = false;
+  /** Uma cena cobre o voo. */
+  private covered = false;
   /** Mudam a cada pedido: uma resposta que chega atrasada não vale. */
   private voices = 0;
   private trips = 0;
+  /** Um teste pediu um mundo com a nave na tela: aí ninguém espera. */
+  private jumping = false;
   /** Quadros seguidos que falharam. */
   private broken = 0;
 
@@ -97,29 +102,39 @@ export class App implements Throttle {
     window.addEventListener('blur', leave);
     document.addEventListener('visibilitychange', () => document.hidden && leave());
     matchMedia('(orientation: portrait)').addEventListener('change', leave);
+    for (const touch of ['pointerdown', 'keydown']) window.addEventListener(touch, () => this.scenes.wake(), true);
     canvas.addEventListener('webglcontextlost', leave);
     canvas.addEventListener('webglcontextrestored', () => (this.still = false));
   }
 
   /** Baixa e compila o que não depende do mundo. O da próxima partida vem depois, com a abertura já na tela. */
   async load(): Promise<void> {
-    const { stage, scenes, sound, quality, crew } = this;
+    const { stage, scenes, sound, crew } = this;
     void sound.load();
     await Promise.all([scenes.load(), crew.ship.load(), crew.items.load()]);
     await stage.compile();
     this.step(0);
     stage.ready = true;
-    await quality.calibrate();
     void this.bring(this.flow.state.world);
   }
 
   run(): void {
-    this.stage.renderer.setAnimationLoop((now) => {
+    const { quality, scenes, stage } = this;
+    /** Tempo que passou desde o último desenho. */
+    let owed = 0;
+    stage.renderer.setAnimationLoop((now) => {
       const real = Math.min(now / 1000 - this.last, 1);
       this.last = now / 1000;
-      if (this.inFlight) this.quality.sample(real);
+      quality.watch(real);
+      // Atrás da cabine ainda não é voo: a conta do mundo anterior não pode fechar no novo.
+      if (this.inFlight && !this.covered) quality.sample(real);
+      owed += real;
+      // A folga é porque a tela não bate certinho: dois quadros dela podem dar um pouco menos que 1/30.
+      if (owed < scenes.pace - 0.004 && !stage.rehearsing) return;
+      const spent = Math.min(owed, CFG.maxFrame);
+      owed = 0;
       try {
-        this.step(Math.min(real, CFG.maxFrame));
+        this.step(spent);
         this.broken = 0;
       } catch (error) {
         console.error(error);
@@ -144,12 +159,17 @@ export class App implements Throttle {
     this.obey();
     // Lido só agora: o pedido atendido acima pode ter trocado de voo.
     const { flight, flow: { state } } = this;
-    const covered = scenes.update(state, real);
+    const { run } = flight ?? {};
+    const covered = scenes.update(state, real, run && run.goal - run.score);
+    hold(scenes.busy && !this.jumping);
+    // A cena acaba de sair, e a cortina ainda está fechada.
+    if (this.covered && !covered) this.quality.enter();
+    this.covered = covered;
     if (state.screen.id === 'flight') this.stopped = !!state.screen.paused;
     const still = !covered && this.stopped;
     if (!covered && !(still && this.still)) flight!.advance(still ? 0 : real);
     // Na pausa, um quadro basta: o resto seria só gastar bateria. Atrás do vídeo da conversa, nenhum.
-    if (!(still && this.still) && !scenes.flat) stage.render();
+    if (!(still && this.still && !stage.rehearsing) && !scenes.flat) stage.render();
     this.still = still;
     flight?.hum(!covered && !still);
     this.obey();
@@ -161,7 +181,11 @@ export class App implements Throttle {
   async jump(world: WorldId): Promise<void> {
     // Quem estava a caminho desde a abertura não vem mais: se falhasse e insistisse, tomaria o lugar deste.
     this.trips++;
+    this.jumping = true;
+    hold(false);
     await this.worlds.prepare(world);
+    this.jumping = false;
+    this.scenes.settled = true;
     this.flow.mission(world);
     this.flow.loaded(world);
     this.flow.tick(1);
@@ -261,12 +285,14 @@ export class App implements Throttle {
   /** Deixa um mundo pronto em segundo plano. Sem rede, insiste até chegar ou até outro ser pedido. */
   private async bring(world: WorldId): Promise<void> {
     const trip = ++this.trips;
+    this.scenes.settled = false;
     while (trip === this.trips) {
       try {
         await this.worlds.prepare(world);
         // Pedido de novo depois de abandonado, este mundo vem outra vez, e quem avisa é o pedido novo.
-        if (trip === this.trips) this.flow.loaded(world);
-        return;
+        if (trip !== this.trips) return;
+        this.scenes.settled = true;
+        return this.flow.loaded(world);
       } catch {
         await new Promise((next) => setTimeout(next, RETRY * 1000));
       }

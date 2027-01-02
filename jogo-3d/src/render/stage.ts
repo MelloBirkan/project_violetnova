@@ -2,7 +2,6 @@ import {
   ACESFilmicToneMapping,
   DepthTexture,
   DirectionalLight,
-  Group,
   HemisphereLight,
   LessEqualCompare,
   LinearFilter,
@@ -14,15 +13,19 @@ import {
   Scene,
   ShaderChunk,
   ShaderLib,
+  Sphere,
   UnsignedShortType,
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
+  type BatchedMesh,
+  type Mesh,
   type Object3D,
   type Texture,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { CFG } from '../config';
+import { breath } from '../pace';
 import type { Look } from '../worlds/types';
 import { BEND } from './bend';
 import { EXPOSURE, FRONT, Lens, makeVeil, markAddedLight } from './post';
@@ -40,8 +43,15 @@ const QUALITY: Record<Tier, Quality> = {
   1: { dpr: 1.5, shadow: [2048, 1536], antialias: true },
   2: { dpr: 2, shadow: [4096, 2048], antialias: true },
 };
-/** Uma tela de 4K não precisa de todos os pontos: acima disto só pesa. */
-const MAX_PIXELS = 6e6;
+/**
+ * Teto de pontos de cada nível. Uma tela de 4K não precisa de todos, e um iPad pediria quatro vezes o que um iPhone pede:
+ * 1,3 milhão no iPhone 15 e 5,6 no iPad Pro, com a mesma nitidez.
+ */
+const MAX_PIXELS: Record<Tier, number> = { 0: 1.5e6, 1: 2.6e6, 2: 6e6 };
+
+/** Pontos da imagem por ponto da página: o que a tela tem, até o limite pedido e até o teto do nível. */
+export const sharpness = (tier: Tier, limit: number, screen: number, width: number, height: number) =>
+  Math.min(screen, limit, Math.sqrt(MAX_PIXELS[tier] / (width * height)));
 
 /** Direção de onde vem o sol. Azimute 0 = à frente da nave, positivo para a esquerda. */
 export const SUN_DIR = (() => {
@@ -140,6 +150,9 @@ export function softSun(shader: WebGLProgramParametersWithUniforms): void {
   shader.fragmentShader = `#define SOFT_SUN\n${shader.fragmentShader}`;
 }
 
+const BALL = new Sphere();
+const asBatch = (mesh: Object3D) => ((mesh as BatchedMesh).isBatchedMesh ? (mesh as BatchedMesh) : undefined);
+
 /** Tela, luz e câmera. */
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -154,9 +167,15 @@ export class Stage {
   ready = false;
   /** Último recurso em aparelho fraco: a sombra anda em quadros alternados. */
   slowShadows = false;
+  /**
+   * Mundos sendo ensaiados (`rehearse`). O ensaio desenha na tela de verdade, e entre um quadro e outro o navegador a
+   * apaga: enquanto durar, um quadro que o jogo não desenhasse apareceria preto.
+   */
+  rehearsing = 0;
   private evenFrame = false;
   private dpr = 1;
-  private limit = 1;
+  /** A nitidez pedida; a da tela pode ser menor. */
+  limit = 1;
   private shipZ = 0;
   /** Sorteio do grão do filme. */
   private seed = 0;
@@ -213,7 +232,7 @@ export class Stage {
   /** Nitidez atual; a qualidade automática baixa este número antes de mexer no resto. */
   setDpr(limit: number): void {
     this.limit = limit;
-    this.dpr = Math.min(window.devicePixelRatio || 1, limit, Math.sqrt(MAX_PIXELS / (this.width * this.height)));
+    this.dpr = sharpness(this.tier, limit, window.devicePixelRatio || 1, this.width, this.height);
     this.renderer.setPixelRatio(this.dpr);
     this.fitLens();
   }
@@ -287,15 +306,66 @@ export class Stage {
   }
 
   /**
-   * Prepara um mundo que ainda não está em cena, sem travar o que está na tela: uma textura por quadro, e os
-   * programas em paralelo, com as luzes daqui.
+   * Prepara um mundo que ainda não está em cena, sem travar o que está na tela: os programas em paralelo, com as luzes
+   * daqui, e uma textura e uma malha de cada vez.
    */
   async warm(roots: Object3D[], textures: Iterable<Texture>): Promise<void> {
+    const meshes: Mesh[] = [];
+    for (const root of roots) root.traverse((o) => 'geometry' in o && meshes.push(o as Mesh));
+    const compiled: Promise<void>[] = [];
+    for (const mesh of meshes) {
+      await breath();
+      compiled.push(this.compile(mesh));
+    }
     for (const texture of textures) {
-      await new Promise(requestAnimationFrame);
+      await breath();
       this.renderer.initTexture(texture);
     }
-    await this.compile(new Group().add(...roots));
+    await Promise.all(compiled);
+    this.rehearsing++;
+    try {
+      for (const mesh of meshes) {
+        await breath();
+        // A medida de cada malha, que o three.js faria no primeiro quadro em que ela aparece.
+        for (let i = 0; asBatch(mesh)?.getBoundingSphereAt(i, BALL); i++) await breath();
+        this.rehearse(mesh);
+      }
+      // O último pode ter caído depois do desenho deste quadro: o seguinte ainda conta.
+      await new Promise(requestAnimationFrame);
+    } finally {
+      this.rehearsing--;
+    }
+  }
+
+  /**
+   * Desenha uma peça sozinha num canto de um ponto só. É o que faz a placa de vídeo receber a malha e montar o que
+   * `compile` não alcança, como os programas do mapa de sombra: sem isto, tudo cairia no primeiro quadro do voo. Tem que
+   * ser na tela do voo, e não numa de mentira: a placa termina cada programa para o formato da tela em que ele desenha.
+   */
+  private rehearse(mesh: Mesh): void {
+    const { renderer, scene, camera, full } = this;
+    const { children } = scene;
+    const { visible, frustumCulled } = mesh;
+    const batch = asBatch(mesh);
+    const target = full?.scene ?? null;
+    scene.children = [this.sun, this.sun.target, this.around, mesh];
+    mesh.visible = true;
+    mesh.frustumCulled = false;
+    const shown = batch?.getVisibleAt(0);
+    batch?.setVisibleAt(0, true);
+    target?.scissor.set(0, 0, 1, 1);
+    if (target) target.scissorTest = true;
+    renderer.setScissor(0, 0, 1 / this.dpr, 1 / this.dpr);
+    renderer.setScissorTest(true);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.setScissorTest(false);
+    if (target) target.scissorTest = false;
+    batch?.setVisibleAt(0, shown!);
+    Object.assign(mesh, { visible, frustumCulled });
+    scene.children = children;
   }
 
   /** O mapa de sombra acompanha a nave. */

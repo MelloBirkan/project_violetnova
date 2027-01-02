@@ -26,19 +26,30 @@ export const keyOf = (id: ScreenId, to: WorldId): Key | undefined => {
   return scene && `${scene}:${scene === 'travel' ? to : ''}`;
 };
 
+/** O que, além da tela, decide o que vale a pena trazer. */
+export interface Moment {
+  /** A pessoa já viu a conversa que abre a missão. */
+  met: boolean;
+  /** Faltam poucos pontos para o mundo acabar. */
+  ending: boolean;
+  /** A pausa já dura: pode ser que a pessoa volte ao menu. */
+  resting: boolean;
+}
+
 /** O que precisa estar pronto durante uma tela: a cena dela e as que podem vir logo depois. */
-export function neededBy(screen: Screen, world: WorldId): Key[] {
+export function neededBy(screen: Screen, world: WorldId, { met, ending, resting }: Moment): Key[] {
   // A nave já tem destino: a cabine e o planeta.
   if ('to' in screen) return [`travel:${screen.to}`];
   switch (screen.id) {
     case 'flight': {
       // Da pausa dá para voltar ao menu, e depois de Netuno vem a vitória. Fora isso, a memória é toda do mundo.
-      const next: Key[] = world === 'netuno' ? ['victory:'] : [];
-      return screen.paused ? [...next, 'space:'] : next;
+      const next: Key[] = world === 'netuno' && ending ? ['victory:'] : [];
+      return screen.paused && resting ? [...next, 'space:'] : next;
     }
     case 'over': return ['space:', `travel:${world}`];
     case 'victory': return ['victory:', 'space:'];
-    default: return ['space:', 'talk:', `travel:${world}`];
+    // Quem já viu a conversa só a baixa se pedir para ver de novo.
+    default: return met && screen.id !== 'dialogue' ? ['space:', `travel:${world}`] : ['space:', 'talk:', `travel:${world}`];
   }
 }
 
@@ -64,6 +75,24 @@ const OPEN = 0.4;
 const DIM = 0.72;
 /** Espera, em milissegundos, até pedir de novo o que a rede não trouxe. */
 const RETRY = 3000;
+/** Pontos que faltam para o fim do mundo quando a cena seguinte começa a chegar: uns dez segundos de voo. */
+const ENDING = 5;
+/** Segundos de pausa até a cena do menu começar a chegar: uma pausa curta não traz nada. */
+const REST = 2;
+/**
+ * Segundos sem toque até a cena andar a 30 quadros por segundo. Com a câmera assentada quase nada se mexe, e o filme da
+ * Violet tem 24: dá na mesma e gasta a metade. Na vitória, só depois da volta da nave e de todos os mundos acesos. Um
+ * toque, ou outra tela, devolve na hora o ritmo inteiro. A cabine anda sempre nele.
+ */
+const CALM: Partial<Record<SceneId, number>> = { space: 4, victory: 17 };
+/** Depois de um minuto sem ninguém tocar, 15. */
+const ASLEEP = 60;
+/** Segundos que podem passar entre um desenho e outro de uma cena assentada. 0: no ritmo da tela. */
+export function paceOf(key: Key | undefined, quiet: number): number {
+  const after = CALM[key?.split(':')[0] as SceneId];
+  if (after === undefined || quiet < after) return 0;
+  return 1 / (quiet < ASLEEP ? 30 : 15);
+}
 
 /**
  * As cenas fora do voo. Olha a tela atual e decide sozinha o que mostrar, com uma cortina rápida entre uma cena e
@@ -80,11 +109,21 @@ export class Scenes {
   private dark = 1;
   private screen?: Screen;
   private paused = false;
+  /** Segundos de pausa. */
+  private rest = 0;
+  /** Segundos sem toque, troca de tela nem fala nova da NOVA-22, que também mexe a câmera. */
+  private quiet = 0;
+  private nova?: number;
+  private ending = false;
+  /** O mundo que vem já chegou, e a rede está livre. */
+  settled = false;
   /** A cena desta tela e a que está à vista: diferentes só enquanto a cortina fecha. */
   private want?: Key;
   private shown?: Key;
   /** Alguma coisa mudou no que precisa estar na memória. */
   private stale = true;
+  /** Imagens que chegaram com a nave na tela: ficam abertas e só vão para a placa de vídeo atrás da cortina fechada. */
+  private readonly uploads = new Set<Texture>();
   /** Pedidos de fora, guardados até a cena aparecer. */
   private readonly asked = new Set<Key>();
   /** O voo continua montado atrás da cena: só não aparece. */
@@ -105,12 +144,16 @@ export class Scenes {
       get calm() {
         return motion.matches;
       },
-      async upload(loading) {
+      upload: async (loading) => {
         const map: Texture = await loading;
-        await (map.image as HTMLImageElement).decode();
-        stage.renderer.initTexture(map);
+        if (!this.flying) stage.renderer.initTexture(map);
+        else {
+          this.uploads.add(map);
+          map.addEventListener('dispose', () => this.uploads.delete(map));
+        }
         return map;
       },
+      quiet: () => until(() => this.settled),
     };
   }
 
@@ -128,8 +171,31 @@ export class Scenes {
     this.stale = true;
   }
 
-  /** Chamar a cada quadro, antes do desenho. Devolve se uma cena cobre o jogo: aí o voo não precisa andar. */
-  update(state: State, dt: number): boolean {
+  /** A nave voa na tela: o fio principal é dela. */
+  private get flying(): boolean {
+    return !this.shown && this.dark < 1 && !this.paused && this.screen?.id !== 'over';
+  }
+
+  /** Quem monta o próximo mundo espera: a nave voa na tela, ou a cena da vez ainda não entrou. */
+  get busy(): boolean {
+    return this.flying || this.want !== this.shown;
+  }
+
+  /** Alguém tocou na tela ou no teclado. */
+  wake(): void {
+    this.quiet = 0;
+  }
+
+  /** O mesmo que `paceOf`, para a tela de agora. A cortina corre sempre no ritmo da tela. */
+  get pace(): number {
+    return this.want !== this.shown || this.dark ? 0 : paceOf(this.shown, this.quiet);
+  }
+
+  /**
+   * Chamar a cada quadro, antes do desenho. `left`: pontos que faltam para o mundo acabar. Devolve se uma cena cobre o
+   * jogo: aí o voo não precisa andar.
+   */
+  update(state: State, dt: number, left = Infinity): boolean {
     const { screen, world } = state;
     this.measure();
     const paused = screen.id === 'flight' && !!screen.paused;
@@ -137,12 +203,20 @@ export class Scenes {
       this.screen = screen;
       this.paused = paused;
       this.want = keyOf(screen.id, 'to' in screen ? screen.to : world);
+      this.rest = this.quiet = 0;
       this.stale = true;
     }
-    if (this.stale) this.stock(neededBy(screen, world));
+    this.quiet = state.nova?.id === this.nova ? this.quiet + dt : 0;
+    this.nova = state.nova?.id;
+    const ending = left <= ENDING;
+    const before = this.rest;
+    if (paused) this.rest += dt;
+    if (ending !== this.ending || (before < REST && this.rest >= REST)) this.stale = true;
+    this.ending = ending;
+    if (this.stale) this.stock(neededBy(screen, world, { met: state.save.met, ending, resting: this.rest >= REST }));
     const { want } = this;
     // Um quadro demorado não pode pular a passagem.
-    const step = Math.min(dt, 0.05);
+    const step = Math.min(dt, 0.07);
     if (want !== this.shown) {
       const ready = !want || this.slots.get(want)!.ready;
       // Com a rede lenta, o menu espera a cena dele diante do voo parado e escuro, e não do preto.
@@ -209,14 +283,8 @@ export class Scenes {
 
   /** Baixa e compila: quando a cena aparecer não falta nada. */
   private async prepare(scene: Scene): Promise<void> {
-    const { stage } = this;
     await scene.load();
-    if (!scene.root) return;
-    scene.root.visible = false;
-    stage.scene.add(scene.root);
-    await stage.compile();
-    scene.root.removeFromParent();
-    scene.root.visible = true;
+    if (scene.root) await this.stage.compile(scene.root);
   }
 
   /** Troca o que está atrás da cortina fechada. */
@@ -234,8 +302,11 @@ export class Scenes {
       return;
     }
     this.asked.delete(next);
+    const { stage, uploads } = this;
+    for (const map of uploads) stage.renderer.initTexture(map);
+    uploads.clear();
     const { scene } = this.slots.get(next)!;
-    if (scene.root) this.stage.scene.add(scene.root);
+    if (scene.root) stage.scene.add(scene.root);
     scene.enter();
   }
 
@@ -247,4 +318,9 @@ export class Scenes {
       this.hidden.push(o);
     }
   }
+}
+
+/** Confere a cada quadro, e volta quando for verdade. */
+async function until(ready: () => boolean): Promise<void> {
+  while (!ready()) await new Promise(requestAnimationFrame);
 }

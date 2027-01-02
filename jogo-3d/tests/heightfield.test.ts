@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { heightAt } from '../src/worlds/kit/land';
-import { heightfield, PERIOD, placeRocks } from '../src/worlds/lua/heightfield';
+import { PERIOD, placeRocks, relief } from '../src/worlds/lua/heightfield';
 
-const groundHeight = (x: number, z: number) => heightAt(heightfield(), x, z);
+const field = relief(1024);
+const groundHeight = (x: number, z: number) => heightAt(field, x, z);
 
 describe('chão da Lua', () => {
   test('ao lado de um portal o chão não desce além do que o pé da rocha alcança', () => {
@@ -18,7 +19,7 @@ describe('chão da Lua', () => {
   });
 
   test('o relevo cresce para os lados e se repete sem emenda', () => {
-    const { h } = heightfield();
+    const { h } = field;
     expect(h.reduce((a, b) => Math.max(a, b))).toBeGreaterThan(8);
     for (const [x, z] of [[3.2, -7.7], [-61, 40.3], [255.9, -255.9]]) {
       expect(groundHeight(x, z - PERIOD * 9)).toBeCloseTo(groundHeight(x, z), 4);
@@ -27,6 +28,6 @@ describe('chão da Lua', () => {
   });
 
   test('nenhuma pedra alta no caminho da nave', () => {
-    for (const r of placeRocks(heightfield())) if (Math.abs(r.x) - r.r < 5) expect(r.r).toBeLessThanOrEqual(0.2);
+    for (const r of placeRocks(field)) if (Math.abs(r.x) - r.r < 5) expect(r.r).toBeLessThanOrEqual(0.2);
   });
 });

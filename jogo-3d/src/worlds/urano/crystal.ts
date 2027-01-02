@@ -56,7 +56,12 @@ export class Crystals extends Arches {
   constructor(options: CrystalOptions) {
     const split = (solid: BufferGeometry, rand: () => number) => {
       const near = shown(solid);
-      return { near, shade: bulk(near, SHADY[options.tier]), ruin: ruin(solid, rand, options.tier, SHADY[options.tier]) };
+      // As outras só são feitas quando `Arches` as pede: entre uma e outra, a tela anda.
+      return {
+        near,
+        get shade() { return bulk(near, SHADY[options.tier]); },
+        get ruin() { return ruin(solid, rand, options.tier, SHADY[options.tier]); },
+      };
     };
     super({ ...options, most: MOST[options.tier], body: (uniforms) => ice(options, uniforms), split });
     this.mist = new Mist(options.weather, options.ground);

@@ -15,10 +15,8 @@ export class Worlds {
     if (this.here?.id === id) return Promise.resolve();
     if (this.next?.id !== id) {
       this.drop();
-      const next: NonNullable<typeof this.next> = { id, done: this.open(id).then((scene) => {
-        // A pessoa mudou de rumo enquanto este vinha.
-        if (this.next === next) next.scene = scene;
-        else closeWorld(scene);
+      const next: NonNullable<typeof this.next> = { id, done: this.open(id, () => this.next === next).then((scene) => {
+        next.scene = scene;
       }) };
       this.next = next;
       next.done.catch(() => this.next === next && (this.next = undefined));
@@ -37,10 +35,12 @@ export class Worlds {
     return scene;
   }
 
-  private async open(id: WorldId): Promise<WorldScene> {
+  private async open(id: WorldId, wanted: () => boolean): Promise<WorldScene | undefined> {
     const scene = await openWorld(id, this.stage.tier);
-    await this.stage.warm(scene.parts.map((p) => p.root), scene.assets.textures);
-    return scene;
+    if (wanted()) await this.stage.warm(scene.parts.map((p) => p.root), scene.assets.textures);
+    if (wanted()) return scene;
+    // A pessoa mudou de rumo enquanto este vinha: ele não toma o tempo do outro.
+    closeWorld(scene);
   }
 
   private drop(): void {

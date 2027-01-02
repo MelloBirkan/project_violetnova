@@ -6,7 +6,7 @@ import { Land } from '../kit/land';
 import { moonMaterial } from '../kit/moon';
 import { Mountains } from '../kit/mountains';
 import { Scatter } from '../kit/scatter';
-import { heightfield, PERIOD, placeRocks } from './heightfield';
+import { type Heightfield, PERIOD, placeRocks } from './heightfield';
 
 const DUST = new Color(0x4c4d4f);
 /** A luz que sai da poeira lisa. */
@@ -25,8 +25,7 @@ export class Terrain implements Part {
     uGraos: { value: null as Texture | null },
   };
 
-  constructor(private readonly tier: Tier, private readonly assets: Assets) {
-    const field = heightfield(tier === 0 ? 512 : 1024);
+  constructor(private readonly tier: Tier, private readonly assets: Assets, field: Heightfield) {
     this.land = new Land(tier, assets, field);
     this.land.mesh.material = moonMaterial({
       color: DUST,

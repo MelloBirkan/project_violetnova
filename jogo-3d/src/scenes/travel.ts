@@ -31,7 +31,7 @@ const eye = new Vector3();
 /** A viagem na cabine: o planeta de destino cresce na janela enquanto as estrelas deixam de riscar. */
 export class Travel implements Scene {
   readonly root = new Group();
-  private readonly assets = new Assets('cenas');
+  private readonly assets = new Assets('cenas', true);
   private readonly cabin: Cabin;
   private planet?: Planet;
   private stars?: Stars;

@@ -3,11 +3,14 @@ import { physicsFor } from '../../config';
 import { worldOf } from '../../data/worlds';
 import type { Tier } from '../../render/types';
 import { Assets } from '../kit/assets';
+import { reliefOf } from '../kit/away';
 import { Dust } from '../kit/dust';
+import type { Relief } from '../kit/land';
 import { Air, PlateSky } from '../kit/sky';
 import type { MakeWorld } from '../types';
 import { Embers } from './embers';
 import { Ground } from './ground';
+import { PERIOD } from './relief';
 import { basaltArches } from './rock';
 
 /** As nuvens correm no alto e quase param perto do horizonte. No computador, rente a ele, o ar quente treme um pouco. */
@@ -20,11 +23,12 @@ const drift = (tier: Tier) => /* glsl */ `vec2 drift(vec2 uv) {
 const GONE = 360;
 
 /** Vênus: a luz chega filtrada pelas nuvens, quente e alaranjada, e o ar, com 92 vezes a pressão do nosso, engole o que está longe. */
-export const make: MakeWorld = (tier) => {
+export const make: MakeWorld = async (tier) => {
   const assets = new Assets('mundos/venus');
   const { gravity } = physicsFor(worldOf('venus'));
   const air = new Air({ clear: 40, gone: GONE, curve: 1.7, mist: { top: 3, amount: 0.16 } });
-  const ground = new Ground(tier, assets, air);
+  // Um ponto por metro: o passo da malha mais fina.
+  const ground = new Ground(tier, assets, air, await reliefOf<Relief>('venus', PERIOD));
   const gates = basaltArches({ tier, assets, air, gravity, ground: (x, z) => ground.land.height(x, z), gone: GONE, time: ground.time });
   // O pó sobe devagar, freia logo e fica boiando.
   const dust = new Dust({ tier, gravity, dust: new Color(0.44, 0.21, 0.06), rock: new Color(0.07, 0.05, 0.042), paint: (o) => air.material(o), drag: 3.2, weight: 0.15 });

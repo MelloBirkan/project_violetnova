@@ -19,7 +19,7 @@ const MODULES: Record<WorldId, () => Promise<{ make: MakeWorld }>> = {
 
 export async function openWorld(id: WorldId, tier: Tier): Promise<WorldScene> {
   const { make } = await again(MODULES[id]);
-  const world = make(tier);
+  const world = await make(tier);
   await Promise.all(world.parts.map((p) => p.load?.()));
   // Na viagem dois mundos convivem, e as peças do kit escrevem no shader os números de cada um.
   // Sem o nome do mundo na chave, o three.js usaria num o programa do outro.

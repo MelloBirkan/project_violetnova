@@ -4,16 +4,15 @@ import { worldOf } from '../../data/worlds';
 import type { Tier } from '../../render/types';
 import { Arches } from '../kit/arches';
 import type { Assets } from '../kit/assets';
-import { heightAt } from '../kit/land';
+import { heightAt, type Relief } from '../kit/land';
 import { moonMaterial } from '../kit/moon';
-import { heightfield } from './heightfield';
 
 /** Portais de Mercúrio: matacões grandes e gastos, presos numa massa só, com pó claro nos patamares. */
-export const mercuryArches = (tier: Tier, assets: Assets): Arches =>
+export const mercuryArches = (tier: Tier, assets: Assets, field: Relief): Arches =>
   new Arches({
     tier,
     assets,
-    ground: (x, z) => heightAt(heightfield(), x, z),
+    ground: (x, z) => heightAt(field, x, z),
     gravity: physicsFor(worldOf('mercurio')).gravity,
     farShade: true,
     material: (patch) => moonMaterial({ vertexColors: true, shadowSide: FrontSide, key: `portal${tier}`, patch }),

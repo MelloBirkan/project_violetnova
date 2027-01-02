@@ -8,7 +8,7 @@ import { moonMaterial } from '../kit/moon';
 import { Mountains } from '../kit/mountains';
 import { Scatter } from '../kit/scatter';
 import { placeRocks } from '../lua/heightfield';
-import { heightfield, PERIOD } from './heightfield';
+import { type Field, PERIOD } from './heightfield';
 
 /** O pó no meio do caminho entre o pardo e o claro. */
 const DUST = new Color(0.0400, 0.0315, 0.0288);
@@ -45,8 +45,7 @@ export class Terrain implements Part {
     uCor: { value: null as Texture | null },
   };
 
-  constructor(private readonly tier: Tier, private readonly assets: Assets) {
-    const field = heightfield(tier === 0 ? 512 : 1024);
+  constructor(private readonly tier: Tier, private readonly assets: Assets, field: Field) {
     this.land = new Land(tier, assets, field);
     this.land.mesh.material = moonMaterial({
       key: `ground${tier}`,

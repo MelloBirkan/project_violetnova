@@ -1,6 +1,6 @@
 import { rng } from '../../sim/rng';
 import type { Relief } from '../kit/land';
-import { SMALL, type Rock } from '../kit/scatter';
+import { SMALL, type Rock } from '../kit/stones';
 
 /** O relevo se repete a cada tantos metros, em x e em z. */
 export const PERIOD = 512;
