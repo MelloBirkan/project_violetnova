@@ -18,6 +18,8 @@ export const moonArches = (tier: Tier, assets: Assets): Arches =>
     near: [80, 80, 110][tier],
     past: 10,
     farShade: 20,
+    // Cada portal tapa os de trás: além destes, só a sombra deles se vê.
+    most: [5, 7, Infinity][tier],
     material: (patch) => moonMaterial({ vertexColors: true, shadowSide: FrontSide, key: `portal${tier}`, patch }),
     skin: {
       grain: 2.3,
