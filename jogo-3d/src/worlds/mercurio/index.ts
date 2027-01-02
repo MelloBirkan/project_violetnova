@@ -7,7 +7,7 @@ import { Dust } from '../kit/dust';
 import { moonMaterial } from '../kit/moon';
 import type { MakeWorld } from '../types';
 import type { Field } from './heightfield';
-import { mercuryArches } from './rock';
+import { MercuryArches } from './rock';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
 
@@ -15,7 +15,7 @@ import { Terrain } from './terrain';
 export const make: MakeWorld = async (tier) => {
   const assets = new Assets('mundos/mercurio');
   const field = await reliefOf<Field>('mercurio', tier === 0 ? 512 : 1024);
-  const gates = mercuryArches(tier, assets, field);
+  const gates = new MercuryArches(tier, assets, field);
   const dust = new Dust({ tier, gravity: physicsFor(worldOf('mercurio')).gravity, dust: 0x69615a, rock: 0x38322e, paint: moonMaterial });
   return {
     look: {

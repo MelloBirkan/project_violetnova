@@ -31,6 +31,12 @@ diffuseColor.rgb = mix(
   mix(vec3(0.098, 0.101, 0.108), vec3(0.205, 0.212, 0.226), smoothstep(0.72, 1.0, mancha)), claro);
 `;
 
+/**
+ * Sem ar, na sombra só chega o que o chão e as rochas acesas em volta devolvem: uns 5% do sol, o bastante para o relevo não sumir.
+ * A conta puxa o pardo para perto do claro, que já está claro o bastante, e as covas ficam mais escuras, como ao sol.
+ */
+const BOUNCE = 'reflectedLight.indirectDiffuse += (diffuseColor.rgb + 0.02) * vec3(0.31, 0.275, 0.262) * (0.12 + 0.88 * min(fine, 1.8));';
+
 /** Chão de Mercúrio: crateras grandes em degraus, raios claros, cavidades quase brancas e, no horizonte, a borda de uma cratera gigante. */
 export class Terrain implements Part {
   readonly root = new Group();
@@ -56,7 +62,7 @@ export class Terrain implements Part {
           .replace('#include <common>', `#include <common>\nuniform sampler2D uCor;\n${groundPars(tier, PERIOD)}\n${shoulder(FLAT)}`)
           .replace('#include <shadowmap_pars_fragment>', SHADOW(tier))
           .replace('#include <normal_fragment_begin>', `${groundLight(tier, PERIOD)}\n${PAINT}`)
-          .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= baked * shoulder(reflectedLight.directDiffuse.g * relevo);`);
+          .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= baked * shoulder(reflectedLight.directDiffuse.g * relevo);\n${BOUNCE}`);
       },
     });
     // Só em volta das crateras mais novas as pedras ainda não viraram pó. As de fundo claro ficam limpas.

@@ -326,18 +326,49 @@ def tint(P, d, k):
 
 
 def grain(size):
-    """Ladrilho de pedra escaneada para a câmera de perto: RG = inclinação, B = claridade."""
-    fit = lambda a: cv2.resize(a, (size, size), interpolation=cv2.INTER_AREA)
+    """
+    Ladrilho de pedra para a câmera de perto: RG = inclinação, B = claridade. Brecha: cascalho colado pelo calor dos impactos,
+    com furinhos de micrometeorito. O que se lê a 10 ou 20 m são os caroços, de um dedo a um palmo; mancha larga viraria pincelada.
+    A 3 m, só caroço seria toalha felpuda: aí o que se lê são as placas e as trincas da pedra escaneada, lisas entre uma e outra.
+    """
+    n = 2048
+    even = lambda a, s: a / np.sqrt(gaussian_filter(a * a, s * n, mode='wrap'))
+    fine = lambda name, f: even(height(name, f), 0.08)
+    h = 0.75 * fine('rock_08', 0.03) + 0.5 * fine('rock_boulder_dry', 0.02) + 0.22 * fine('rock_boulder_cracked', 0.02)
+    h += 0.5 * np.tile(cv2.resize(fine('moon_macro_01', 0.03), (n // 2, n // 2), interpolation=cv2.INTER_AREA), (2, 2))
+    r = np.random.default_rng(91)
+    # Caroços presos na massa e furos, em metros por metro de ladrilho: raio, altura.
+    for k, lump in enumerate(r.uniform(size=1500) < 0.62):
+        R = n * 0.006 * (1 - r.uniform() * 0.97) ** -0.42
+        x, y = r.uniform(0, n, 2)
+        m = int(2 * R) + 2
+        i, j = np.arange(int(y) - m, int(y) + m), np.arange(int(x) - m, int(x) + m)
+        u, v, t = (j - x) / R, (i - y)[:, None] / R, r.uniform(0, 3.1)
+        d = np.hypot(u * np.cos(t) + v * np.sin(t), (v * np.cos(t) - u * np.sin(t)) * r.uniform(1, 1.6))
+        d *= 1 + 0.16 * np.sin(3 * np.arctan2(v, u) + t * 9) + 0.08 * np.sin(7 * np.arctan2(v, u) + t * 5)
+        bump = np.sqrt(np.clip(1.15 - d * d, 0, 1)) - 0.5 * np.exp(-((d - 1.15) / 0.22) ** 2) if lump else 0.35 * np.exp(-((d - 1.1) / 0.3) ** 2) - np.clip(1 - d * d, 0, 1)
+        h[np.ix_(i % n, j % n)] += bump * r.uniform(0.25, 0.8) * R / 12
+    h = gaussian_filter(h, 0.7, mode='wrap')
+    s = np.dstack([np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, -1, 0) - np.roll(h, 1, 0)])
+    # O cascalho aparece em manchas, e some no resto da pedra.
+    bare = gaussian_filter(r.normal(size=(n, n)), 0.045 * n, mode='wrap')
+    s *= (0.25 + 0.75 * smooth(-0.6, 0.9, bare / bare.std()))[..., None]
+    fit = lambda a: cv2.resize(a.astype(np.float32), (size, size), interpolation=cv2.INTER_AREA)
 
     def slope(name):
-        n = cv2.cvtColor(cv2.imread(str(WORK / 'fontes' / name / 'nor.jpg')), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 * 2 - 1
-        n = fit(n)
-        s = -n[..., :2] / np.maximum(n[..., 2:], 0.2) * [1, -1]
-        return s - gaussian_filter(s, (0.06 * size, 0.06 * size, 0), mode='wrap')
+        v = cv2.cvtColor(cv2.imread(str(WORK / 'fontes' / name / 'nor.jpg')), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 * 2 - 1
+        v = cv2.resize(v, (size // 2, size // 2), interpolation=cv2.INTER_AREA)
+        v = -v[..., :2] / np.maximum(v[..., 2:], 0.2) * [1, -1]
+        # As placas têm meio metro: repetem duas vezes no ladrilho.
+        return np.tile(v - gaussian_filter(v, (0.06 * size / 2, 0.06 * size / 2, 0), mode='wrap'), (2, 2, 1))
 
-    s = 0.75 * slope('rock_boulder_dry') + 0.55 * slope('rock_boulder_cracked')
+    plates = 0.75 * slope('rock_boulder_dry') + 0.55 * slope('rock_boulder_cracked')
+    s = fit(s)
+    s = np.tanh((0.2 * s / s.std() + 0.24 * plates / plates.std()) / 0.9) * 0.9
     # Furo é escuro e quina é clara: a altura entra na claridade.
-    t = 0.6 * fit(tone('rock_boulder_dry', 0.06)) + 0.45 * fit(tone('rock_boulder_cracked', 0.06)) + 0.5 * fit(height('rock_boulder_dry', 0.03)) + 0.3 * fit(height('rock_boulder_cracked', 0.03))
+    t = fit(0.75 * even(h - gaussian_filter(h, 0.012 * n, mode='wrap'), 0.1) + 0.3 * even(tone('rock_08', 0.03), 0.1) + 0.3 * even(tone('rock_boulder_dry', 0.03), 0.1))
+    half = lambda a: np.tile(cv2.resize(a, (size // 2, size // 2), interpolation=cv2.INTER_AREA), (2, 2))
+    t = 0.8 * t + 0.4 * half(height('rock_boulder_cracked', 0.03)) + 0.3 * half(height('rock_boulder_dry', 0.03))
     return (np.clip(np.dstack([s * 0.5, t * 0.15]) + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 

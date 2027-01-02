@@ -1,7 +1,7 @@
 """
 Assa as texturas do chão de Mercúrio. As ferramentas, e o que é preciso instalar, estão em terreno.py; este usa também o numba.
 
-  python scripts/mercurio-chao.py <pasta com os originais> miudos relevo pedras horizonte
+  python scripts/mercurio-chao.py <pasta com os originais> miudos relevo pedras seixos horizonte
 
 Originais, todos da Poly Haven (CC0):
   <pasta>/tex: moon_01 a 04, moon_macro_01 e moon_dusted_05
@@ -13,6 +13,8 @@ import numba as nb
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates, zoom
+from scipy.spatial import ConvexHull
+from formacoes import fbm, free, hit, scene, shards, unit
 from terreno import PUBLIC, ROOT, SRC, SUN, crater, even, light, patch, quilt, save, scan, seams, sizes, slopes, smooth, stamps, stone, stones_atlas, warps, waves
 
 
@@ -209,149 +211,237 @@ def ground():
     save('mercurio/relevo-0', e, 1024, 52)
 
 
-# A faixa do horizonte que vira textura, em graus, e a luz que vale 255 nela. A parede está a `longe` metros de quem olha.
+# A faixa do horizonte que vira textura, em graus, e a luz que vale 255 nela.
 PAN = {'lados': 62, 'base': -3.2, 'topo': 7.4, 'claro': 1.25}
+# A cratera gigante em que a nave voa: centro e raio, com quem olha na origem. Ele fica à frente e à direita: à esquerda a parede
+# foge de lado, na sombra; à direita ela encara o sol.
+CRATER = (5000.0, 3000.0, 9000.0)
 
 
-def rim():
+def across(cells, seed, a):
+    """Ruído suave ao longo da borda, de -1 a 1, com `cells` ondas por radiano."""
+    g = np.random.default_rng(seed).uniform(-1, 1, 4096)
+    return map_coordinates(g, [(a + 4) * cells], order=3, mode='wrap')
+
+
+def bites(count, seed, a):
+    """Mordidas ao longo da borda, redondas, de larguras e funduras sorteadas, com uma quina viva entre uma e outra."""
+    s = np.random.default_rng(seed).uniform(0, 1, 997)
+    i = np.floor(a * count).astype(int)
+    best = np.full(np.shape(a), -9.0)
+    for o in (-1, 0, 1):
+        j = (i + o) % 997
+        best = np.maximum(best, s[j] - ((a * count - i - o - 0.25 - 0.5 * s[(j * 7) % 997]) * 1.3) ** 2)
+    return best
+
+
+def rocky(p, size, seed):
+    """Rocha que se parte: cada bloco de uns `size` metros avança ou recua, com a face um pouco virada e uma fenda em volta."""
+    edge, luck, tilt = shards(p * (2 / size), 2.0, seed).T
+    return size * (0.34 * luck + 0.3 * tilt - 0.05 * np.exp(-edge * 7))
+
+
+def wall():
     """
-    O relevo lá longe: por dentro, a parede de uma cratera gigante, que fecha o horizonte em curva. Em cima o penhasco aberto em
-    alcovas, embaixo o que desabou, liso, e no pé os degraus que escorregaram inteiros. Colunas para a direita, linhas para a frente, de 8 m.
+    A parede, em linhas que descem do planalto ao chão, uma por coluna da imagem. Não é um mapa de alturas: num penhasco ele só
+    guarda riscos de alto a baixo. Aqui cada ponto sai para o lado que a rocha olha, com blocos, camadas e saliências.
     """
-    step, W, D = 8.0, 3600, 2000
-    rng = np.random.default_rng(1974)
-    X, Y = (np.arange(W) - W / 2)[None, :] * step, np.arange(D)[:, None] * step
-    grid = lambda cells, seed: (lambda g: map_coordinates(np.pad(g, 3, mode='wrap'), np.meshgrid(np.arange(D) * cells / D * D / W + 3, np.arange(W) * cells / W + 3, indexing='ij'), order=3, mode='nearest').astype('f4'))(np.random.default_rng(seed).uniform(-1, 1, (cells, cells)))
-    # O centro da cratera fica à frente e à direita de quem olha: à esquerda a parede foge de lado, na sombra; à direita ela encara o sol.
-    cx, cy, R = 5000.0, 3000.0, 9000.0
-    a = np.arctan2(X - cx, Y - cy)
-    out = np.hypot(X - cx, Y - cy) - R
-    # Alcovas: mordidas redondas com quinas vivas entre elas, em três tamanhos. Cada uma entorta ao descer: retas, pareceriam pregas de cortina.
-    bent = a + 0.014 * grid(70, 35) + 0.007 * grid(210, 36)
-    def bites(count, seed):
-        r = np.random.default_rng(seed)
-        k, s = bent * count, r.uniform(0, 1, 997)
-        i = np.floor(k).astype(int)
-        best = np.full(a.shape, -9.0, 'f4')
-        for o in (-1, 0, 1):
-            j = (i + o) % 997
-            best = np.maximum(best, s[j] * 0.6 + 0.4 - ((k - i - o - 0.3 - 0.4 * s[(j * 7) % 997]) * 1.25) ** 2)
-        return best
-    # Riscos que descem a ladeira: finos ao longo da borda, compridos para baixo, e todos terminam.
-    def flow(count, seed):
-        t = np.random.default_rng(seed).uniform(-1, 1, (64, 997)).astype('f4')
-        return map_coordinates(t, [(6 - out / 420) % 63, (a * count) % 996], order=1, mode='nearest')
-    out += 420 * grid(9, 4) + 130 * grid(31, 5) + 40 * grid(110, 6)
+    cx, cy, R = CRATER
+    # Uma coluna por ponto da imagem: perto, à esquerda, elas ficam mais juntas.
+    az = np.radians(np.arange(-66, 66, 0.032))
+    dx, dy = np.sin(az), np.cos(az)
+    b = -(dx * cx + dy * cy)
+    far = -b + np.sqrt(b * b - (cx * cx + cy * cy - R * R))
+    a = np.unwrap(np.arctan2(far * dx - cx, far * dy - cy))
     # Vista do meio, a crista sobe até um pouco à direita e desce para os lados, como no alvo.
-    high = np.interp(a, [-1.67, -1.39, -1.04, -0.59, -0.2, 0.2, 0.63, 1.12], [210, 380, 690, 1160, 1430, 1430, 1140, 720]) * (1 + 0.09 * grid(5, 7) + 0.03 * grid(22, 8))
-    # Parede baixa é também mais estreita.
+    high = np.interp(a, [-1.67, -1.39, -1.04, -0.59, -0.2, 0.2, 0.63, 1.12], [210, 380, 690, 1120, 1400, 1430, 1160, 760]) * (1 + 0.1 * across(2.2, 7, a) + 0.04 * across(9, 8, a))
+    # Trechos da borda que desabaram: a crista cai de repente e volta a subir aos poucos.
+    high = high * (1 - 0.13 * smooth(0.25, 0.5, across(11, 9, a)) - 0.05 * smooth(0.1, 0.25, across(37, 10, a)))
     w = high / 1180
-    bite = w * (760 * bites(7.5, 1) + 270 * bites(23, 2) + 80 * bites(71, 3))
-    down = bite - out
-    gully = 0.5 + 0.5 * np.clip(0.7 * grid(110, 9) + 0.8 * grid(260, 10), -1, 1)
-    cliff = np.clip(down / (w * (400 + 220 * gully)), 0, 1)
-    # Do alto: um tombo de metade da parede, depois a ladeira lisa de material solto, que só acompanha metade da mordida.
-    talus = np.clip((0.5 * bite - out - 60 * w) / (w * (1500 + 260 * grid(17, 11))), 0, 1)
-    fans = 1 - (1 - talus) ** 1.75
-    h = np.where(down < 0, high * (1 - 0.1 * smooth(0, 2600, out)), high * (1 - 0.47 * cliff ** 0.7 - 0.53 * fans))
-    loose = smooth(0.02, 0.2, talus) * (1 - talus)
-    h += w * loose * (80 * grid(56, 12) + 16 * flow(40, 13) + 6 * flow(140, 14) + 10 * grid(420, 27))
-    # No pé, o que escorregou inteiro virou colina.
-    h += 120 * w * np.exp(-(((-out - 2100 * w - 420 * grid(13, 15)) / 300) ** 2)) * smooth(-0.1, 0.7, grid(12, 16) + 0.4 * grid(40, 17))
-    wall = smooth(0, 170, down) * (1 - smooth(0.01, 0.16, talus))
-    h += w * wall * (80 * grid(120, 18) + 75 * grid(300, 19) + 46 * grid(800, 20))
-    # À direita, o lado de fora de outra cratera: uma encosta parda que desce até a planície e quebra o muro.
-    hill = 1000 * np.clip(1 - np.hypot((X - 7800) / 3900, (Y - 9300) / 2900) + 0.05 * grid(24, 31) + 0.02 * grid(90, 32), 0, 1) ** 1.15
-    near = hill > h
-    h, loose, wall = np.where(near, hill, h), np.where(near, 0, loose), np.where(near, 0, wall)
-    h += 10 * grid(60, 21) + (5 + 30 * near) * grid(230, 22) + (3 + 13 * near) * grid(700, 23)
-    for r in sizes(rng, 1100, 50, 640, 1.7):
-        x, y, age, k = rng.uniform(200, W - 200), rng.uniform(200, D - 200), rng.uniform(0.35, 1), int(2.2 * r / step) + 1
-        box = np.s_[max(0, int(y) - k):int(y) + k, max(0, int(x) - k):int(x) + k]
-        d = np.hypot(X[:, box[1]] - (x - W / 2) * step, Y[box[0]] - y * step) / r
-        h[box] += 0.3 * r * age * np.where(d < 1, 1.25 * d ** 2.3 - 1, 0.25 * d ** -3.2 * (1 - smooth(1.2, 2.1, d))) * (1 - 0.8 * loose[box])
-    # O material que escorreu é o mais claro; a rocha do penhasco é manchada, e o planalto e a planície são pardos.
-    fresh = smooth(0, 0.25, loose) * (1 + 0.13 * flow(34, 24) + 0.09 * flow(120, 25) + 0.25 * grid(30, 28))
-    tone = 0.58 - 0.25 * near + 0.28 * wall * (1 + 0.6 * grid(150, 29) + 0.5 * grid(420, 30)) + 0.46 * fresh + 0.1 * grid(40, 26) + 0.09 * grid(150, 33) + 0.06 * grid(420, 34)
-    return h.astype('f4'), np.clip(tone, 0.35, 1.6).astype('f4'), step
+    # Onde a borda cedeu: poucas alcovas grandes, outras menores dentro delas. Embaixo o entulho só acompanha parte do desenho.
+    s = a + 0.02 * across(9, 41, a) + 0.006 * across(40, 42, a)
+    bite = w * (620 * bites(3.1, 3, s) + 430 * bites(8.3, 2, s) + 170 * bites(21, 5, s))
+    # Altura do penhasco: aqui a rocha aparece até quase o pé, ali o entulho subiu até perto da borda.
+    bare = np.clip(0.4 + 0.13 * across(7, 11, a) + 0.1 * across(26, 12, a), 0.18, 0.66)
+    # De 0 a 1 o planalto, de 1 a 2 o penhasco, de 2 a 3 o entulho, de 3 a 4 o chão.
+    t = np.concatenate([1 - np.geomspace(1, 0.003, 90), np.linspace(1, 2, 190, endpoint=False), np.linspace(2, 3, 250, endpoint=False), 3 + np.geomspace(0.01, 1, 46)])[:, None]
+    cliff, talus, floor = (np.clip(t - k, 0, 1) for k in (1, 2, 3))
+    top = high * bare
+    # A rampa do entulho é a de toda pedra solta, uns 34 graus, e se deita no pé.
+    slope = 1 - (1 - talus) ** 1.35
+    z = high - top * cliff - (high - top) * slope
+    out = 3200 * (1 - np.clip(t, 0, 1)) - 0.52 * top * cliff - 1.42 * (high - top) * talus - 2600 * floor
+    hold = 1 - 0.55 * smooth(0, 0.8, talus) - 0.45 * floor
+    # O que escorregou inteiro parou no meio do caminho: um patamar largo, que só existe em alguns trechos.
+    shelf = smooth(0.05, 0.5, across(5, 15, a) + 0.3 * across(19, 16, a))
+    for at, wide, seed in ((0.34, 210, 17), (0.68, 260, 18)):
+        edge = at + 0.07 * across(13, seed, a) + 0.03 * across(50, seed + 9, a)
+        out = out - w * wide * shelf * smooth(-0.035, 0.035, talus - edge) * (1 - floor)
+    rim = R + bite * hold + out
+    p = np.stack([cx + np.sin(a) * rim, cy + np.cos(a) * rim, z + 0 * rim], -1)
+    shape = p.shape[:2]
+    face = unit(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1)))
+    face *= np.sign(face[..., 2:] + 1e-6)
+    q = p.reshape(-1, 3)
+    f = lambda size, seed, octaves=3: fbm(q, size, seed, octaves).reshape(shape)
+    # A rocha desce em línguas pelo entulho, e o entulho sobe pelas frestas dela.
+    line = t - 2 + 0.16 * f(300, 51) + 0.09 * f(90, 52)
+    rock = smooth(0.06, -0.05, line) * smooth(0.985, 1.01, t)
+    lean = q * [1, 1, 0.72]
+    big, mid, tiny = (rocky(lean, size, seed).reshape(shape) for size, seed in ((250, 61), (96, 62), (38, 63)))
+    # Camadas de lava, uma sobre a outra: a dura fica saliente, a mole recua. Ondulam devagar ao longo da parede.
+    level = (q[:, 2] + 60 * fbm(q * [1, 1, 0], 2600, 64, 2)).reshape(shape)
+    layer = map_coordinates(np.random.default_rng(65).uniform(-1, 1, 64), [level / 46 % 63], order=1, mode='wrap') + 0.5 * map_coordinates(np.random.default_rng(66).uniform(-1, 1, 200), [level / 17 % 199], order=1, mode='wrap')
+    sharp = np.minimum(1, w * 1.1)
+    d = rock * sharp * (big + 0.9 * mid + 0.8 * tiny + 15 * layer * (0.6 + 0.5 * f(500, 67)) + 9 * f(24, 68, 2))
+    # O entulho escorre em cones e riscos finos, quase lisos; embaixo sobram os blocos que rolaram até lá.
+    loose = (1 - rock) * smooth(1.99, 2.02, t) * (1 - smooth(0.9, 1, talus) * 0.6)
+    arc = a * R
+    run = np.stack([np.broadcast_to(arc, shape), 0.055 * 1800 * np.broadcast_to(talus, shape), 0 * p[..., 0]], -1).reshape(-1, 3) + 14 * fbm(q, 200, 70, 2)[:, None]
+    g = lambda size, seed: fbm(run, size, seed, 2).reshape(shape)
+    d += loose * w * (26 * f(420, 71, 2) + 9 * g(120, 72) + 4.5 * g(38, 73) + 2.6 * f(26, 74, 2))
+    edge, luck, _ = shards(q * (2 / 52), 2.0, 75).T
+    fallen = (np.clip(edge - 0.3, 0, 0.5) * (luck > 0.38 - 0.22 * np.broadcast_to(smooth(0.35, 1, talus), shape).ravel())).reshape(shape)
+    d += 34 * fallen * smooth(0.15, 0.6, talus) * (1 - 0.7 * smooth(0.2, 1, floor))
+    p = p + face * d[..., None]
+    # O planalto e o chão: ondas, colinas do que escorregou no pé, e a beirada da borda quebrada em dentes.
+    lip = smooth(0.93, 1, t) * smooth(1.1, 1.0, t)
+    p[..., 2] += (1 - smooth(1, 1.04, t)) * (26 * f(1500, 81, 2) + 11 * f(330, 82, 3)) + lip * sharp * (0.55 * np.abs(big) + 0.5 * mid + 0.5 * tiny)
+    # À esquerda a parede foge de lado e o que se vê por cima dela é o planalto: sem morros nele, o horizonte ali seria uma régua.
+    p[..., 2] += (1 - smooth(0.45, 0.93, t)) * 150 * np.maximum(f(1100, 84, 4) + 0.05, 0)
+    p[..., 2] += smooth(2.85, 3.02, t) * (1 - smooth(0.25, 0.8, floor)) * w * 90 * np.maximum(f(520, 83, 3), 0)
+    streak = 0.16 * g(150, 91) + 0.1 * g(46, 92) + 0.07 * g(17, 93)
+    tone = np.where(t < 1, 0.6 + 0.12 * f(700, 94), 0.64 + 0.13 * layer + 0.24 * f(160, 95) + 0.12 * f(40, 96))
+    tone = tone * (1 - loose) + loose * (0.88 + 1.3 * streak + 0.16 * f(380, 97) - 0.3 * (fallen > 0.02))
+    tone = tone * (1 - smooth(0, 0.3, floor)) + 0.6 * smooth(0, 0.3, floor)
+    return p, tone
+
+
+def hill():
+    """À direita, o lado de fora de outra cratera: uma encosta parda e gasta que desce até a planície e quebra o muro."""
+    cell = 11.0
+    x, y = np.meshgrid(np.arange(2800, 13600, cell), np.arange(5600, 13000, cell))
+    q = np.stack([x, y, 0 * x], -1).reshape(-1, 3)
+    f = lambda size, seed, octaves=3: fbm(q, size, seed, octaves).reshape(x.shape)
+    h = 690 * smooth(-0.15, 1.15, 1 - np.hypot((x - 8900) / 5200, (y - 9300) / 3000) + 0.13 * f(1900, 31) + 0.05 * f(620, 32)) - 60
+    bright = np.zeros_like(h)
+    rng = np.random.default_rng(77)
+    for r in np.sort(sizes(rng, 1500, 26, 520, 1.75))[::-1]:
+        i, j, k, age = rng.uniform(0, x.shape[1]), rng.uniform(0, x.shape[0]), int(2.6 * r / cell) + 2, rng.uniform()
+        box = np.s_[max(0, int(j) - k):int(j) + k, max(0, int(i) - k):int(i) + k]
+        d = np.hypot(x[box] - 2800 - i * cell, y[box] - 5600 - j * cell) / r
+        h[box] += 0.34 * r * (0.3 + 0.7 * age) * np.where(d < 1, 1.25 * d ** 2.3 - 1, 0.25 * np.maximum(d, 0.5) ** -3.2 * (1 - smooth(1.2, 2.3, d)))
+        bright[box] += (age > 0.86) * 0.5 * (1 - smooth(0.8, 2.5, d))
+    h += 26 * f(260, 39) + 6 * f(70, 33) + 12 * np.maximum(f(34, 34, 2) - 0.4, 0)
+    tone = 0.38 + 0.1 * f(1500, 35) + 0.1 * f(300, 36) + 0.06 * f(60, 37) + 0.7 * np.minimum(bright, 0.5) + 0.1 * smooth(0.25, 0.7, f(900, 38))
+    # Fora da encosta ela afunda no chão.
+    return np.stack([x, y, np.where(h > 3, h, -60)], -1), tone
 
 
 def panorama(wide=4096):
-    """Fotografa a parede com o sol do jogo."""
-    h, tone, step = rim()
-    D, W = h.shape
-    gy, gx = np.gradient(gaussian_filter(h, 0.7), step)
-    X, Y = (np.arange(W) - W / 2) * step, np.arange(D) * step
-    s = np.array([SUN[0], -SUN[2], SUN[1]])
-    k = 1 / np.sqrt(1 + gx * gx + gy * gy)
-    nl = np.clip((-gx * s[0] - gy * s[1] + s[2]) * k, 0, 1)
-    far = np.hypot(X[None, :], Y[:, None]) + 1
-    vx, vy = -X[None, :] / far, -Y[:, None] / far
-    nv = np.maximum((-gx * vx - gy * vy + 0.02) * k, 0.05)
-    drop, side = s[2] / abs(s[0]) * step, -s[1] / abs(s[0])
-    y, lit, ray = np.arange(D) - side, np.empty_like(h), np.full(D, -1e9)
-    for c in range(W):
-        ray = np.interp(y, np.arange(D), ray) - drop
-        lit[:, c] = np.clip((h[:, c] - ray) / 14 + 0.5, 0, 1)
-        ray = np.maximum(ray, h[:, c])
-    x = np.sqrt(np.maximum(0, 2 - 2 * (vx * s[0] + vy * s[1])))
+    """Fotografa a parede com o sol do jogo, e com a luz que o chão e as encostas acesas devolvem às que estão na sombra."""
+    points, normals, tones, faces, n = [], [], [], [], 0
+    for p, tone in (wall(), hill()):
+        p[..., 2] -= (p[..., 0] ** 2 + p[..., 1] ** 2) / 2 / 2439700 + 120
+        N = unit(np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0)))
+        N *= np.sign(np.median(N[..., 2]))
+        i = np.arange(tone.size).reshape(tone.shape) + n
+        a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel()
+        faces += [np.c_[a, b, d], np.c_[a, d, c]]
+        for to, v in ((points, p), (normals, N)):
+            to.append(v.reshape(-1, 3))
+        tones.append(np.clip(tone, 0.25, 1.5).ravel())
+        n += tone.size
+    # O chão da cratera, que só devolve luz.
+    points.append(np.array([[-3e4, -3e4, -125], [3e4, -3e4, -125], [3e4, 3e4, -125], [-3e4, 3e4, -125]], float))
+    normals.append(np.tile([0.0, 0, 1], (4, 1)))
+    tones.append(np.full(4, 0.6))
+    faces.append(np.array([[0, 1, 2], [0, 2, 3]]) + n)
+    P, N, tone, F = (np.concatenate(v) for v in (points, normals, tones, faces))
+    print('pontos', len(P), flush=True)
+    sc, s = scene(P, F), np.array([SUN[0], -SUN[2], SUN[1]])
+    V = unit(-P)
+    nl, nv = np.clip(N @ s, 0, 1), np.maximum((N * V).sum(1), 0.05)
+    lit = nl > 0
+    lit[lit] = free(sc, P[lit] + N[lit] * 3 + s * 2, s)
+    x = np.sqrt(np.maximum(0, 2 - 2 * V @ s))
     L = np.clip(1 - x * (1.13 - x * (0.86 - 0.33 * x)), 0, 1)
-    e = lit * ((1 - L) * nl + L * np.minimum(2 * nl / (nl + nv), 1.5)) * (0.30 + 0.70 * np.exp(-1.1 * x) + 0.10 * np.exp(-9 * x))
-    # A planície iluminada devolve luz para a parede na sombra, mais embaixo do que em cima, e pouca para o fundo das alcovas.
-    hollow = np.clip((gaussian_filter(h, 14) - h) / 60, -1, 1)
-    steep = np.hypot(gx, gy) * k
-    e = (e + 0.02 + 0.055 * steep * (1 - 0.55 * hollow) * (0.75 + 0.25 * (-gx * 0.5 - gy * 0.8) * k)) * tone
+    sun = lit * ((1 - L) * nl + L * np.minimum(2 * nl / (nl + nv), 1.5))
+    # De volta: raios para todo lado, e o que cada um encontra aceso.
+    rng, back = np.random.default_rng(5), np.zeros(len(P), 'f4')
+    seen = np.flatnonzero((N * V).sum(1) > -0.2)
+    rays = 32
+    for _ in range(rays):
+        D = unit(N[seen] + unit(rng.normal(size=(len(seen), 3))) * 0.999)
+        r = hit(sc, P[seen] + N[seen] * 3, D)
+        ok = r['primID'] >= 0
+        t = F[r['primID'][ok]]
+        back[seen[ok]] += (nl * lit * tone)[t].mean(1) / rays
+    grid = np.cumsum([0] + [v.size for v in tones])
+    e = (sun * (0.30 + 0.70 * np.exp(-1.1 * x) + 0.10 * np.exp(-9 * x)) + 0.02 + 0.42 * back) * tone
+    print('luz', round(float(e[:grid[1]].mean()), 3), 'devolvida', round(float(back[seen].mean()), 3), flush=True)
 
-    ss = 2
-    high = int(round(wide * (PAN['topo'] - PAN['base']) / (2 * PAN['lados'])))
+    ss, high = 3, int(round(wide * (PAN['topo'] - PAN['base']) / (2 * PAN['lados'])))
     az = np.radians((np.arange(wide * ss) + 0.5) / (wide * ss) * 2 * PAN['lados'] - PAN['lados'])
-    rows = np.radians(PAN['base'] + (np.arange(high * ss) + 0.5) / (high * ss) * (PAN['topo'] - PAN['base']))
-
-    @nb.njit(parallel=True)
-    def shoot():
-        img, sky = np.zeros((len(rows), len(az)), np.float32), np.zeros(len(az))
-        for c in nb.prange(len(az)):
-            sx, sy = np.sin(az[c]) / step, np.cos(az[c]) / step
-            best, row, r = -1.0, 0, 1500.0
-            while r < 17500:
-                i, j = r * sx + W / 2, r * sy
-                r += 5
-                if i < 0 or i >= W - 1 or j >= D - 1:
-                    continue
-                a, b = int(i), int(j)
-                u, v = i - a, j - b
-                w = ((1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v)
-                top = w[0] * h[b, a] + w[1] * h[b, a + 1] + w[2] * h[b + 1, a] + w[3] * h[b + 1, a + 1]
-                el = np.arctan2(top - r * r / 2 / 2439700 - 120, r)
-                if el <= best:
-                    continue
-                best = el
-                while row < len(rows) and rows[row] <= el:
-                    img[row, c] = w[0] * e[b, a] + w[1] * e[b, a + 1] + w[2] * e[b + 1, a] + w[3] * e[b + 1, a + 1]
-                    row += 1
-            sky[c] = best
-            for k in range(row, len(rows)):
-                img[k, c] = img[max(row - 1, 0), c]
-        return img, sky
-
-    img, sky = shoot()
-    # Um fio abaixo da crista: nela a luz da parede e a do planalto se misturam.
-    return img.reshape(high, ss, wide, ss).mean((1, 3))[::-1], np.degrees(sky.reshape(wide, ss).min(1)) - 0.06
+    rows = np.radians(PAN['topo'] - (np.arange(high * ss) + 0.5) / (high * ss) * (PAN['topo'] - PAN['base']))
+    img = np.full((len(rows), len(az)), np.nan, 'f4')
+    for c in np.array_split(np.arange(len(az)), 24):
+        A, E = np.meshgrid(az[c], rows)
+        D = np.stack([np.sin(A) * np.cos(E), np.cos(A) * np.cos(E), np.sin(E)], -1).reshape(-1, 3)
+        r = hit(sc, np.zeros_like(D), D)
+        ok = r['primID'] >= 0
+        t, u, v = F[r['primID'][ok]], r['u'][ok], r['v'][ok]
+        out = np.full(len(D), np.nan, 'f4')
+        out[ok] = e[t[:, 0]] * (1 - u - v) + e[t[:, 1]] * u + e[t[:, 2]] * v
+        img[:, c] = out.reshape(len(rows), -1)
+    first = np.isfinite(img).argmax(0)
+    # Acima da crista repete-se o que há logo abaixo dela, para a borda da malha não trazer preto.
+    fill = np.take_along_axis(img, np.minimum(first + 2, len(rows) - 1)[None], 0)
+    img = np.where(np.arange(len(rows))[:, None] < first + 2, fill, img)
+    img = np.nan_to_num(img).reshape(high, ss, wide, ss).mean((1, 3))
+    return img, np.degrees(rows[first]).reshape(wide, ss).mean(1)
 
 
 def horizon():
     img, sky = panorama()
     high, wide = img.shape
+    # A lente embaça um pouco a foto: devolve a nitidez.
+    img = np.maximum(img + 0.5 * (img - gaussian_filter(img, 1.1)), 0.4 * img)
     print('alturas', [round(float(sky[int((a / PAN['lados'] + 1) / 2 * (wide - 1))]), 2) for a in range(-60, 61, 10)], 'maior', round(float(img.max()), 2), 'média', round(float(img.mean()), 3))
-    line = [round(float(sky[int(i)]), 3) for i in np.linspace(0, wide - 1, 513)]
+    # Um ponto da crista a cada 0,14 grau: com menos, ela vira uma escada de retas; com mais, o aparelho fraco passa do teto de triângulos. Um fio abaixo dela, para não sobrar céu.
+    line = [round(float(v), 3) for v in np.interp(np.linspace(0, wide - 1, 897), np.arange(wide), gaussian_filter(sky, 0.8)) - 0.02]
     for q, w in ((2, 4096), (1, 2048), (0, 1024)):
         out = Image.fromarray(np.clip(img / PAN['claro'] * 255 + 0.5, 0, 255).astype('u1')).resize((w, high * w // wide), Image.BOX)
         # A parede na sombra é quase preta: com menos qualidade, a compressão aparece nela em quadrados.
-        out.save(PUBLIC / f'mercurio/montanhas-{q}.webp', quality=94, method=6)
+        out.save(PUBLIC / f'mercurio/montanhas-{q}.webp', quality=92, method=6)
         print(out.size, (PUBLIC / f'mercurio/montanhas-{q}.webp').stat().st_size // 1024, 'KB')
     (PUBLIC / 'mercurio/montanhas.json').write_text(json.dumps({**PAN, 'linha': line}, separators=(',', ':')))
 
 
+def pebbles():
+    """
+    A forma mais simples de cada pedra, a das miúdas: no aparelho fraco, as de menos de 1 m. Cortar triângulos da escaneada até 28 a
+    deixava em caixote: aqui ela sai redonda, em anéis de cima para baixo, com a largura que a pedra tem para cada lado.
+    """
+    path = PUBLIC / 'mercurio/pedras.json'
+    shapes = json.loads(path.read_text())
+    # Graus acima do chão e pontos de cada anel. O último fica enterrado.
+    rings = ((90, 1), (42, 6), (-8, 7))
+    way = np.array([(math.cos(e) * math.sin(a), math.sin(e), math.cos(e) * math.cos(a)) for e, n in ((math.radians(e), n) for e, n in rings) for a in np.arange(n) * 2 * math.pi / n + e])
+    # A casca convexa liga um anel ao outro sem conta nenhuma; a tampa de baixo não entra.
+    faces = np.array([f for f in ConvexHull(way).simplices if min(f) < len(way) - rings[-1][1]])
+    for shape in shapes:
+        fine, q = np.array(shape[0]['p'], float).reshape(-1, 3), np.array(shape[0]['i']).reshape(-1, 3)
+        r = hit(scene(fine, q), way * 9000, -way)
+        far = np.where(r['primID'] >= 0, 9000 - r['tfar'], np.median(np.linalg.norm(fine, axis=1)))
+        p = way * far[:, None]
+        out = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+        flip = (out * p[faces].mean(1)).sum(1) < 0
+        shape[2] = {'p': p.round().astype(int).ravel().tolist(), 'i': np.where(flip[:, None], faces[:, ::-1], faces).ravel().tolist()}
+    path.write_text(json.dumps(shapes, separators=(',', ':')))
+    print(len(faces), 'triângulos', path.stat().st_size // 1024, 'KB')
+
+
 if __name__ == '__main__':
     for job in sys.argv[2:]:
-        {'miudos': small, 'relevo': ground, 'pedras': lambda: stones_atlas('mercurio'), 'horizonte': horizon}[job]()
+        {'miudos': small, 'relevo': ground, 'pedras': lambda: stones_atlas('mercurio'), 'seixos': pebbles, 'horizonte': horizon}[job]()
